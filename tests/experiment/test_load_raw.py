@@ -1511,6 +1511,124 @@ class TestMolStrand:
         reloaded.close()
 
 
+_MOD_STRAND_HEADER = (
+    "read_id\tref_position\tchrom\tref_strand\tref_mod_strand\t"
+    "mod_qual\tmod_code\n"
+)
+
+
+class TestRefModStrand:
+    _SEQ = "ATCGATCG"
+
+    def _setup(self, tmp_path, rows, header=_MOD_STRAND_HEADER):
+        test_file = tmp_path / "test.tsv"
+        _write_tsv(test_file, rows, header=header)
+        chromsize = tmp_path / "sizes.tsv"
+        _write_chromsize(chromsize, {"chr1": len(self._SEQ)})
+        fasta_file = tmp_path / "ref.fa"
+        _write_fasta(fasta_file, {"chr1": self._SEQ})
+        return chromsize, test_file, fasta_file
+
+    def _load(self, chromsize, test_file, fasta_file, **kwargs):
+        return MethPrintExperiment.load_raw(
+            chromsize=chromsize,
+            test_file=test_file,
+            fasta_file=fasta_file,
+            mtase="A",
+            **kwargs,
+        )
+
+    def test_opposite_strand_call_kept(self, tmp_path):
+        rows = [
+            ("m0", 1, "chr1", "+", "-", 0.9, "a"),
+            ("m0", 5, "chr1", "+", "-", 0.8, "a"),
+        ]
+        exp = self._load(*self._setup(tmp_path, rows))
+        test = exp.raw["chr1"].test
+        assert sorted(test.data["pos"].tolist()) == [1, 5]
+        assert set(test.data["strand"]) == {"-"}
+        assert test.mol_strand.tolist() == ["-"]
+        exp.close()
+
+    def test_ref_strand_used_without_column(self, tmp_path):
+        rows = [
+            ("m0", 0, "chr1", "+", 0.9, "a"),
+            ("m1", 1, "chr1", "+", 0.9, "a"),
+        ]
+        with pytest.warns(UserWarning, match=r"dropped 1 molecule\(s\)"):
+            exp = self._load(*self._setup(tmp_path, rows, header=_HEADER))
+        assert exp.raw["chr1"].test.data["pos"].tolist() == [0]
+        assert exp.strand_source == "ref_strand"
+        exp.close()
+
+    def test_strand_source_ref_mod_strand(self, tmp_path):
+        rows = [("m0", 1, "chr1", "+", "-", 0.9, "a")]
+        exp = self._load(*self._setup(tmp_path, rows))
+        assert exp.strand_source == "ref_mod_strand"
+        exp.close()
+
+    def test_strand_source_colidx(self, tmp_path):
+        rows = [("m0", 0, "chr1", "+", 0.9, "a")]
+        chromsize, test_file, fasta_file = self._setup(
+            tmp_path, rows, header=None
+        )
+        exp = self._load(
+            chromsize, test_file, fasta_file, colidx=[0, 1, 2, 3, 4, 5]
+        )
+        assert exp.strand_source == "colidx"
+        exp.close()
+
+    def test_strand_source_mixed(self, tmp_path):
+        rows = [("m0", 1, "chr1", "+", "-", 0.9, "a")]
+        chromsize, test_file, fasta_file = self._setup(tmp_path, rows)
+        unmeth_file = tmp_path / "unmeth.tsv"
+        _write_tsv(unmeth_file, [("u0", 0, "chr1", "+", 0.1, "a")])
+        meth_file = tmp_path / "meth.tsv"
+        _write_tsv(meth_file, [("p0", 0, "chr1", "+", 0.9, "a")])
+        exp = self._load(
+            chromsize,
+            test_file,
+            fasta_file,
+            unmeth_file=unmeth_file,
+            meth_file=meth_file,
+        )
+        assert exp.strand_source == "mixed"
+        exp.close()
+
+    def test_strand_source_from_gzip(self, tmp_path):
+        rows = [("m0", 1, "chr1", "+", "-", 0.9, "a")]
+        chromsize, plain, fasta_file = self._setup(tmp_path, rows)
+        test_file = tmp_path / "test.tsv.gz"
+        with open(plain, "rb") as src, gzip.open(test_file, "wb") as dst:
+            dst.write(src.read())
+        exp = self._load(chromsize, test_file, fasta_file)
+        assert exp.strand_source == "ref_mod_strand"
+        assert exp.raw["chr1"].test.data["pos"].tolist() == [1]
+        exp.close()
+
+    def test_strand_source_survives_save_and_load(self, tmp_path):
+        rows = [("m0", 1, "chr1", "+", "-", 0.9, "a")]
+        exp = self._load(*self._setup(tmp_path, rows))
+        saved = tmp_path / "exp.h5"
+        exp.save(saved)
+        exp.close()
+        reloaded = MethPrintExperiment.load(saved)
+        assert reloaded.strand_source == "ref_mod_strand"
+        reloaded.close()
+
+    def test_absent_strand_source_defaults_to_ref_strand(self, tmp_path):
+        rows = [("m0", 1, "chr1", "+", "-", 0.9, "a")]
+        exp = self._load(*self._setup(tmp_path, rows))
+        saved = tmp_path / "exp.h5"
+        exp.save(saved)
+        exp.close()
+        with h5py.File(saved, "a") as f:
+            del f.attrs["strand_source"]
+        reloaded = MethPrintExperiment.load(saved)
+        assert reloaded.strand_source == "ref_strand"
+        reloaded.close()
+
+
 class TestIgnoreStrandAttribute:
     def test_defaults_to_false(self, tmp_path):
         rows = _make_rows("chr1", ["m0"], [1, 2])

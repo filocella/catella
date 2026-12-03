@@ -49,6 +49,7 @@ from catella.experiment._dropout import (
 from catella.experiment._ingest import (
     _PER_MOL_KEYS,
     _STR_PER_MOL_KEYS,
+    _combined_strand_source,
     _ingest_into,
     _ingest_sources,
     _keep_regions,
@@ -486,6 +487,7 @@ class MethPrintExperiment:
     _mtase: tuple[str, ...] | None
     _wrap: bool
     _ignore_strand: bool
+    _strand_source: str
     _region_coords: pd.DataFrame | None
 
     def __init__(self, **kwargs: Any):
@@ -528,6 +530,9 @@ class MethPrintExperiment:
         # positions (both strands' motif context OR'd together); set
         # at load_raw() time.
         self._ignore_strand = kwargs.get("_ignore_strand", False)
+
+        # Input column the row strand was read from; set at load_raw()
+        self._strand_source = kwargs.get("_strand_source", "ref_strand")
 
         # Table of region coordinates, built on first use
         self._region_coords = None
@@ -894,6 +899,9 @@ class MethPrintExperiment:
                         found = [r for _, r, _ in ingested]
                         keep = _keep_regions(found, sizes)
                     _merge_staging(graw, ingested, keep)
+                h5stream.attrs["strand_source"] = _combined_strand_source(
+                    graw
+                )
         except BaseException:
             shutil.rmtree(tmp_dir, ignore_errors=True)
             raise
@@ -968,6 +976,7 @@ class MethPrintExperiment:
                 h5stream.attrs["mtase"] = ",".join(self._mtase)
             h5stream.attrs["wrap"] = self._wrap
             h5stream.attrs["ignore_strand"] = self._ignore_strand
+            h5stream.attrs["strand_source"] = self._strand_source
 
         _save_analysis(
             dest_path,
@@ -1039,12 +1048,16 @@ class MethPrintExperiment:
             )
             wrap = bool(h5stream.attrs.get("wrap", False))
             ignore_strand = bool(h5stream.attrs.get("ignore_strand", False))
+            strand_source = str(
+                h5stream.attrs.get("strand_source", "ref_strand")
+            )
             obj = cls._create(
                 _raw_data=raw_data,
                 _exp_file=str(Path(exp_file).resolve()),
                 _mtase=mtase,
                 _wrap=wrap,
                 _ignore_strand=ignore_strand,
+                _strand_source=strand_source,
             )
 
             # Load any analysis data
@@ -1136,6 +1149,21 @@ class MethPrintExperiment:
             True if `load_raw` was called with `ignore_strand=True`.
         """
         return self._ignore_strand
+
+    @property
+    def strand_source(self) -> str:
+        """
+        Get the input column the row `strand` was read from.
+
+        Returns
+        -------
+        str
+            "ref_mod_strand" (strand of the modified base on the
+            reference), "ref_strand" (read alignment strand; also for
+            files saved before this was recorded), "colidx" (column
+            picked by index), or "mixed" if the input files differ.
+        """
+        return self._strand_source
 
     @property
     def raw(self) -> Mapping[str, MethPrintData]:

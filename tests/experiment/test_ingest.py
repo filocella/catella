@@ -160,6 +160,17 @@ class TestResolveModkitSchema:
         )
         _, name_for = _resolve_modkit_schema(f, "\t", None)
         assert sorted(name_for) == sorted(_REQUIRED)
+        assert "align_strand" not in name_for
+
+    def test_header_with_ref_mod_strand(self, tmp_path):
+        f = _write(
+            tmp_path / "d.tsv",
+            "read_id\tref_position\tchrom\tref_strand\tref_mod_strand\t"
+            "mod_qual\tmod_code\n",
+        )
+        _, name_for = _resolve_modkit_schema(f, "\t", None)
+        assert name_for["strand"] == "ref_mod_strand"
+        assert name_for["align_strand"] == "ref_strand"
 
     def test_colidx_six_entries(self, tmp_path):
         f = _write(tmp_path / "d.tsv", "a\t1\tc\t+\t0.5\ta\t0\t9\n")

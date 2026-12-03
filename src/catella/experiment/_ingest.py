@@ -69,6 +69,7 @@ _CANONICAL_PA_TYPES = {
     "align_end": pa.int64(),
     "flag": pa.int64(),
     "read_pos": pa.int64(),
+    "align_strand": pa.string(),
 }
 # Fixed schema for the raw per-region long-format tables, used by
 # the streaming AppendableDF writer in load_raw().
@@ -286,7 +287,10 @@ def _resolve_modkit_schema(data_file, sep, colidx):
     name_for : dict of str to str
         Canonical field name -> the column name pyarrow will parse it
         as. Optional columns absent from the file are left out; `flag`
-        and `read_pos` are only mapped from a header.
+        and `read_pos` are only mapped from a header. If the header has
+        `ref_mod_strand` (the strand of the modified base on the
+        reference), `strand` is mapped to it and `align_strand` to
+        `ref_strand`.
 
     Raises
     ------
@@ -303,6 +307,10 @@ def _resolve_modkit_schema(data_file, sep, colidx):
             for modkit, canon in zip(_MODKIT_COLNAMES, _CANONICAL_NAMES)
             if modkit in raw_by_modkit
         }
+        if "ref_mod_strand" in raw_by_modkit:
+            if "strand" in name_for:
+                name_for["align_strand"] = name_for["strand"]
+            name_for["strand"] = raw_by_modkit["ref_mod_strand"]
         return None, name_for
 
     n_required = len(_COLIDX_NAMES) - len(_OPTIONAL_NAMES)
@@ -319,6 +327,52 @@ def _resolve_modkit_schema(data_file, sep, colidx):
         header_names[idx] = canon
     name_for = {canon: canon for canon in _COLIDX_NAMES[: len(colidx)]}
     return header_names, name_for
+
+
+def _strand_source(name_for, colidx):
+    """
+    Which input column the call strand was read from.
+
+    Parameters
+    ----------
+    name_for : dict of str to str
+        As returned by `_resolve_modkit_schema`.
+    colidx : list of int or None
+        As passed to `_resolve_modkit_schema`.
+
+    Returns
+    -------
+    {"ref_mod_strand", "ref_strand", "colidx"}
+        "colidx" if the column was picked by index (so unknown).
+    """
+    if colidx is not None:
+        return "colidx"
+    col = str(name_for.get("strand", "")).lstrip("#").strip()
+    return "ref_mod_strand" if col == "ref_mod_strand" else "ref_strand"
+
+
+def _combined_strand_source(graw):
+    """
+    Combine and remove the `{name}_strand_source` attrs of `graw`.
+
+    Parameters
+    ----------
+    graw : h5py.Group
+        The `raw_data` group after ingest.
+
+    Returns
+    -------
+    str
+        The common value of all sources, "mixed" if they differ, or
+        "ref_strand" if none is recorded.
+    """
+    keys = [k for k in graw.attrs if k.endswith("_strand_source")]
+    values = {str(graw.attrs[k]) for k in keys}
+    for k in keys:
+        del graw.attrs[k]
+    if not values:
+        return "ref_strand"
+    return values.pop() if len(values) == 1 else "mixed"
 
 
 def _ensure_fasta_index(fasta_file):
@@ -656,6 +710,8 @@ def _scan_accepted_mols(
     source = data_file if source is None else source
     has_align = all(c in name_for for c in _OPTIONAL_NAMES)
     cols = ["chrom", "mol_id", "upos", "strand", "mod_code"]
+    if "align_strand" in name_for:
+        cols.append("align_strand")
     if "flag" in name_for:
         cols.append("flag")
     if extents and has_align:
@@ -1933,6 +1989,7 @@ def _ingest_into(
     read_path = scratch_path or str(data_file)
     try:
         header_names, name_for = _resolve_modkit_schema(read_path, sep, colidx)
+        graw.attrs[f"{name}_strand_source"] = _strand_source(name_for, colidx)
         mol_maps = _scan_accepted_mols(
             read_path,
             header_names,
@@ -2177,6 +2234,10 @@ def _merge_staging(graw, ingested, regions=None):
 
     handles = {name: h5py.File(path, "r") for name, _, path in ingested}
     try:
+        for name, h in handles.items():
+            key = f"{name}_strand_source"
+            if key in h["raw_data"].attrs:
+                graw.attrs[key] = h["raw_data"].attrs[key]
         for region in sorted(regions):
             gregion = graw.create_group(region)
             handles["test"].copy(
