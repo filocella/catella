@@ -48,6 +48,7 @@ from catella.experiment._dropout import (
 )
 from catella.experiment._ingest import (
     _PER_MOL_KEYS,
+    _STR_PER_MOL_KEYS,
     _ingest_into,
     _ingest_sources,
     _keep_regions,
@@ -125,6 +126,15 @@ class SourceData:
         }
     )
 
+    _frozen_mol_strand: np.ndarray | None = field(
+        metadata={
+            "doc": "np.ndarray: Strand label of each molecule: the "
+            "strand its calls are on ('+', '-' or '.'), or its "
+            "alignment strand if its calls are on both strands; None "
+            "if not recorded."
+        }
+    )
+
     def __init__(self, **kwargs: Any):
         _init_frozen_fields(
             self, kwargs, "SourceData is built by MethPrintData"
@@ -148,7 +158,7 @@ class SourceData:
         """
         obj = cls(**kwargs, _internal=True)
         nmol = obj.nmol
-        for key in ("mol_start", "mol_end"):
+        for key in ("mol_start", "mol_end", "mol_strand"):
             arr = getattr(obj, f"_frozen_{key}")
             if arr is not None and len(arr) != nmol:
                 raise ValueError(
@@ -267,8 +277,11 @@ class MethPrintData:
             h5_utils.save_df(name + "_data", src._frozen_data, gdata)
             for key in _PER_MOL_KEYS:
                 arr = getattr(src, f"_frozen_{key}")
-                if arr is not None:
-                    gdata.create_dataset(f"{name}_{key}", data=arr)
+                if arr is None:
+                    continue
+                if key in _STR_PER_MOL_KEYS:
+                    arr = np.asarray(arr).astype("S1")
+                gdata.create_dataset(f"{name}_{key}", data=arr)
 
     @classmethod
     def _load(cls, group, region) -> Self:
@@ -289,10 +302,12 @@ class MethPrintData:
             kwargs[f"{name}_mol_id"] = gdata[f"{name}_mol_id"].asstr()[()]
             kwargs[f"{name}_data"] = h5_utils.load_df(f"{name}_data", gdata)
             for key in _PER_MOL_KEYS:
-                if f"{name}_{key}" in gdata:
-                    kwargs[f"{name}_{key}"] = gdata[f"{name}_{key}"][
-                        ()
-                    ].astype(np.int64)
+                if f"{name}_{key}" not in gdata:
+                    continue
+                arr = gdata[f"{name}_{key}"][()]
+                kwargs[f"{name}_{key}"] = arr.astype(
+                    "U1" if key in _STR_PER_MOL_KEYS else np.int64
+                )
         return cls._create(
             region=region, nbp=nbp, refseq=refseq, coords=coords, **kwargs
         )
@@ -304,9 +319,9 @@ class MethPrintData:
 
         Besides `region`, `nbp`, `refseq` and `coords`, each source is
         given as `{source}_mol_id`, `{source}_data` and, optionally,
-        `{source}_mol_start`, `{source}_mol_end`, `{source}_gaps` and
-        `{source}_gap_offset`; a source without `mol_id` and `data` is
-        absent.
+        `{source}_mol_start`, `{source}_mol_end`, `{source}_gaps`,
+        `{source}_gap_offset` and `{source}_mol_strand`; a source
+        without `mol_id` and `data` is absent.
         """
         if kwargs.get("nbp") <= 0:
             raise ValueError("nbp must be positive")

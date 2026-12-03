@@ -11,6 +11,7 @@ from catella.experiment._ingest import (
     _GapTracker,
     _keep_regions,
     _load_refseqs,
+    _mol_strand_label,
     _read_chromsize,
     _resolve_modkit_schema,
     _whole_bases,
@@ -377,3 +378,18 @@ class TestKeepRegions:
     def test_none_kept_raises(self):
         with pytest.raises(ValueError, match="no region has molecules"):
             _keep_regions([{"a"}, {"b"}], ["a", "b"])
+
+
+class TestMolStrandLabel:
+    @pytest.mark.parametrize(
+        "bits,align,expected",
+        [
+            (1, "-", "+"),
+            (2, "+", "-"),
+            (3, "+", "+"),
+            (3, "-", "-"),
+            (0, "+", "."),
+        ],
+    )
+    def test_label(self, bits, align, expected):
+        assert _mol_strand_label(bits, align) == expected

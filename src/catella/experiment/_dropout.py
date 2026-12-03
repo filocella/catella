@@ -31,6 +31,27 @@ def _strand_of_mol(df, nmol):
     return strand
 
 
+def _source_mol_strand(source):
+    """
+    Strand label of each molecule of one source.
+
+    Parameters
+    ----------
+    source : SourceData
+        One source of a region.
+
+    Returns
+    -------
+    np.ndarray of str
+        Length `source.nmol`: the labels stored at ingest, or, for
+        data without them (e.g., older files), the strand of each
+        molecule's first row (see `_strand_of_mol`).
+    """
+    if source.mol_strand is not None:
+        return np.asarray(source.mol_strand, dtype="<U1")
+    return _strand_of_mol(source.data, source.nmol)
+
+
 def _resolve_sources(raw, which):
     """
     Source name(s) to evaluate for dropout, on one region.
@@ -97,6 +118,7 @@ def _site_coverage(
     span="full",
     extent=None,
     gaps=None,
+    mol_strand=None,
 ):
     """
     Per-molecule covered/total site counts, per site set.
@@ -129,6 +151,9 @@ def _site_coverage(
     gaps : (np.ndarray, np.ndarray), optional
         `(gaps, offset)` of the molecules' internal gaps (see
         `_interval_mask`), non-overlapping within a molecule.
+    mol_strand : np.ndarray of str, optional
+        Strand label per molecule (see `_source_mol_strand`); if None,
+        the strand of each molecule's first row.
 
     Returns
     -------
@@ -139,7 +164,11 @@ def _site_coverage(
         count for the molecule's strand within the span, without gap
         sites lacking a call.
     """
-    strand = _strand_of_mol(df, nmol)
+    strand = (
+        _strand_of_mol(df, nmol)
+        if mol_strand is None
+        else np.asarray(mol_strand, dtype="<U1")
+    )
     pos = df["pos"].to_numpy().astype(np.int64)
     mol_index = df["mol_index"].to_numpy().astype(np.int64)
     if ignore_strand:
@@ -233,6 +262,7 @@ def _source_coverage(
         ignore_strand=ignore_strand,
         span=span,
         extent=extent,
+        mol_strand=_source_mol_strand(source),
         gaps=gaps,
     )
 

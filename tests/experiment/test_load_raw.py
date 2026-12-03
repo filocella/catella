@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from catella._regions import Region
+from catella.experiment._reads import _mol_strand
 from catella.experiment.methdata import MethPrintData, MethPrintExperiment
 
 _HEADER = "read_id\tref_position\tchrom\tref_strand\tmod_qual\tmod_code\n"
@@ -1470,6 +1471,44 @@ class TestWrapAttribute:
 
         exp2 = MethPrintExperiment.load(exp_file)
         assert exp2.wrap is True
+
+
+class TestMolStrand:
+    def _load(self, tmp_path):
+        rows = [
+            ("m0", 1, "chr1", "+", 0.9, "a"),
+            ("m0", 3, "chr1", "+", 0.8, "a"),
+            ("m1", 2, "chr1", "-", 0.7, "a"),
+        ]
+        chromsize, f = _extent_setup(tmp_path, rows)
+        return MethPrintExperiment.load_raw(chromsize=chromsize, test_file=f)
+
+    def test_stored_at_ingest(self, tmp_path):
+        exp = self._load(tmp_path)
+        assert exp.raw["chr1"].test.mol_strand.tolist() == ["+", "-"]
+        exp.close()
+
+    def test_survives_save_and_load(self, tmp_path):
+        exp = self._load(tmp_path)
+        saved = tmp_path / "exp.h5"
+        exp.save(saved)
+        exp.close()
+        reloaded = MethPrintExperiment.load(saved)
+        assert reloaded.raw["chr1"].test.mol_strand.tolist() == ["+", "-"]
+        reloaded.close()
+
+    def test_old_file_falls_back_to_first_row(self, tmp_path):
+        exp = self._load(tmp_path)
+        saved = tmp_path / "exp.h5"
+        exp.save(saved)
+        exp.close()
+        with h5py.File(saved, "a") as f:
+            del f["raw_data/chr1/data/test_mol_strand"]
+        reloaded = MethPrintExperiment.load(saved)
+        assert reloaded.raw["chr1"].test.mol_strand is None
+        labels = _mol_strand(reloaded, "chr1", "test")
+        assert labels.tolist() == ["+", "-"]
+        reloaded.close()
 
 
 class TestIgnoreStrandAttribute:

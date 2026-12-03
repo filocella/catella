@@ -25,7 +25,7 @@ from catella.experiment._contexts import (
     A,
     _resolve_channels,
 )
-from catella.experiment._dropout import _strand_of_mol
+from catella.experiment._dropout import _source_mol_strand
 from catella.experiment._empirical import (
     _clip_bounds,
     _control_means,
@@ -328,9 +328,7 @@ class MethPrintAnalysis:
                 if norm_by_strand:
                     _check_mapped_strands(raw, has_controls)
                     labels = {
-                        src: _strand_of_mol(
-                            raw.sources[src].data, arrs[src].shape[0]
-                        )
+                        src: _source_mol_strand(raw.sources[src])
                         for src in srcs
                     }
                 means = _control_means(

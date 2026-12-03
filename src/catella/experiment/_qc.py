@@ -13,7 +13,7 @@ from catella.experiment._controls import _streamed_call_count
 from catella.experiment._dropout import (
     _dropout_fracs,
     _source_coverage,
-    _strand_of_mol,
+    _source_mol_strand,
 )
 
 _QC_SOURCES = ("test", "meth", "unmeth")
@@ -85,10 +85,9 @@ def _source_stats(
     """
     raw = exp.raw[region]
     source = raw.sources[src]
-    df = source.data
     nmol_all = source.nmol
     keep = exp.is_kept(region, which=src, mask_name=mask_name)
-    strand = _strand_of_mol(df, nmol_all)
+    strand = _source_mol_strand(source)
     kept = strand[keep]
 
     strand_fracs = {}

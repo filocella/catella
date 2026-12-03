@@ -50,8 +50,10 @@ _OPTIONAL_NAMES = ("align_start", "align_end")
 # columns); later ones are read only from a Modkit header.
 _COLIDX_NAMES = _CANONICAL_NAMES[:8]
 # Optional per-molecule datasets stored as `{src}_{key}` next to
-# `{src}_mol_id` (read extents and internal gaps)
-_PER_MOL_KEYS = ("mol_start", "mol_end", "gaps", "gap_offset")
+# `{src}_mol_id` (read extents, internal gaps and strand labels)
+_PER_MOL_KEYS = ("mol_start", "mol_end", "gaps", "gap_offset", "mol_strand")
+# Per-molecule datasets stored as bytes ('S1') and read back as str
+_STR_PER_MOL_KEYS = ("mol_strand",)
 # Genomic coordinates stored as attrs of each region's metadata group
 _COORD_KEYS = ("ref_chrom", "ref_start", "ref_end", "ref_strand")
 # SAM flags of secondary and supplementary alignments
@@ -629,12 +631,13 @@ def _scan_accepted_mols(
     Returns
     -------
     dict of str to dict
-        `{region: {"mol_id", "index", "start", "end"}}`: the sorted
-        accepted mol_ids, mol_id -> mol_index, and the read extent
+        `{region: {"mol_id", "index", "start", "end", "strand"}}`: the
+        sorted accepted mol_ids, mol_id -> mol_index, the read extent
         `[start, end)` of each molecule in region coordinates (int64;
         `(0, 0)` without an in-bounds row), or None for `start`/`end`
-        if not `extents`. Covers every region with a kept call. Read
-        extents use all rows of a molecule, kept or not.
+        if not `extents`, and each molecule's strand label (see
+        `_mol_strand_label`). Covers every region with a kept call.
+        Read extents use all rows of a molecule, kept or not.
 
     Warns
     -----
@@ -681,22 +684,15 @@ def _scan_accepted_mols(
             pairs["chrom"].to_numpy(), pairs["mol_id"].to_numpy()
         ):
             seen.setdefault(region, set()).add(mol_id)
-        dedup = _kept_call_rows(
-            split, labels_for, ignore_strand, stats
-        ).drop_duplicates(["chrom", "mol_id"])
-        strands = (
-            dedup["strand"].to_numpy()
-            if balance_strand
-            else [None] * len(dedup)
+        _update_mol_strands(
+            mol_order, _kept_call_rows(split, labels_for, ignore_strand, stats)
         )
-        for region, mol_id, strand in zip(
-            dedup["chrom"].to_numpy(), dedup["mol_id"].to_numpy(), strands
-        ):
-            order = mol_order.setdefault(region, {})
-            if mol_id not in order:
-                order[mol_id] = strand
 
     stats.report_codes(source, mtase)
+    mol_order = {
+        region: {m: _mol_strand_label(*s) for m, s in mols.items()}
+        for region, mols in mol_order.items()
+    }
     n_empty = sum(
         len(mols) - len(mol_order.get(region, ()))
         for region, mols in seen.items()
@@ -742,8 +738,64 @@ def _scan_accepted_mols(
             "index": {m: i for i, m in enumerate(sorted_mols)},
             "start": start,
             "end": end,
+            "strand": np.array(
+                [candidates[m] for m in sorted_mols], dtype="U1"
+            ),
         }
     return result
+
+
+_STRAND_BITS = {"+": 1, "-": 2}
+
+
+def _update_mol_strands(mol_order, rows):
+    """
+    Record the strands of the kept calls of each molecule, in place.
+
+    Parameters
+    ----------
+    mol_order : dict of str to dict
+        Region -> mol_id -> `[bits, align]`, in order of first kept
+        call: `bits` has 1 for a '+' call and 2 for a '-' call, and
+        `align` is the alignment strand of the first kept call.
+    rows : pd.DataFrame
+        Kept rows (see `_kept_call_rows`); the alignment strand is
+        `align_strand` if present, else `strand`.
+    """
+    align_col = "align_strand" if "align_strand" in rows else "strand"
+    first = rows.drop_duplicates(["chrom", "mol_id", "strand"])
+    for region, mol_id, strand, align in zip(
+        first["chrom"].to_numpy(),
+        first["mol_id"].to_numpy(),
+        first["strand"].to_numpy(),
+        first[align_col].to_numpy(),
+    ):
+        state = mol_order.setdefault(region, {}).setdefault(
+            mol_id, [0, align]
+        )
+        state[0] |= _STRAND_BITS.get(strand, 0)
+
+
+def _mol_strand_label(bits, align):
+    """
+    Strand label of a molecule from the strands of its calls.
+
+    Parameters
+    ----------
+    bits : int
+        1 if it has '+' calls, 2 if '-' calls, 3 if both.
+    align : str
+        Its alignment strand.
+
+    Returns
+    -------
+    str
+        '+' or '-' if all its calls are on that strand, `align` if
+        they are on both, else '.'.
+    """
+    if bits == 3:
+        return align
+    return {1: "+", 2: "-"}.get(bits, ".")
 
 
 def _split_rows(region_map, df):
@@ -1914,6 +1966,9 @@ def _ingest_into(
                 coords[region],
             )
             gdata.create_dataset(f"{name}_mol_id", data=m["mol_id"], dtype=dt)
+            gdata.create_dataset(
+                f"{name}_mol_strand", data=m["strand"].astype("S1")
+            )
             if m["start"] is not None:
                 gdata.create_dataset(f"{name}_mol_start", data=m["start"])
                 gdata.create_dataset(f"{name}_mol_end", data=m["end"])

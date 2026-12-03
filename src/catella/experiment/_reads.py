@@ -7,7 +7,7 @@ import numpy as np
 from catella._batches import _row_batches
 from catella._jagged import _interval_mask
 from catella.experiment._contexts import NONE
-from catella.experiment._dropout import _strand_of_mol
+from catella.experiment._dropout import _source_mol_strand
 
 _UNMAPPED_STRAND_MSG = (
     "cannot do normalization by strand with unmapped strands '.'"
@@ -27,8 +27,7 @@ def _check_span(span):
 
 def _mol_strand(exp, region, which):
     """Per-molecule strand labels ('+'/'-'/'.') of `which`."""
-    source = exp.raw[region].sources[which]
-    return _strand_of_mol(source.data, source.nmol)
+    return _source_mol_strand(exp.raw[region].sources[which])
 
 
 def _check_mapped_strands(raw, has_controls):
