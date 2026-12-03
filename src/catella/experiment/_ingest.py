@@ -1,5 +1,6 @@
 # _ingest.py
 
+import functools
 import os
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -562,12 +563,18 @@ def _scan_accepted_mols(
     chrom_sizes=None,
     extents=True,
     min_overlap=0,
+    mtase=None,
+    labels_for=None,
+    ignore_strand=False,
+    source=None,
 ):
     """
     Determine, per region, which molecules are kept, their
     `mol_index`, and their read extents.
 
-    A molecule belongs to a region if it has a row in it. Regions are
+    A molecule belongs to a region if it has a call kept there: not
+    canonical (`mod_code` of '-') and, with `mtase`, accepted by some
+    label in both mod code and site (see `_call_mask`). Regions are
     sampled in sorted order, `rng.choice(mols, max_nmol,
     replace=False)` only when a region has more than `max_nmol`, and
     `mol_index` is the rank of each accepted `mol_id`. Extents use all
@@ -609,6 +616,15 @@ def _scan_accepted_mols(
         Molecules whose extent overlaps a region by fewer bp are
         dropped from it before sampling; requires `extents`. Regions
         left without molecules are omitted.
+    mtase : tuple of str, optional
+        Normalized methyltransferase labels, used in messages.
+    labels_for : callable, optional
+        Region name -> its labels (see `_region_labels`); required
+        with `mtase`. If None, only canonical calls are dropped.
+    ignore_strand : bool, default False
+        Accept a call methylatable on either strand.
+    source : str or pathlib.Path, optional
+        File name used in messages; defaults to `data_file`.
 
     Returns
     -------
@@ -617,18 +633,34 @@ def _scan_accepted_mols(
         accepted mol_ids, mol_id -> mol_index, and the read extent
         `[start, end)` of each molecule in region coordinates (int64;
         `(0, 0)` without an in-bounds row), or None for `start`/`end`
-        if not `extents`. Covers every region with a row in the file.
+        if not `extents`. Covers every region with a kept call. Read
+        extents use all rows of a molecule, kept or not.
+
+    Warns
+    -----
+    UserWarning
+        If molecules are dropped for having no kept call. Also if
+        calls at positions methylatable by `mtase` are dropped for
+        their mod code.
+
+    Raises
+    ------
+    ValueError
+        If `mtase` is given and the file has calls in the regions, but
+        none with a mod code of `mtase`. Also if the regions have
+        molecules but none with a kept call.
     """
+    source = data_file if source is None else source
     has_align = all(c in name_for for c in _OPTIONAL_NAMES)
-    cols = ["chrom", "mol_id", "upos"]
-    if balance_strand:
-        cols.append("strand")
+    cols = ["chrom", "mol_id", "upos", "strand", "mod_code"]
     if "flag" in name_for:
         cols.append("flag")
     if extents and has_align:
         cols += list(_OPTIONAL_NAMES)
     mol_order = {}
+    seen = {}
     extent_of = {}
+    stats = _CodeStats()
     for batch_df in _iter_csv_chunks(
         data_file,
         header_names,
@@ -643,9 +675,15 @@ def _scan_accepted_mols(
         batch_df = batch_df[batch_df["chrom"].isin(region_map.chroms)]
         if extents:
             _merge_chunk_extents(extent_of, batch_df, chrom_sizes, has_align)
-        dedup = _split_rows(region_map, batch_df).drop_duplicates(
-            ["chrom", "mol_id"]
-        )
+        split = _split_rows(region_map, batch_df)
+        pairs = split.drop_duplicates(["chrom", "mol_id"])
+        for region, mol_id in zip(
+            pairs["chrom"].to_numpy(), pairs["mol_id"].to_numpy()
+        ):
+            seen.setdefault(region, set()).add(mol_id)
+        dedup = _kept_call_rows(
+            split, labels_for, ignore_strand, stats
+        ).drop_duplicates(["chrom", "mol_id"])
         strands = (
             dedup["strand"].to_numpy()
             if balance_strand
@@ -654,9 +692,21 @@ def _scan_accepted_mols(
         for region, mol_id, strand in zip(
             dedup["chrom"].to_numpy(), dedup["mol_id"].to_numpy(), strands
         ):
-            seen = mol_order.setdefault(region, {})
-            if mol_id not in seen:
-                seen[mol_id] = strand
+            order = mol_order.setdefault(region, {})
+            if mol_id not in order:
+                order[mol_id] = strand
+
+    stats.report_codes(source, mtase)
+    n_empty = sum(
+        len(mols) - len(mol_order.get(region, ()))
+        for region, mols in seen.items()
+    )
+    if seen and not mol_order:
+        raise ValueError(f"no molecule in {source} has a kept call")
+    if n_empty:
+        _warn(
+            f"dropped {n_empty} molecule(s) without a kept call in {source}"
+        )
 
     result = {}
     for region in sorted(mol_order.keys()):
@@ -706,6 +756,47 @@ def _split_rows(region_map, df):
         for chrom, group in df.groupby("chrom", sort=False)
     ]
     return pd.concat(parts) if parts else df.iloc[:0]
+
+
+def _kept_call_rows(rows, labels_for, ignore_strand, stats):
+    """
+    Rows of `rows` with a kept call (see `_scan_accepted_mols`).
+
+    Parameters
+    ----------
+    rows : pd.DataFrame
+        Rows from `_split_rows`, with `chrom` set to the region name.
+    labels_for : callable or None
+        Region name -> its labels (see `_region_labels`). If None,
+        only canonical calls are dropped.
+    ignore_strand : bool
+        Accept a call methylatable on either strand.
+    stats : _CodeStats
+        Updated with the mod code counts if `labels_for` is given.
+
+    Returns
+    -------
+    pd.DataFrame
+        The kept rows, in their original order.
+    """
+    code = rows["mod_code"].to_numpy().astype(str)
+    call = code != "-"
+    keep = call.copy()
+    if labels_for is not None:
+        upos = rows["upos"].to_numpy()
+        strand = rows["strand"].to_numpy()
+        for region, idx in rows.groupby("chrom", sort=False).indices.items():
+            known, site, both = _call_mask(
+                code[idx],
+                upos[idx],
+                strand[idx],
+                labels_for(region),
+                ignore_strand,
+            )
+            sub = call[idx]
+            stats.update(code[idx], sub, sub & known, sub & site & ~both)
+            keep[idx] &= both
+    return rows[keep]
 
 
 def _merge_chunk_extents(extent_of, batch_df, chrom_sizes, has_align):
@@ -855,11 +946,9 @@ def _stream_rows_to_staging(
     region_map,
     src_maps,
     chrom_sizes=None,
-    refseq_by_region=None,
-    mtase=None,
+    labels_for=None,
     ignore_strand=False,
     min_gap=None,
-    count_5hmc=False,
     source=None,
 ):
     """
@@ -868,8 +957,9 @@ def _stream_rows_to_staging(
 
     Rows with a canonical call (`mod_code` of '-', i.e. no methylation
     signal) are dropped, since the emission model only considers sites
-    with an actual modification call. With `mtase`, a row is kept only
-    if some label accepts both its `mod_code` and its position. Calls
+    with an actual modification call. With `labels_for`, a row is kept
+    only if some label accepts both its `mod_code` and its position
+    (mod code counts are checked by `_scan_accepted_mols`). Calls
     of different mod codes at one read and position are summed into
     one row (see `_merge_codes`).
 
@@ -902,19 +992,12 @@ def _stream_rows_to_staging(
     chrom_sizes : dict of str to int, optional
         Reference chromosome -> length (bp), for the bounds check;
         without a length, only negative `upos` are dropped.
-    refseq_by_region : dict of str to str, optional
-        Region name -> reference sequence, as returned by
-        `_load_refseqs`. Together with `mtase`, used to drop rows whose
-        `strand` is inconsistent with the reference base at their
-        (unfolded) `upos` -- e.g. a '+'-strand row at a position whose
-        reference base cannot carry a real target base for any given
-        `mtase` label on '+'. Regions absent from this mapping (or
-        when it is None) are not filtered.
-    mtase : tuple of str, optional
-        Methyltransferase label(s) (as normalized by
-        `_normalize_mtase`) to validate rows against (mod code and
-        position, see `_MTASE_MOD_CODES`). If None, no row is dropped
-        for its mod code or position.
+    labels_for : callable, optional
+        Region name -> its labels (see `_region_labels`), to validate
+        rows against (mod code and position, e.g. dropping a '+'-strand
+        row at a reference base that cannot carry a target base of any
+        `mtase` label on '+'). If None, no row is dropped for its mod
+        code or position.
     ignore_strand : bool, default False
         If True, a row is kept if its `upos` is methylatable by any
         `mtase` label on either strand, instead of only the row's own
@@ -922,8 +1005,6 @@ def _stream_rows_to_staging(
     min_gap : int, optional
         Minimum net deletion (bp) recorded as an internal gap (see
         `_GapTracker`). None records no gaps.
-    count_5hmc : bool, default False
-        If True, 'CG' and 'GC' also accept 5hmC calls.
     source : str or pathlib.Path, optional
         File name used in messages (e.g., the original of a
         decompressed `data_file`); defaults to `data_file`.
@@ -944,15 +1025,12 @@ def _stream_rows_to_staging(
         unaligned bases), or come from secondary or supplementary
         alignments (per a `flag` column); those rows are dropped. Also
         if some molecules' rows are not ordered along the reference;
-        those molecules get no gaps. Also if calls at positions
-        methylatable by `mtase` are dropped for their mod code.
+        those molecules get no gaps.
 
     Raises
     ------
     ValueError
-        If `mtase` is given and the file has calls of accepted
-        molecules, but none with a mod code of `mtase`. Also if a read
-        has two calls of the same mod code at one position.
+        If a read has two calls of the same mod code at one position.
     """
     n_out = {}
     trackers = None
@@ -961,16 +1039,9 @@ def _stream_rows_to_staging(
             chrom: _GapTracker(len(m["mol_id"]), min_gap)
             for chrom, m in src_maps.items()
         }
-    labels_by_region = {}
-    if mtase is not None:
-        refseqs = refseq_by_region or {}
-        labels_by_region = {
-            region: _region_labels(mtase, refseqs.get(region), count_5hmc)
-            for region in mol_maps
-        }
     stats = _CodeStats()
 
-    needed = ["mol_id", "upos", "chrom", "strand", "mod_qual", "mod_code"]
+    needed =["mol_id", "upos", "chrom", "strand", "mod_qual", "mod_code"]
     if "flag" in name_for:
         needed.append("flag")
     if trackers is not None:
@@ -1018,7 +1089,7 @@ def _stream_rows_to_staging(
                 out = _stage_region_rows(
                     rows,
                     mol_maps[region]["index"],
-                    labels_by_region.get(region),
+                    None if labels_for is None else labels_for(region),
                     ignore_strand,
                     reg.end - reg.start if wrap else None,
                     stats,
@@ -1027,7 +1098,7 @@ def _stream_rows_to_staging(
                     appenders[region].append(out)
 
     source = data_file if source is None else source
-    stats.report(source, mtase)
+    stats.report_repeats(source)
     if n_non_primary:
         _warn(
             f"dropped {n_non_primary} row(s) of secondary or "
@@ -1099,7 +1170,7 @@ class _CodeStats:
     Attributes
     ----------
     nseen : int
-        Calls (not '-') of accepted molecules, counted with `mtase`.
+        Calls (not '-') in the regions, counted with `mtase`.
     nknown : int
         Of those, calls whose mod code some label accepts.
     codes : set of str
@@ -1128,13 +1199,16 @@ class _CodeStats:
         for name, n in zip(names.tolist(), counts.tolist()):
             self.dropped[name] = self.dropped.get(name, 0) + n
 
-    def report(self, data_file, mtase):
-        """Raise on repeats or no known mod code; warn about drops."""
+    def report_repeats(self, data_file):
+        """Raise on calls repeating a mod code at one read and base."""
         if self.nrepeat:
             raise ValueError(
                 f"{self.nrepeat} call(s) in {data_file} repeat a mod_code "
                 "at the same read and position"
             )
+
+    def report_codes(self, data_file, mtase):
+        """Raise if no mod code is known; warn about dropped calls."""
         if mtase is None:
             return
         if self.nseen and not self.nknown:
@@ -1213,8 +1287,7 @@ def _stage_region_rows(
     fold_length : int or None
         Unfolded length, if positions are folded (`wrap`).
     stats : _CodeStats, optional
-        Updated with the mod code counts (if `labels` is given) and the
-        repeated mod codes.
+        Updated with the repeated mod codes.
 
     Returns
     -------
@@ -1226,15 +1299,13 @@ def _stage_region_rows(
     code = rows["mod_code"].to_numpy().astype(str)
     keep = mol_index.notna().to_numpy() & (code != "-")
     if labels is not None:
-        known, site, both = _call_mask(
+        _, _, both = _call_mask(
             code,
             rows["upos"].to_numpy(),
             rows["strand"].to_numpy(),
             labels,
             ignore_strand,
         )
-        if stats is not None:
-            stats.update(code, keep, keep & known, keep & site & ~both)
         keep &= both
     if not keep.any():
         return None
@@ -1797,6 +1868,14 @@ def _ingest_into(
         Regions found in the file, already filtered to `sizes`.
     """
     region_map = _RegionMap([coords[r] for r in sizes])
+    labels_for = None
+    if mtase is not None:
+        refseqs = refseq_by_region or {}
+
+        @functools.cache
+        def labels_for(region):
+            return _region_labels(mtase, refseqs.get(region), count_5hmc)
+
     print(f"Reading {data_file} ...")
     scratch_path = _decompress_once(data_file, tmp_dir)
     read_path = scratch_path or str(data_file)
@@ -1816,6 +1895,10 @@ def _ingest_into(
             chrom_sizes=chrom_sizes,
             extents=not wrap,
             min_overlap=min_overlap,
+            mtase=mtase,
+            labels_for=labels_for,
+            ignore_strand=ignore_strand,
+            source=data_file,
         )
         src_maps = _source_maps(mol_maps, region_map)
 
@@ -1855,11 +1938,9 @@ def _ingest_into(
             region_map,
             src_maps,
             chrom_sizes=chrom_sizes,
-            refseq_by_region=refseq_by_region,
-            mtase=mtase,
+            labels_for=labels_for,
             ignore_strand=ignore_strand,
             min_gap=min_gap,
-            count_5hmc=count_5hmc,
             source=data_file,
         )
         if gaps_bed and not wrap:

@@ -129,15 +129,13 @@ class TestAContext:
             ("minus_at_T", 1, "chr1", "-", 0.5, "a"),
             ("minus_at_A", 0, "chr1", "-", 0.5, "a"),
         ]
-        exp = _load(tmp_path, "AT", rows, mtase="A")
+        with pytest.warns(UserWarning, match=r"dropped 2 molecule\(s\)"):
+            exp = _load(tmp_path, "AT", rows, mtase="A")
         exp.filter_dropout(which="test", thres_max=0.2)
         mol_id = exp.raw["chr1"].test.mol_id
         mask = exp.analysis["chr1"]["test_dropout_mask"]
         keep = dict(zip(mol_id, mask["keep"]))
-        assert keep["plus_at_A"] == True
-        assert keep["plus_at_T"] == False
-        assert keep["minus_at_T"] == True
-        assert keep["minus_at_A"] == False
+        assert keep == {"plus_at_A": True, "minus_at_T": True}
         exp.close()
 
 
@@ -150,16 +148,14 @@ class TestDinucleotideContext:
             ("minus_at_1", 1, "chr1", "-", 0.5, "m"),
             ("minus_at_0", 0, "chr1", "-", 0.5, "m"),
         ]
-        exp = _load(tmp_path, "CG", rows, mtase="CG")
+        with pytest.warns(UserWarning, match=r"dropped 2 molecule\(s\)"):
+            exp = _load(tmp_path, "CG", rows, mtase="CG")
         exp.filter_dropout(which="test", thres_max=0.2)
         mol_id = exp.raw["chr1"].test.mol_id
         keep = dict(
             zip(mol_id, exp.analysis["chr1"]["test_dropout_mask"]["keep"])
         )
-        assert keep["plus_at_0"] == True
-        assert keep["plus_at_1"] == False
-        assert keep["minus_at_1"] == True
-        assert keep["minus_at_0"] == False
+        assert keep == {"plus_at_0": True, "minus_at_1": True}
         exp.close()
 
     # refseq "GC": GC+ -> idx1 (the C); GC- -> idx0.
@@ -170,16 +166,14 @@ class TestDinucleotideContext:
             ("minus_at_0", 0, "chr1", "-", 0.5, "m"),
             ("minus_at_1", 1, "chr1", "-", 0.5, "m"),
         ]
-        exp = _load(tmp_path, "GC", rows, mtase="GC")
+        with pytest.warns(UserWarning, match=r"dropped 2 molecule\(s\)"):
+            exp = _load(tmp_path, "GC", rows, mtase="GC")
         exp.filter_dropout(which="test", thres_max=0.2)
         mol_id = exp.raw["chr1"].test.mol_id
         keep = dict(
             zip(mol_id, exp.analysis["chr1"]["test_dropout_mask"]["keep"])
         )
-        assert keep["plus_at_1"] == True
-        assert keep["plus_at_0"] == False
-        assert keep["minus_at_0"] == True
-        assert keep["minus_at_1"] == False
+        assert keep == {"plus_at_1": True, "minus_at_0": True}
         exp.close()
 
 
@@ -236,15 +230,14 @@ class TestMultiLabel:
 
 
 class TestThresholdRange:
-    # refseq "N" + "A"*8: pos0='N' is not methylatable (registers a
-    # molecule without covering any A-site); pos1-8 are the 8 A-sites
-    # used to vary each molecule's dropout fraction. 8 sites (a power
-    # of two) keeps dropout fractions exact in binary floating point.
+    # refseq "N" + "A"*8: pos0='N' is not methylatable; pos1-8 are the
+    # 8 A-sites used to vary each molecule's dropout fraction. 8 sites
+    # (a power of two) keeps dropout fractions exact in binary floating
+    # point.
     def _make(self, tmp_path):
         refseq = "N" + "A" * 8
         rows = (
-            [("mol_none", 0, "chr1", "+", 0.5, "a")]
-            + [("mol_mid", i, "chr1", "+", 0.5, "a") for i in range(5)]
+            [("mol_mid", i, "chr1", "+", 0.5, "a") for i in range(5)]
             + [("mol_high", i, "chr1", "+", 0.5, "a") for i in range(8)]
             + [("mol_full", i, "chr1", "+", 0.5, "a") for i in range(9)]
         )
@@ -252,14 +245,12 @@ class TestThresholdRange:
 
     def test_range_keeps_only_middle_dropout(self, tmp_path):
         exp = self._make(tmp_path)
-        # dropout fractions: mol_none=1.0, mol_mid=0.5, mol_high=0.125,
-        # mol_full=0.0
+        # dropout fractions: mol_mid=0.5, mol_high=0.125, mol_full=0.0
         exp.filter_dropout(which="test", thres_min=0.2, thres_max=0.8)
         mol_id = exp.raw["chr1"].test.mol_id
         keep = dict(
             zip(mol_id, exp.analysis["chr1"]["test_dropout_mask"]["keep"])
         )
-        assert keep["mol_none"] == False
         assert keep["mol_mid"] == True
         assert keep["mol_high"] == False
         assert keep["mol_full"] == False
@@ -274,7 +265,6 @@ class TestThresholdRange:
         )
         assert keep["mol_mid"] == True
         assert keep["mol_high"] == True
-        assert keep["mol_none"] == False
         assert keep["mol_full"] == False
         exp.close()
 
@@ -305,13 +295,10 @@ class TestIgnoreStrand:
     # refseq "AT": A+ mask=idx0, A- mask=idx1. molecule recorded on
     # '+' strand with signal only at idx1 (a T, valid on '-').
     def test_default_uses_recorded_strand(self, tmp_path):
-        exp = _load(
-            tmp_path, "AT", [("m0", 1, "chr1", "+", 0.5, "a")], mtase="A"
-        )
-        exp.filter_dropout(which="test", thres_max=0.2)
-        keep = exp.analysis["chr1"]["test_dropout_mask"]["keep"].tolist()
-        assert keep == [False]  # + mask excludes idx1 -> uncovered
-        exp.close()
+        with pytest.raises(ValueError, match="has a kept call"):
+            _load(
+                tmp_path, "AT", [("m0", 1, "chr1", "+", 0.5, "a")], mtase="A"
+            )
 
     def test_ignore_strand_lets_unmapped_strand_govern(self, tmp_path):
         exp = _load(
@@ -383,10 +370,11 @@ class TestSaveLoadRoundTrip:
         # no-op. filter_dropout stores 'keep' as int specifically to
         # avoid this.
         rows = [
-            ("plus_at_A", 0, "chr1", "+", 0.5, "a"),
-            ("plus_at_T", 1, "chr1", "+", 0.5, "a"),
+            ("full", 0, "chr1", "+", 0.5, "a"),
+            ("full", 1, "chr1", "+", 0.5, "a"),
+            ("partial", 0, "chr1", "+", 0.5, "a"),
         ]
-        exp = _load(tmp_path, "AT", rows, mtase="A")
+        exp = _load(tmp_path, "AAT", rows, mtase="A")
         exp.filter_dropout(which="test", thres_max=0.2)
         before = exp.analysis["chr1"]["test_dropout_mask"]["keep"].tolist()
 
@@ -702,7 +690,7 @@ class TestNoSites:
 
     def test_region_without_sites_warns_and_drops(self, tmp_path):
         exp = _load(
-            tmp_path, "C" * 10, [("m0", 0, "chr1", "+", 0.5, "a")], mtase="A"
+            tmp_path, "C" * 10, [("m0", 0, "chr1", ".", 0.5, "a")], mtase="A"
         )
         with pytest.warns(UserWarning, match="no sites of channel"):
             exp.filter_dropout()

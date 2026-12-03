@@ -45,7 +45,10 @@ optionally gzip-compressed, produced by ``modkit extract full``, e.g.:
 The awk command at the end is optional: ``load_raw`` itself drops
 canonical-base rows (``mod_code`` of ``-``, i.e. no methylation signal)
 when reading the file, so piping through awk is only useful to shrink
-the file beforehand. Keep ModKit's header row (do not pass
+the file beforehand. Molecules left without a call (only canonical
+rows, or, with ``mtase``, no call of its mod codes at its sites) are
+dropped too, before ``max_nmol`` sampling, so the result is the same
+with or without awk. Keep ModKit's header row (do not pass
 ``--no-header``) unless you supply ``colidx`` to select columns
 positionally. Only six of ModKit's output columns are read:
 
@@ -84,7 +87,8 @@ positionally. Only six of ModKit's output columns are read:
      - string
      - Base-modification code from the MM tag (e.g. ``a`` for 6mA,
        ``m`` for 5mC). Rows with a canonical call (``-``) are dropped
-       by ``load_raw`` and never stored.
+       by ``load_raw`` and never stored, as are molecules left without
+       a call.
 
 If ``colidx`` is given (a list of six integers, in the order of the
 table above), the file is assumed headerless and those column indices

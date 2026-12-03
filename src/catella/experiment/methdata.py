@@ -588,7 +588,8 @@ class MethPrintExperiment:
         Create an experiment by processing raw sequencing data files.
 
         Reads region sizes and experimental data (typically modkit
-        output), drops canonical calls (`mod_code` of '-'), re-orients
+        output), drops canonical calls (`mod_code` of '-') and
+        molecules left without a call, re-orients
         data if requested, and splits signals by region into a
         staging HDF5 file that the returned experiment lazily loads
         (see `load`). If more than one of `test_file`/`unmeth_file`/
@@ -719,7 +720,8 @@ class MethPrintExperiment:
             if no interval region has molecules in every given file, or
             if `min_overlap` is negative, not an integer, or positive
             with `wrap` True, or if `mtase` is given and a file has
-            calls but none with a `mod_code` of `mtase`, or if a read
+            calls but none with a `mod_code` of `mtase`, or if a file
+            has molecules but none with a kept call, or if a read
             has two calls of the same `mod_code` at one position.
         TypeError
             If `regions` has an unsupported type or mixes names and
@@ -739,7 +741,10 @@ class MethPrintExperiment:
             Also if interval regions are dropped for lacking molecules
             in some given file. Also if calls at positions of `mtase`
             are dropped for their `mod_code` (e.g., 5mC calls at read
-            mismatches over a reference A with `mtase` 'A').
+            mismatches over a reference A with `mtase` 'A'). Also if
+            molecules are dropped for having no kept call (only
+            canonical calls, or none accepted by `mtase`); these are
+            dropped before `max_nmol` sampling.
 
         Notes
         -----

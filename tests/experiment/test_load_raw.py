@@ -464,18 +464,35 @@ class TestCanonicalCallFiltering:
         assert "-" not in raw.test.data["mod_code"].to_numpy()
         exp.close()
 
-    def test_all_canonical_leaves_molecule_with_no_rows(self, tmp_path):
+    def test_all_canonical_file_raises(self, tmp_path):
         rows = [("m0", 1, "chr1", "+", 0.9, "-")]
         test_file = tmp_path / "test.tsv"
         _write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
         _write_chromsize(chromsize, {"chr1": 100})
 
-        exp = MethPrintExperiment.load_raw(
-            chromsize=chromsize, test_file=test_file
-        )
+        with pytest.raises(ValueError, match="has a kept call"):
+            MethPrintExperiment.load_raw(
+                chromsize=chromsize, test_file=test_file
+            )
+
+    def test_all_canonical_molecule_dropped(self, tmp_path):
+        rows = [
+            ("m0", 1, "chr1", "+", 0.9, "-"),
+            ("m1", 2, "chr1", "+", 0.8, "a"),
+        ]
+        test_file = tmp_path / "test.tsv"
+        _write_tsv(test_file, rows)
+        chromsize = tmp_path / "sizes.tsv"
+        _write_chromsize(chromsize, {"chr1": 100})
+
+        with pytest.warns(UserWarning, match=r"dropped 1 molecule\(s\)"):
+            exp = MethPrintExperiment.load_raw(
+                chromsize=chromsize, test_file=test_file
+            )
         raw = exp.raw["chr1"]
-        assert len(raw.test.data) == 0
+        assert raw.test.mol_id.tolist() == ["m1"]
+        assert raw.test.data["pos"].tolist() == [2]
         exp.close()
 
 
@@ -986,8 +1003,11 @@ class TestStrandConsistency:
         exp.close()
 
     def test_respects_dinucleotide_context(self, tmp_path):
-        seq = "ACAT"  # 'C' at index 1 not followed by 'G' -- not a CpG site
-        rows = [("m0", 1, "chr1", "+", 0.9, "m")]
+        seq = "ACATCG"  # 'C' at index 1 not followed by 'G' -- not a CpG site
+        rows = [
+            ("m0", 1, "chr1", "+", 0.9, "m"),
+            ("m1", 4, "chr1", "+", 0.9, "m"),
+        ]
         test_file = tmp_path / "test.tsv"
         _write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
@@ -995,13 +1015,14 @@ class TestStrandConsistency:
         fasta_file = tmp_path / "ref.fa"
         _write_fasta(fasta_file, {"chr1": seq})
 
-        exp = MethPrintExperiment.load_raw(
-            chromsize=chromsize,
-            test_file=test_file,
-            fasta_file=fasta_file,
-            mtase="CG",
-        )
-        assert len(exp.raw["chr1"].test.data) == 0
+        with pytest.warns(UserWarning, match=r"dropped 1 molecule\(s\)"):
+            exp = MethPrintExperiment.load_raw(
+                chromsize=chromsize,
+                test_file=test_file,
+                fasta_file=fasta_file,
+                mtase="CG",
+            )
+        assert exp.raw["chr1"].test.data["pos"].tolist() == [4]
         exp.close()
 
     def test_unmapped_strand_rows_kept(self, tmp_path):
@@ -1085,7 +1106,10 @@ class TestStrandConsistency:
         self, tmp_path
     ):
         seq = "ATCGATCG"
-        rows = [("m0", 2, "chr1", "+", 0.9, "a")]  # ref 'C': invalid on both
+        rows = [
+            ("m0", 2, "chr1", "+", 0.9, "a"),  # ref 'C': invalid on both
+            ("m1", 0, "chr1", "+", 0.9, "a"),
+        ]
         test_file = tmp_path / "test.tsv"
         _write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
@@ -1093,19 +1117,23 @@ class TestStrandConsistency:
         fasta_file = tmp_path / "ref.fa"
         _write_fasta(fasta_file, {"chr1": seq})
 
-        exp = MethPrintExperiment.load_raw(
-            chromsize=chromsize,
-            test_file=test_file,
-            fasta_file=fasta_file,
-            mtase="A",
-            ignore_strand=True,
-        )
-        assert len(exp.raw["chr1"].test.data) == 0
+        with pytest.warns(UserWarning, match=r"dropped 1 molecule\(s\)"):
+            exp = MethPrintExperiment.load_raw(
+                chromsize=chromsize,
+                test_file=test_file,
+                fasta_file=fasta_file,
+                mtase="A",
+                ignore_strand=True,
+            )
+        assert exp.raw["chr1"].test.data["pos"].tolist() == [0]
         exp.close()
 
     def test_ignore_strand_defaults_to_false(self, tmp_path):
         seq = "ATCGATCG"
-        rows = [("m0", 1, "chr1", "+", 0.9, "a")]  # ref 'T': invalid on '+'
+        rows = [
+            ("m0", 1, "chr1", "+", 0.9, "a"),  # ref 'T': invalid on '+'
+            ("m1", 0, "chr1", "+", 0.9, "a"),
+        ]
         test_file = tmp_path / "test.tsv"
         _write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
@@ -1113,13 +1141,14 @@ class TestStrandConsistency:
         fasta_file = tmp_path / "ref.fa"
         _write_fasta(fasta_file, {"chr1": seq})
 
-        exp = MethPrintExperiment.load_raw(
-            chromsize=chromsize,
-            test_file=test_file,
-            fasta_file=fasta_file,
-            mtase="A",
-        )
-        assert len(exp.raw["chr1"].test.data) == 0
+        with pytest.warns(UserWarning, match=r"dropped 1 molecule\(s\)"):
+            exp = MethPrintExperiment.load_raw(
+                chromsize=chromsize,
+                test_file=test_file,
+                fasta_file=fasta_file,
+                mtase="A",
+            )
+        assert exp.raw["chr1"].test.data["pos"].tolist() == [0]
         exp.close()
 
 
@@ -1765,9 +1794,12 @@ class TestReadExtents:
             ("m1", 70, "chr1", "+", 0.7, "-"),
         ]
         chromsize, f = _extent_setup(tmp_path, rows)
-        exp = MethPrintExperiment.load_raw(chromsize=chromsize, test_file=f)
+        with pytest.warns(UserWarning, match=r"dropped 1 molecule\(s\)"):
+            exp = MethPrintExperiment.load_raw(
+                chromsize=chromsize, test_file=f
+            )
         raw = exp.raw["chr1"]
-        assert _extent(raw) == ([5, 70], [51, 71])
+        assert _extent(raw) == ([5], [51])
         assert raw.test.data["pos"].tolist() == [20]
         exp.close()
 
@@ -2251,3 +2283,74 @@ class TestMinOverlap:
             MethPrintExperiment.load_raw(
                 chromsize=chromsize, test_file=f, wrap=True, min_overlap=1
             )
+
+
+class TestEmptyMolecules:
+    def test_wrong_code_molecule_dropped(self, tmp_path):
+        rows = [
+            ("m0", 0, "chr1", "+", 0.9, "m"),
+            ("m1", 1, "chr1", "+", 0.8, "a"),
+        ]
+        chromsize, f = _extent_setup(tmp_path, rows)
+        fasta = tmp_path / "ref.fa"
+        _write_fasta(fasta, {"chr1": "A" * 100})
+        with pytest.warns(UserWarning) as record:
+            exp = MethPrintExperiment.load_raw(
+                chromsize=chromsize, test_file=f, fasta_file=fasta, mtase="A"
+            )
+        messages = [str(w.message) for w in record]
+        assert any("dropped 1 molecule(s)" in m for m in messages)
+        assert any("dropped 1 call(s)" in m for m in messages)
+        assert exp.raw["chr1"].test.mol_id.tolist() == ["m1"]
+        exp.close()
+
+    def test_max_nmol_counts_only_kept(self, tmp_path):
+        rows = [(f"e{i}", 1, "chr1", "+", 0.9, "-") for i in range(5)]
+        rows += [(f"k{i}", 2, "chr1", "+", 0.8, "a") for i in range(3)]
+        chromsize, f = _extent_setup(tmp_path, rows)
+        with pytest.warns(UserWarning, match=r"dropped 5 molecule\(s\)"):
+            exp = MethPrintExperiment.load_raw(
+                chromsize=chromsize, test_file=f, max_nmol=3, seed=0
+            )
+        assert exp.raw["chr1"].test.mol_id.tolist() == ["k0", "k1", "k2"]
+        exp.close()
+
+    def test_region_without_kept_calls_omitted(self, tmp_path):
+        rows = [
+            ("m0", 12, "chr1", "+", 0.9, "a"),
+            ("m1", 60, "chr1", "+", 0.8, "-"),
+        ]
+        chromsize, f = _extent_setup(tmp_path, rows)
+        with pytest.warns(UserWarning) as record:
+            exp = MethPrintExperiment.load_raw(
+                chromsize=chromsize, test_file=f, regions=_INTERVALS
+            )
+        messages = [str(w.message) for w in record]
+        assert any("dropped 1 molecule(s)" in m for m in messages)
+        assert any("dropped 1 region(s)" in m for m in messages)
+        assert exp.regions == ("A",)
+        exp.close()
+
+    def test_warning_names_original_gzip_file(self, tmp_path):
+        plain = tmp_path / "plain.tsv"
+        _write_tsv(
+            plain,
+            [
+                ("m0", 1, "chr1", "+", 0.9, "-"),
+                ("m1", 2, "chr1", "+", 0.8, "a"),
+            ],
+        )
+        test_file = tmp_path / "test.tsv.gz"
+        with open(plain, "rb") as src, gzip.open(test_file, "wb") as dst:
+            dst.write(src.read())
+        chromsize = tmp_path / "sizes.tsv"
+        _write_chromsize(chromsize, {"chr1": 100})
+        with pytest.warns(UserWarning, match="molecule") as record:
+            exp = MethPrintExperiment.load_raw(
+                chromsize=chromsize, test_file=test_file
+            )
+        message = next(
+            str(w.message) for w in record if "molecule" in str(w.message)
+        )
+        assert message.endswith(f"in {test_file}")
+        exp.close()
