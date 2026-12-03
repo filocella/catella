@@ -17,6 +17,9 @@ from catella.simulation.config import SimSettings
 from catella.simulation.engine import SimManager
 from scipy.special import logit
 
+from tests._helpers.io import write_chromsize, write_fasta, write_tsv
+from tests._helpers.sim import make_dataset, make_tm_dataset
+
 
 def _settings():
     return SimSettings(
@@ -34,16 +37,24 @@ def _settings():
 
 
 def _make_dataset(tmp_path, nmol=6, nbp=10, seed=1):
-    rng = np.random.default_rng(seed)
-    meth_prob = rng.random((nmol, nbp))
-    manager = SimManager(nworker=1, verbose=False)
-    return manager.run(
-        regions="chr1",
-        nsim=2,
-        settings=_settings(),
-        meth_prob=meth_prob,
-        out_dir=tmp_path / "sim",
+    return make_dataset(
+        tmp_path,
+        nmol=nmol,
+        nbp=nbp,
         seed=seed,
+        settings=_settings(),
+        out_name="sim",
+    )
+
+
+def _make_tm_dataset(tmp_path, nmol=4, nbp=15, seed=2):
+    return make_tm_dataset(
+        tmp_path,
+        nmol=nmol,
+        nbp=nbp,
+        seed=seed,
+        settings=_settings(),
+        out_name="tm_sim",
     )
 
 
@@ -73,25 +84,6 @@ def _make_experiment(nmol=6, nbp=10, seed=3, refseq=None, mtase=None):
     if mtase is not None:
         kwargs["_mtase"] = mtase
     return MethPrintExperiment._create(**kwargs)
-
-
-def _write_tsv(path, rows):
-    with open(path, "w") as f:
-        f.write(
-            "read_id\tref_position\tchrom\tref_strand\tmod_qual\tmod_code\n"
-        )
-        f.writelines("\t".join(str(x) for x in r) + "\n" for r in rows)
-
-
-def _write_chromsize(path, sizes):
-    with open(path, "w") as f:
-        f.write("chrom\tlength\n")
-        f.writelines(f"{chrom}\t{length}\n" for chrom, length in sizes.items())
-
-
-def _write_fasta(path, records):
-    with open(path, "w") as f:
-        f.writelines(f">{region}\n{seq}\n" for region, seq in records.items())
 
 
 _MODEL_SEQ = "AATTGCGTTAAGCTTTAACGTTAAGCGCAATT" * 8
@@ -200,7 +192,7 @@ class TestSortByLinkage:
 class TestLoadRaw:
     def test_returns_experiment_with_raw_data(self, tmp_path):
         test_file = tmp_path / "test.tsv"
-        _write_tsv(
+        write_tsv(
             test_file,
             [
                 ("m0", 0, "chr1", "+", 0.5, "a"),
@@ -208,7 +200,7 @@ class TestLoadRaw:
             ],
         )
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 5})
+        write_chromsize(chromsize, {"chr1": 5})
 
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
 
@@ -217,7 +209,7 @@ class TestLoadRaw:
 
     def test_count_5hmc_forwarded(self, tmp_path):
         test_file = tmp_path / "test.tsv"
-        _write_tsv(
+        write_tsv(
             test_file,
             [
                 ("m0", 1, "chr1", "+", 0.3, "m"),
@@ -225,7 +217,7 @@ class TestLoadRaw:
             ],
         )
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 5})
+        write_chromsize(chromsize, {"chr1": 5})
 
         exp = catella.load_raw(
             chromsize=chromsize,
@@ -239,7 +231,7 @@ class TestLoadRaw:
 
     def test_regions_forwarded(self, tmp_path):
         test_file = tmp_path / "test.tsv"
-        _write_tsv(
+        write_tsv(
             test_file,
             [
                 ("m0", 0, "chr1", "+", 0.5, "a"),
@@ -247,7 +239,7 @@ class TestLoadRaw:
             ],
         )
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 5, "chr2": 5})
+        write_chromsize(chromsize, {"chr1": 5, "chr2": 5})
 
         exp = catella.load_raw(
             chromsize=chromsize, test_file=test_file, regions=["chr1"]
@@ -416,11 +408,11 @@ class TestComputeModelProb:
             for p in range(len(_MODEL_SEQ))
         ]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
+        write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
+        write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
 
         exp = catella.load_raw(
             chromsize=chromsize, test_file=test_file, fasta_file=fasta_file
@@ -453,11 +445,11 @@ class TestComputeModelProb:
             for p in range(len(_MODEL_SEQ))
         ]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
+        write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
+        write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
 
         exp = catella.load_raw(
             chromsize=chromsize, test_file=test_file, fasta_file=fasta_file
@@ -489,11 +481,11 @@ class TestComputeModelProb:
             for p in range(5, len(_MODEL_SEQ) - 5)
         ]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
+        write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
+        write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
 
         exp = catella.load_raw(
             chromsize=chromsize, test_file=test_file, fasta_file=fasta_file
@@ -519,11 +511,11 @@ class TestComputeModelProb:
             for p in range(5, len(_MODEL_SEQ) - 5)
         ]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
+        write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
+        write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
 
         exp = catella.load_raw(
             chromsize=chromsize, test_file=test_file, fasta_file=fasta_file
@@ -689,21 +681,6 @@ class TestEstimateStartTemp:
         exp.analysis["chr1"]["meth_prob"] = pd.DataFrame(np.full((6, 4), 0.5))
         got = catella.estimate_start_temp(exp)
         assert np.isfinite(got)
-
-
-def _make_tm_dataset(tmp_path, nmol=4, nbp=15, seed=2):
-    rng = np.random.default_rng(seed)
-    meth_prob = rng.random((nmol, nbp))
-    manager = SimManager(nworker=1, verbose=False)
-    return manager.run(
-        regions="chr1",
-        nsim=0,
-        method="tm",
-        settings=_settings(),
-        meth_prob=meth_prob,
-        out_dir=tmp_path / "tm_sim",
-        seed=seed,
-    )
 
 
 class TestEstimateLlink:
@@ -1271,11 +1248,11 @@ def _interval_exp(tmp_path, start, length=10000, wrap=False):
         for p in range(0, length, 500)
     ]
     test_file = tmp_path / "test.tsv"
-    _write_tsv(test_file, rows)
+    write_tsv(test_file, rows)
     chromsize = tmp_path / "sizes.tsv"
-    _write_chromsize(chromsize, {"chr1": 4000000})
+    write_chromsize(chromsize, {"chr1": 4000000})
     if wrap:
-        _write_chromsize(chromsize, {"chr1": length})
+        write_chromsize(chromsize, {"chr1": length})
         return catella.load_raw(
             chromsize=chromsize, test_file=test_file, wrap=True
         )

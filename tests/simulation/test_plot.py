@@ -17,38 +17,8 @@ from catella.simulation.config import SimSettings
 from catella.simulation.engine import SimManager
 from catella.simulation.plot import SimPlot, _merge_rows, _spanned_edata
 
-from tests.simulation.test_analysis import _meth_exp
-
-
-def _make_settings(**overrides):
-    defaults = {
-        "lnuc": 147,
-        "llink": 20,
-        "elink": 1.0,
-        "mu": -1.0,
-        "start_temp": 1.0,
-        "end_temp": 0.1,
-        "cool_option": "linear",
-        "nsweep": 5,
-        "print_freq": 1,
-        "emax": 5.0,
-    }
-    defaults.update(overrides)
-    return SimSettings(**defaults)
-
-
-def _make_dataset(tmp_path, *, nmol=6, nbp=40, nsim=2, seed=1):
-    rng = np.random.default_rng(seed)
-    meth_prob = rng.random((nmol, nbp))
-    manager = SimManager(nworker=1, verbose=False)
-    return manager.run(
-        regions="chr1",
-        nsim=nsim,
-        settings=_make_settings(),
-        meth_prob=meth_prob,
-        out_dir=tmp_path / "dataset",
-        seed=seed,
-    )
+from tests._helpers.exp import make_meth_exp
+from tests._helpers.sim import make_dataset, make_settings
 
 
 @pytest.mark.filterwarnings(
@@ -57,7 +27,7 @@ def _make_dataset(tmp_path, *, nmol=6, nbp=40, nsim=2, seed=1):
 )
 class TestPlotOccupMolsSlicing:
     def test_link_mat_orders_rows(self, tmp_path):
-        dataset = _make_dataset(tmp_path, nmol=6, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=6, nbp=20)
         dataset.analysis["chr1"]["occup"] = pd.DataFrame(
             np.random.default_rng(3).random((6, 20))
         )
@@ -74,7 +44,7 @@ class TestPlotOccupMolsSlicing:
         np.testing.assert_allclose(np.ma.getdata(img), occup[order])
 
     def test_link_mat_with_mols_raises(self, tmp_path):
-        dataset = _make_dataset(tmp_path, nmol=6, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=6, nbp=20)
         SimAnalysis().compute_occup(dataset=dataset)
         link_mat = utils.compute_linkage(np.random.rand(6, 3))[1]
         with pytest.raises(ValueError, match="mols cannot be combined"):
@@ -87,7 +57,7 @@ class TestPlotOccupMolsSlicing:
             )
 
     def test_size_warning_counts_shown_molecules(self, tmp_path, monkeypatch):
-        dataset = _make_dataset(tmp_path, nmol=6, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=6, nbp=20)
         SimAnalysis().compute_occup(dataset=dataset)
         monkeypatch.setattr(
             "catella._plotting._RENDER_WARN_BYTES", 3 * 20 * 80
@@ -101,7 +71,7 @@ class TestPlotOccupMolsSlicing:
             )
 
     def test_mols_none_shows_all_molecules(self, tmp_path):
-        dataset = _make_dataset(tmp_path, nmol=6, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=6, nbp=20)
         ana = SimAnalysis()
         ana.compute_occup(dataset=dataset, batch_size=2)
 
@@ -111,7 +81,7 @@ class TestPlotOccupMolsSlicing:
         assert img.shape[0] == 6
 
     def test_mols_restricts_displayed_rows(self, tmp_path):
-        dataset = _make_dataset(tmp_path, nmol=6, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=6, nbp=20)
         ana = SimAnalysis()
         ana.compute_occup(dataset=dataset, batch_size=2)
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
@@ -126,7 +96,7 @@ class TestPlotOccupMolsSlicing:
         np.testing.assert_allclose(np.asarray(img), occup[mols])
 
     def test_mols_with_plot_edata_does_not_raise(self, tmp_path):
-        dataset = _make_dataset(tmp_path, nmol=6, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=6, nbp=20)
         ana = SimAnalysis()
         ana.compute_occup(dataset=dataset, batch_size=2)
 
@@ -152,7 +122,7 @@ class TestPlotOccupMolsSlicing:
         dataset = manager.run(
             regions="chr1",
             nsim=2,
-            settings=_make_settings(),
+            settings=make_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "dataset",
             seed=3,
@@ -176,7 +146,7 @@ class TestPlotOccupMolsSlicing:
         dataset = manager.run(
             regions="chr1",
             nsim=2,
-            settings=_make_settings(),
+            settings=make_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "dataset",
             seed=4,
@@ -197,7 +167,7 @@ class TestPlotOccupMolsSlicing:
         # emin/emax must span the actual edata range rather than a
         # narrower window, otherwise real energy values get clipped
         # off the visible axis.
-        dataset = _make_dataset(tmp_path, nmol=6, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=6, nbp=20)
         ana = SimAnalysis()
         ana.compute_occup(dataset=dataset, batch_size=2)
 
@@ -218,7 +188,7 @@ class TestPlotOccupMolsSlicing:
 )
 class TestPlotOccupCmapAndNan:
     def test_nan_cells_do_not_raise(self, tmp_path):
-        dataset = _make_dataset(tmp_path, nmol=6, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=6, nbp=20)
         ana = SimAnalysis()
         ana.compute_occup(dataset=dataset, batch_size=2)
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
@@ -228,7 +198,7 @@ class TestPlotOccupCmapAndNan:
         SimPlot().plot_occup(regions="chr1", dataset=dataset, show=False)
 
     def test_cmap_override_does_not_mutate_instance(self, tmp_path):
-        dataset = _make_dataset(tmp_path, nmol=6, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=6, nbp=20)
         ana = SimAnalysis()
         ana.compute_occup(dataset=dataset, batch_size=2)
 
@@ -245,7 +215,7 @@ def _make_two_region_dataset(tmp_path, seed=5):
     dataset = manager.run(
         regions=["chr1", "chr2"],
         nsim=2,
-        settings=_make_settings(),
+        settings=make_settings(),
         meth_prob={"chr1": rng.random((6, 20)), "chr2": rng.random((4, 30))},
         out_dir=tmp_path / "dataset",
         seed=seed,
@@ -261,7 +231,7 @@ def _make_region_dataset(tmp_path, nregion, seed=6):
     dataset = SimManager(nworker=1, verbose=False).run(
         regions=regions,
         nsim=2,
-        settings=_make_settings(),
+        settings=make_settings(),
         meth_prob={r: rng.random((4, 20)) for r in regions},
         out_dir=tmp_path / "dataset_n",
         seed=seed,
@@ -556,7 +526,7 @@ class TestPlotOccupMean:
 )
 class TestPositionalDatasetArg:
     def test_plot_occup_accepts_dataset_positionally(self, tmp_path):
-        dataset = _make_dataset(tmp_path, nmol=4, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=4, nbp=20)
         ana = SimAnalysis()
         ana.compute_occup(dataset=dataset, batch_size=2)
 
@@ -565,14 +535,14 @@ class TestPositionalDatasetArg:
         assert plt.gcf().axes[0].images
 
     def test_plot_energy_accepts_dataset_positionally(self, tmp_path):
-        dataset = _make_dataset(tmp_path, nmol=2, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=2, nbp=20)
 
         SimPlot().plot_energy(dataset, region="chr1", mol=0, run=0, show=False)
 
         assert plt.gcf().axes
 
     def test_plot_energy_time_in_mcs(self, tmp_path):
-        dataset = _make_dataset(tmp_path, nmol=2, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=2, nbp=20)
         SimPlot().plot_energy(dataset, region="chr1", mol=0, run=0, show=False)
         fig = plt.gcf()
         fig.canvas.draw()
@@ -584,7 +554,7 @@ class TestPositionalDatasetArg:
 
     @pytest.mark.parametrize("method", ["plot_energy", "plot_samples"])
     def test_returns_figure_without_show(self, tmp_path, method):
-        dataset = _make_dataset(tmp_path, nmol=2, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=2, nbp=20)
         kwargs = {"run": 0} if method == "plot_energy" else {}
         fig = getattr(SimPlot(), method)(
             dataset, region="chr1", mol=0, show=False, **kwargs
@@ -593,7 +563,7 @@ class TestPositionalDatasetArg:
 
     @pytest.mark.parametrize("method", ["plot_energy", "plot_samples"])
     def test_figsize(self, tmp_path, method):
-        dataset = _make_dataset(tmp_path, nmol=2, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=2, nbp=20)
         kwargs = {"run": 0} if method == "plot_energy" else {}
         fig = getattr(SimPlot(), method)(
             dataset,
@@ -607,7 +577,7 @@ class TestPositionalDatasetArg:
 
     @pytest.mark.parametrize("method", ["plot_energy", "plot_samples"])
     def test_tscale_removed(self, tmp_path, method):
-        dataset = _make_dataset(tmp_path, nmol=2, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=2, nbp=20)
         kwargs = {"run": 0} if method == "plot_energy" else {}
         with pytest.raises(TypeError, match="tscale"):
             getattr(SimPlot(), method)(
@@ -620,7 +590,7 @@ class TestPositionalDatasetArg:
             )
 
     def test_plot_samples_accepts_dataset_positionally(self, tmp_path):
-        dataset = _make_dataset(tmp_path, nmol=2, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=2, nbp=20)
 
         SimPlot().plot_samples(dataset, region="chr1", mol=0, show=False)
 
@@ -633,7 +603,7 @@ class TestPositionalDatasetArg:
 )
 class TestPlotSamplesCmapOverride:
     def test_cmap_override_does_not_mutate_instance(self, tmp_path):
-        dataset = _make_dataset(tmp_path, nmol=2, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=2, nbp=20)
 
         simplot = SimPlot()
         simplot.plot_samples(
@@ -658,7 +628,7 @@ class TestPlotSamplesEdata:
         dataset = manager.run(
             regions="chr1",
             nsim=2,
-            settings=_make_settings(),
+            settings=make_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "dataset",
             seed=5,
@@ -677,7 +647,7 @@ class TestPlotSamplesEdata:
         dataset = manager.run(
             regions="chr1",
             nsim=2,
-            settings=_make_settings(),
+            settings=make_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "dataset",
             seed=6,
@@ -690,7 +660,7 @@ class TestPlotSamplesEdata:
             )
 
     def test_plot_edata_ylim_matches_full_data_range(self, tmp_path):
-        dataset = _make_dataset(tmp_path, nmol=2, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=2, nbp=20)
 
         SimPlot().plot_samples(
             dataset, region="chr1", mol=0, plot_edata=True, show=False
@@ -709,7 +679,7 @@ def _mcmc_dataset(tmp_path, nmol=2, nsim=3):
     return SimManager(nworker=1, verbose=False).run(
         regions="chr1",
         nsim=nsim,
-        settings=_make_settings(nsweep=4),
+        settings=make_settings(nsweep=4),
         meth_prob=meth_prob,
         out_dir=tmp_path / "mcmc",
         seed=7,
@@ -889,7 +859,7 @@ class TestPlotSamples:
         dataset = SimManager(nworker=1, verbose=False).run(
             regions="chr1",
             nsim=1,
-            settings=_make_settings(),
+            settings=make_settings(),
             meth_prob=np.random.default_rng(1).random((1, 20)),
             out_dir=tmp_path / "no_edata",
             seed=1,
@@ -940,7 +910,7 @@ def _partial_dataset(tmp_path, method):
             lnuc=3, llink=2, elink=1.0, mu=0.5, end_temp=1.0, emax=5.0
         )
     else:
-        settings = _make_settings(lnuc=3, llink=2, nsweep=4)
+        settings = make_settings(lnuc=3, llink=2, nsweep=4)
     return SimManager(nworker=1, verbose=False).run(
         regions="chr1",
         nsim=3,
@@ -1519,7 +1489,7 @@ _PLOT_CALLS = [
 
 
 def _plot_exp():
-    return _meth_exp(calls=_PLOT_CALLS, nmol=5)
+    return make_meth_exp(calls=_PLOT_CALLS, nmol=5)
 
 
 def _expected_base(rows, meth_thres=0.5):
@@ -2014,7 +1984,7 @@ def _bottom_label(fig):
 )
 class TestSimCoords:
     def test_plot_occup(self, tmp_path):
-        dataset = _make_dataset(tmp_path, nmol=4, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=4, nbp=20)
         SimPlot().plot_occup(
             dataset, regions="chr1", coords=_coords(20), show=False
         )
@@ -2035,21 +2005,21 @@ class TestSimCoords:
         assert _bottom_label(plt.gcf()) == ["Position on chrX [bp]"]
 
     def test_plot_samples(self, tmp_path):
-        dataset = _make_dataset(tmp_path, nmol=2, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=2, nbp=20)
         SimPlot().plot_samples(
             dataset, region="chr1", mol=0, coords=_coords(20), show=False
         )
         assert "Position on chrX [bp]" in _bottom_label(plt.gcf())
 
     def test_nbp_mismatch_raises(self, tmp_path):
-        dataset = _make_dataset(tmp_path, nmol=2, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=2, nbp=20)
         with pytest.raises(ValueError, match="coords has nbp 30"):
             SimPlot().plot_occup(
                 dataset, regions="chr1", coords=_coords(30), show=False
             )
 
     def test_missing_region_raises(self, tmp_path):
-        dataset = _make_dataset(tmp_path, nmol=2, nbp=20)
+        dataset = make_dataset(tmp_path, nmol=2, nbp=20)
         with pytest.raises(ValueError, match="coords has no region 'chr1'"):
             SimPlot().plot_samples(
                 dataset,

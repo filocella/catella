@@ -21,37 +21,25 @@ from catella.simulation._exact import (
     _tm_stats,
     _var_nnuc,
 )
-from catella.simulation.config import SimSettings
 from catella.simulation.engine import SimManager
 from catella.simulation.results import SimDataset
 from catella_cpp import NucPosTM
 
-from tests.simulation.test_tm_bruteforce import _erep
+from tests._helpers.sim import make_tm_dataset, make_tm_settings
+from tests._helpers.tm import erep
 
 
 def _make_tm_settings(**overrides):
-    defaults = {
-        "lnuc": 3,
-        "llink": 2,
-        "elink": 1.0,
-        "mu": 0.5,
-        "end_temp": 0.8,
-        "emax": 5.0,
-    }
-    defaults.update(overrides)
-    return SimSettings(**defaults)
+    return make_tm_settings(**{"end_temp": 0.8, **overrides})
 
 
 def _make_tm_dataset(tmp_path, *, nmol=3, nbp=12, **kwargs):
-    rng = np.random.default_rng(4)
-    return SimManager(nworker=1, verbose=False).run(
-        regions="chr1",
-        nsim=0,
-        method="tm",
+    meth_prob = np.random.default_rng(4).uniform(0.05, 0.95, (nmol, nbp))
+    return make_tm_dataset(
+        tmp_path,
+        meth_prob=meth_prob,
         settings=_make_tm_settings(),
-        meth_prob=rng.uniform(0.05, 0.95, (nmol, nbp)),
-        out_dir=tmp_path / "tm",
-        seed=1,
+        out_name="tm",
         **kwargs,
     )
 
@@ -317,7 +305,7 @@ def _brute_fraction_moments(edata, settings, frac):
     for placed in configs:
         energy = sum(edata[x] - settings.mu for x in placed)
         energy += sum(
-            _erep(b - a, lnuc, settings.llink, settings.elink)
+            erep(b - a, lnuc, settings.llink, settings.elink)
             for a, b in itertools.pairwise(placed)
         )
         logw.append(-energy / settings.end_temp)

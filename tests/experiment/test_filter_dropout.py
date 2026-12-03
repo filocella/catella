@@ -4,24 +4,7 @@ import numpy as np
 import pytest
 from catella.experiment.methdata import MethPrintExperiment
 
-
-def _write_tsv(path, rows):
-    with open(path, "w") as f:
-        f.write(
-            "read_id\tref_position\tchrom\tref_strand\tmod_qual\tmod_code\n"
-        )
-        f.writelines("\t".join(str(x) for x in r) + "\n" for r in rows)
-
-
-def _write_chromsize(path, sizes):
-    with open(path, "w") as f:
-        f.write("chrom\tlength\n")
-        f.writelines(f"{chrom}\t{length}\n" for chrom, length in sizes.items())
-
-
-def _write_fasta(path, records):
-    with open(path, "w") as f:
-        f.writelines(f">{region}\n{seq}\n" for region, seq in records.items())
+from tests._helpers.io import write_chromsize, write_fasta, write_tsv
 
 
 def _load(
@@ -34,11 +17,11 @@ def _load(
     wrap=False,
 ):
     chromsize = tmp_path / "sizes.tsv"
-    _write_chromsize(chromsize, {region: len(refseq)})
+    write_chromsize(chromsize, {region: len(refseq)})
     fasta = tmp_path / "ref.fa"
-    _write_fasta(fasta, {region: refseq})
+    write_fasta(fasta, {region: refseq})
     test_file = tmp_path / "test.tsv"
-    _write_tsv(test_file, rows)
+    write_tsv(test_file, rows)
     return MethPrintExperiment.load_raw(
         chromsize=chromsize,
         test_file=test_file,
@@ -59,9 +42,9 @@ class TestValidation:
 
     def test_missing_refseq_raises(self, tmp_path):
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 2})
+        write_chromsize(chromsize, {"chr1": 2})
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, [("m0", 0, "chr1", "+", 0.5, "a")])
+        write_tsv(test_file, [("m0", 0, "chr1", "+", 0.5, "a")])
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file, mtase="A"
         )
@@ -319,13 +302,13 @@ class TestBothStrands:
 class TestWhichAndMaskName:
     def test_which_none_covers_all_present_channels(self, tmp_path):
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 2})
+        write_chromsize(chromsize, {"chr1": 2})
         fasta = tmp_path / "ref.fa"
-        _write_fasta(fasta, {"chr1": "AT"})
+        write_fasta(fasta, {"chr1": "AT"})
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, [("m0", 0, "chr1", "+", 0.5, "a")])
+        write_tsv(test_file, [("m0", 0, "chr1", "+", 0.5, "a")])
         meth_file = tmp_path / "meth.tsv"
-        _write_tsv(meth_file, [("m0", 0, "chr1", "+", 0.9, "a")])
+        write_tsv(meth_file, [("m0", 0, "chr1", "+", 0.9, "a")])
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize,
@@ -437,11 +420,11 @@ class TestRegionsSubset:
             ("m0", 0, "chr2", "+", 0.5, "a")
         ]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 4, "chr2": 4})
+        write_chromsize(chromsize, {"chr1": 4, "chr2": 4})
         fasta = tmp_path / "ref.fa"
-        _write_fasta(fasta, {"chr1": "AAAA"})
+        write_fasta(fasta, {"chr1": "AAAA"})
         return MethPrintExperiment.load_raw(
             chromsize=chromsize,
             test_file=test_file,

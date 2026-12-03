@@ -2,7 +2,6 @@
 
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -22,6 +21,8 @@ import callers
 import perf_worker
 import run_perf
 import run_synth
+
+from tests._helpers.bench import pdf_pages
 
 HOG_MB = 200
 HOG = (
@@ -408,16 +409,12 @@ class TestWriteSummary:
             run_perf.write_summary(tmp_path)
 
 
-def _pdf_pages(path):
-    return len(re.findall(rb"/Type\s*/Page\b(?!s)", path.read_bytes()))
-
-
 class TestPlotPerf:
     def test_default_path_two_pages(self, results_dir):
         run_perf.write_summary(results_dir)
         path = run_perf.plot_perf(results_dir)
         assert path == results_dir / "plots" / "perf.pdf"
-        assert _pdf_pages(path) == 2
+        assert pdf_pages(path) == 2
 
     def test_no_fit_step_one_page(self, tmp_path):
         for rep in range(2):
@@ -426,7 +423,7 @@ class TestPlotPerf:
         run_perf.write_summary(tmp_path)
         path = run_perf.plot_perf(tmp_path, tmp_path / "a.pdf")
         assert path == tmp_path / "a.pdf"
-        assert _pdf_pages(path) == 1
+        assert pdf_pages(path) == 1
 
     def test_missing_summary_raises(self, tmp_path):
         with pytest.raises(ValueError, match="run summarize first"):

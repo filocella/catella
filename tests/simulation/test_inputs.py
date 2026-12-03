@@ -20,22 +20,7 @@ from catella.simulation._inputs import (
 from catella.simulation.config import SimSettings
 from catella_cpp import Dump
 
-
-def _make_settings(**overrides):
-    defaults = {
-        "lnuc": 147,
-        "llink": 20,
-        "elink": 1.0,
-        "mu": -1.0,
-        "start_temp": 1.0,
-        "end_temp": 0.1,
-        "cool_option": "linear",
-        "nsweep": 5,
-        "print_freq": 1,
-        "emax": 5.0,
-    }
-    defaults.update(overrides)
-    return SimSettings(**defaults)
+from tests._helpers.sim import make_settings
 
 
 class TestIsValidLlink:
@@ -226,7 +211,7 @@ class TestCountMols:
 
 class TestResolveSettings:
     def test_settings_returned_as_is(self):
-        settings = _make_settings()
+        settings = make_settings()
         assert _resolve_settings(settings) is settings
 
     def test_loads_from_path(self, tmp_path):
@@ -247,45 +232,45 @@ class TestResolveSettings:
 
 class TestCheckLlink:
     def test_valid_scalar_passes(self):
-        _check_llink(_make_settings(llink=20), ["a", "b"])
+        _check_llink(make_settings(llink=20), ["a", "b"])
 
     @pytest.mark.parametrize("llink", [25.0, 25.5, -1, True])
     def test_invalid_scalar_raises(self, llink):
         with pytest.raises(ValueError, match="non-negative integer"):
-            _check_llink(_make_settings(llink=llink), ["a"])
+            _check_llink(make_settings(llink=llink), ["a"])
 
     def test_mapping_covering_regions_passes(self):
-        _check_llink(_make_settings(llink={"a": 10, "b": 0}), ["a", "b"])
+        _check_llink(make_settings(llink={"a": 10, "b": 0}), ["a", "b"])
 
     def test_missing_region_raises(self):
         with pytest.raises(KeyError, match="'b'"):
-            _check_llink(_make_settings(llink={"a": 10}), ["a", "b"])
+            _check_llink(make_settings(llink={"a": 10}), ["a", "b"])
 
     def test_invalid_value_raises(self):
         with pytest.raises(ValueError, match="'a'"):
-            _check_llink(_make_settings(llink={"a": -1}), ["a"])
+            _check_llink(make_settings(llink={"a": -1}), ["a"])
 
 
 class TestCheckMCMCSettings:
     def test_valid_settings_pass(self):
-        _check_mcmc_settings(_make_settings())
+        _check_mcmc_settings(make_settings())
 
     @pytest.mark.parametrize(
         "name", ["start_temp", "cool_option", "nsweep", "print_freq"]
     )
     def test_missing_field_raises(self, name):
         with pytest.raises(ValueError, match=name):
-            _check_mcmc_settings(_make_settings(**{name: None}))
+            _check_mcmc_settings(make_settings(**{name: None}))
 
     def test_end_temp_above_start_temp_raises(self):
         with pytest.raises(ValueError):
             _check_mcmc_settings(
-                _make_settings(start_temp=0.5, end_temp=1.0)
+                make_settings(start_temp=0.5, end_temp=1.0)
             )
 
     def test_unknown_cool_option_raises(self):
         with pytest.raises(KeyError):
-            _check_mcmc_settings(_make_settings(cool_option="cubic"))
+            _check_mcmc_settings(make_settings(cool_option="cubic"))
 
 
 class TestParseOutTypes:

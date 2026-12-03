@@ -7,38 +7,23 @@ import h5py
 import numpy as np
 import pytest
 from catella.simulation.analysis import SimAnalysis
-from catella.simulation.config import SimSettings
 from catella.simulation.engine import MCMCJob, SimManager, TMJob
 from catella.simulation.results import SimDataset, _read_tm_sample
 from catella_cpp import Dump, NucPosTM
 from scipy.special import logit
 
-
-def _make_settings(**overrides):
-    defaults = {
-        "lnuc": 147,
-        "llink": 20,
-        "elink": 1.0,
-        "mu": -1.0,
-        "start_temp": 1.0,
-        "end_temp": 0.1,
-        "cool_option": "linear",
-        "nsweep": 5,
-        "print_freq": 1,
-        "emax": 5.0,
-    }
-    defaults.update(overrides)
-    return SimSettings(**defaults)
-
-
-def _make_meth_prob(nmol=3, nbp=400, seed=0):
-    rng = np.random.default_rng(seed)
-    return rng.random((nmol, nbp))
+from tests._helpers.sim import (
+    llink_exp,
+    llink_settings,
+    make_meth_prob,
+    make_settings,
+    make_tm_settings,
+)
 
 
 def _make_sim_run(out_file, **overrides):
     edata = np.asarray(
-        _make_meth_prob(nmol=1)[0], dtype=np.float64
+        make_meth_prob(nmol=1)[0], dtype=np.float64
     ).tobytes()
     defaults = {
         "region": "chr1",
@@ -48,7 +33,7 @@ def _make_sim_run(out_file, **overrides):
         "edata": edata,
         "out_type": Dump.OutputType.All,
         "out_file": out_file,
-        "settings": _make_settings(),
+        "settings": make_settings(),
     }
     defaults.update(overrides)
     return MCMCJob(**defaults)
@@ -120,21 +105,21 @@ class TestRegionNames:
                 regions=name,
                 nsim=1,
                 method="tm",
-                settings=_make_settings(lnuc=20, llink=0),
-                meth_prob={name: _make_meth_prob(nmol=1, nbp=100)},
+                settings=make_settings(lnuc=20, llink=0),
+                meth_prob={name: make_meth_prob(nmol=1, nbp=100)},
                 out_dir=out_dir,
                 seed=1,
             )
         assert not out_dir.exists()
 
     def test_case_insensitive_duplicates_raise(self, tmp_path):
-        probs = {r: _make_meth_prob(nmol=1, nbp=100) for r in ("Sox2", "SOX2")}
+        probs = {r: make_meth_prob(nmol=1, nbp=100) for r in ("Sox2", "SOX2")}
         with pytest.raises(ValueError, match="unique ignoring case"):
             SimManager(nworker=1, verbose=False).run(
                 regions=list(probs),
                 nsim=1,
                 method="tm",
-                settings=_make_settings(lnuc=20, llink=0),
+                settings=make_settings(lnuc=20, llink=0),
                 meth_prob=probs,
                 out_dir=tmp_path / "sim",
                 seed=1,
@@ -146,8 +131,8 @@ class TestPerRegionLlink:
 
     def _probs(self):
         return {
-            "a": _make_meth_prob(nmol=2, nbp=400, seed=1),
-            "b": _make_meth_prob(nmol=2, nbp=400, seed=2),
+            "a": make_meth_prob(nmol=2, nbp=400, seed=1),
+            "b": make_meth_prob(nmol=2, nbp=400, seed=2),
         }
 
     def _run(self, out_dir, llink, method, nsim=2):
@@ -155,7 +140,7 @@ class TestPerRegionLlink:
             regions=self.REGIONS,
             nsim=nsim,
             method=method,
-            settings=_make_settings(lnuc=20, llink=llink),
+            settings=make_settings(lnuc=20, llink=llink),
             meth_prob=self._probs(),
             out_dir=out_dir,
             seed=1,
@@ -260,8 +245,8 @@ class TestSimManagerRun:
             regions="chr1",
             nsim=1,
             method=method,
-            settings=_make_settings(llink=0),
-            meth_prob=_make_meth_prob(nmol=2, nbp=400),
+            settings=make_settings(llink=0),
+            meth_prob=make_meth_prob(nmol=2, nbp=400),
             out_dir=tmp_path / method,
             seed=1,
         )
@@ -270,12 +255,12 @@ class TestSimManagerRun:
         assert len(sample.position) > 0
 
     def test_serial_run_produces_dataset(self, tmp_path):
-        meth_prob = _make_meth_prob(nmol=3, nbp=200)
+        meth_prob = make_meth_prob(nmol=3, nbp=200)
         manager = SimManager(nworker=1, verbose=False)
         dataset = manager.run(
             regions="chr1",
             nsim=1,
-            settings=_make_settings(),
+            settings=make_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "serial",
             seed=1,
@@ -288,12 +273,12 @@ class TestSimManagerRun:
         # enum value against a dict of string keys, which never matches),
         # and even past that, Dump.OutputType is a scoped C++ enum class
         # that pybind11 doesn't bind '|' for directly.
-        meth_prob = _make_meth_prob(nmol=1, nbp=50)
+        meth_prob = make_meth_prob(nmol=1, nbp=50)
         manager = SimManager(nworker=1, verbose=False)
         dataset = manager.run(
             regions="chr1",
             nsim=1,
-            settings=_make_settings(),
+            settings=make_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "multi",
             seed=1,
@@ -311,12 +296,12 @@ class TestSimManagerRun:
         # macOS (missing 'os' import) and duplicated the parent
         # process's memory into every worker. It now always uses
         # 'spawn' via the stdlib multiprocessing module.
-        meth_prob = _make_meth_prob(nmol=3, nbp=200)
+        meth_prob = make_meth_prob(nmol=3, nbp=200)
         manager = SimManager(nworker=2, verbose=False)
         dataset = manager.run(
             regions="chr1",
             nsim=1,
-            settings=_make_settings(),
+            settings=make_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "parallel",
             seed=1,
@@ -345,12 +330,12 @@ class TestSimManagerRun:
             SimManager, "_run_mcmc_job", staticmethod(fake_run_mcmc_job)
         )
 
-        meth_prob = _make_meth_prob(nmol=2, nbp=200)
+        meth_prob = make_meth_prob(nmol=2, nbp=200)
         manager = SimManager(nworker=1, verbose=True)
         dataset = manager.run(
             regions="chr1",
             nsim=1,
-            settings=_make_settings(),
+            settings=make_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "fail",
             seed=1,
@@ -362,12 +347,12 @@ class TestSimManagerRun:
         assert "Simulation failed" in captured.out
 
     def test_persists_out_type_seed_and_seed_table(self, tmp_path):
-        meth_prob = _make_meth_prob(nmol=2, nbp=50)
+        meth_prob = make_meth_prob(nmol=2, nbp=50)
         manager = SimManager(nworker=1, verbose=False)
         dataset = manager.run(
             regions="chr1",
             nsim=2,
-            settings=_make_settings(),
+            settings=make_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "persist",
             seed=7,
@@ -385,7 +370,7 @@ class TestSimManagerRun:
     @pytest.mark.parametrize("method", ["mcmc", "tm"])
     def test_none_seed_is_drawn_and_persisted(self, tmp_path, method):
         settings = (
-            _make_settings() if method == "mcmc" else _make_tm_settings()
+            make_settings() if method == "mcmc" else make_tm_settings()
         )
         manager = SimManager(nworker=1, verbose=False)
         dataset = manager.run(
@@ -393,7 +378,7 @@ class TestSimManagerRun:
             nsim=1,
             method=method,
             settings=settings,
-            meth_prob=_make_meth_prob(nmol=2, nbp=30),
+            meth_prob=make_meth_prob(nmol=2, nbp=30),
             out_dir=tmp_path / "noseed",
         )
         assert isinstance(dataset.seed, int)
@@ -406,12 +391,12 @@ class TestSimManagerRun:
     ):
         # The seed table is order-independent: a triplet's seed doesn't
         # depend on which other molecules were selected via 'mols'.
-        meth_prob = _make_meth_prob(nmol=3, nbp=50)
+        meth_prob = make_meth_prob(nmol=3, nbp=50)
         manager = SimManager(nworker=1, verbose=False)
         full = manager.run(
             regions="chr1",
             nsim=1,
-            settings=_make_settings(),
+            settings=make_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "full",
             seed=3,
@@ -419,7 +404,7 @@ class TestSimManagerRun:
         subset = manager.run(
             regions="chr1",
             nsim=1,
-            settings=_make_settings(),
+            settings=make_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "subset",
             seed=3,
@@ -432,8 +417,8 @@ class TestSimManagerRun:
         dataset = manager.run(
             regions="chr1",
             nsim=2,
-            settings=_make_settings(),
-            meth_prob=_make_meth_prob(nmol=3, nbp=50),
+            settings=make_settings(),
+            meth_prob=make_meth_prob(nmol=3, nbp=50),
             out_dir=tmp_path / "ds",
             seed=3,
             mols=1,
@@ -462,7 +447,7 @@ class TestSimManagerRun:
             nmol={"chr1": 1},
             nsim=1,
             nbp={"chr1": 10},
-            settings=_make_settings(),
+            settings=make_settings(),
             out_dir=tmp_path / "broken",
             out_type=Dump.OutputType.All,
         )
@@ -485,12 +470,12 @@ class TestSimManagerRun:
 
 class TestSimManagerRerun:
     def test_only_none_fixes_missing_run(self, tmp_path):
-        meth_prob = _make_meth_prob(nmol=2, nbp=50)
+        meth_prob = make_meth_prob(nmol=2, nbp=50)
         manager = SimManager(nworker=1, verbose=False)
         dataset = manager.run(
             regions="chr1",
             nsim=1,
-            settings=_make_settings(),
+            settings=make_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "rr1",
             seed=5,
@@ -509,12 +494,12 @@ class TestSimManagerRerun:
             assert int(f["params"].attrs["seed"]) == original_seed
 
     def test_dataset_accepted_positionally(self, tmp_path):
-        meth_prob = _make_meth_prob(nmol=2, nbp=50)
+        meth_prob = make_meth_prob(nmol=2, nbp=50)
         manager = SimManager(nworker=1, verbose=False)
         dataset = manager.run(
             regions="chr1",
             nsim=1,
-            settings=_make_settings(),
+            settings=make_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "rr_pos",
             seed=5,
@@ -529,12 +514,12 @@ class TestSimManagerRerun:
     def test_explicit_only_reruns_exactly_that_target(
         self, tmp_path, monkeypatch
     ):
-        meth_prob = _make_meth_prob(nmol=2, nbp=50)
+        meth_prob = make_meth_prob(nmol=2, nbp=50)
         manager = SimManager(nworker=1, verbose=False)
         dataset = manager.run(
             regions="chr1",
             nsim=1,
-            settings=_make_settings(),
+            settings=make_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "rr2",
             seed=5,
@@ -564,10 +549,10 @@ class TestSimManagerRerun:
             nmol={"chr1": 1},
             nsim=1,
             nbp={"chr1": 50},
-            settings=_make_settings(),
+            settings=make_settings(),
             out_dir=tmp_path / "legacy",
         )
-        meth_prob = _make_meth_prob(nmol=1, nbp=50)
+        meth_prob = make_meth_prob(nmol=1, nbp=50)
         manager = SimManager(nworker=1, verbose=False)
 
         with pytest.raises(ValueError, match="out_type"):
@@ -584,12 +569,12 @@ class TestSimManagerRerun:
             )
 
     def test_explicit_seed_override_differs_from_reproduction(self, tmp_path):
-        meth_prob = _make_meth_prob(nmol=1, nbp=50)
+        meth_prob = make_meth_prob(nmol=1, nbp=50)
         manager = SimManager(nworker=1, verbose=False)
         dataset = manager.run(
             regions="chr1",
             nsim=1,
-            settings=_make_settings(),
+            settings=make_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "rr3",
             seed=5,
@@ -609,12 +594,12 @@ class TestSimManagerRerun:
         assert reran_seed != original_seed
 
     def test_rerun_overwrites_corrupted_file(self, tmp_path):
-        meth_prob = _make_meth_prob(nmol=1, nbp=50)
+        meth_prob = make_meth_prob(nmol=1, nbp=50)
         manager = SimManager(nworker=1, verbose=False)
         dataset = manager.run(
             regions="chr1",
             nsim=1,
-            settings=_make_settings(nsweep=10),
+            settings=make_settings(nsweep=10),
             meth_prob=meth_prob,
             out_dir=tmp_path / "rr4",
             seed=5,
@@ -632,22 +617,9 @@ class TestSimManagerRerun:
         }
 
 
-def _make_tm_settings(**overrides):
-    defaults = {
-        "lnuc": 3,
-        "llink": 2,
-        "elink": 1.0,
-        "mu": 0.5,
-        "end_temp": 1.0,
-        "emax": 5.0,
-    }
-    defaults.update(overrides)
-    return SimSettings(**defaults)
-
-
 def _make_tm_job(out_file, seeds=(1, 2, 3), nbp=20, **overrides):
     edata = np.asarray(
-        logit(_make_meth_prob(nmol=1, nbp=nbp)[0]), dtype=np.float64
+        logit(make_meth_prob(nmol=1, nbp=nbp)[0]), dtype=np.float64
     ).tobytes()
     defaults = {
         "region": "chr1",
@@ -655,7 +627,7 @@ def _make_tm_job(out_file, seeds=(1, 2, 3), nbp=20, **overrides):
         "seeds": seeds,
         "edata": edata,
         "out_file": out_file,
-        "settings": _make_tm_settings(),
+        "settings": make_tm_settings(),
     }
     defaults.update(overrides)
     return TMJob(**defaults)
@@ -698,7 +670,7 @@ class TestRunTMJob:
 
     def test_failure_reports_error_and_writes_nothing(self, tmp_path):
         out_file = tmp_path / "mol.h5"
-        p = _make_tm_job(out_file, settings=_make_tm_settings(end_temp=0.0))
+        p = _make_tm_job(out_file, settings=make_tm_settings(end_temp=0.0))
         region, mol, run, success, err_msg = SimManager._run_tm_job(p)
         assert (region, mol, run) == ("chr1", 0, None)
         assert success is False
@@ -708,13 +680,13 @@ class TestRunTMJob:
 
 class TestSimManagerRunTM:
     def test_zero_nsim_creates_dataset_with_no_samples(self, tmp_path):
-        meth_prob = _make_meth_prob(nmol=2, nbp=30)
+        meth_prob = make_meth_prob(nmol=2, nbp=30)
         manager = SimManager(nworker=1, verbose=False)
         dataset = manager.run(
             regions="chr1",
             nsim=0,
             method="tm",
-            settings=_make_tm_settings(),
+            settings=make_tm_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "tm0",
             seed=1,
@@ -726,13 +698,13 @@ class TestSimManagerRunTM:
         assert not dataset.tm_file("chr1", 0).exists()
 
     def test_samples_use_seed_table(self, tmp_path):
-        meth_prob = _make_meth_prob(nmol=2, nbp=30)
+        meth_prob = make_meth_prob(nmol=2, nbp=30)
         manager = SimManager(nworker=1, verbose=False)
         dataset = manager.run(
             regions="chr1",
             nsim=3,
             method="tm",
-            settings=_make_tm_settings(),
+            settings=make_tm_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "tm_seeds",
             seed=1,
@@ -743,13 +715,13 @@ class TestSimManagerRunTM:
                 assert sample.seed == dataset.seed_table["chr1"][mol, run]
 
     def test_parallel_matches_serial(self, tmp_path):
-        meth_prob = _make_meth_prob(nmol=3, nbp=30)
+        meth_prob = make_meth_prob(nmol=3, nbp=30)
         datasets = [
             SimManager(nworker=nworker, verbose=False).run(
                 regions="chr1",
                 nsim=2,
                 method="tm",
-                settings=_make_tm_settings(),
+                settings=make_tm_settings(),
                 meth_prob=meth_prob,
                 out_dir=tmp_path / f"tm_par{nworker}",
                 seed=1,
@@ -766,13 +738,13 @@ class TestSimManagerRunTM:
     def test_generates_and_consolidates_samples(self, tmp_path):
         from catella.simulation.results import SimTMData
 
-        meth_prob = _make_meth_prob(nmol=2, nbp=30)
+        meth_prob = make_meth_prob(nmol=2, nbp=30)
         manager = SimManager(nworker=1, verbose=False)
         dataset = manager.run(
             regions="chr1",
             nsim=3,
             method="tm",
-            settings=_make_tm_settings(),
+            settings=make_tm_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "tm1",
             seed=1,
@@ -797,13 +769,13 @@ class TestSimManagerRunTM:
         }
 
     def test_reload_preserves_method_and_samples(self, tmp_path):
-        meth_prob = _make_meth_prob(nmol=1, nbp=30)
+        meth_prob = make_meth_prob(nmol=1, nbp=30)
         manager = SimManager(nworker=1, verbose=False)
         dataset = manager.run(
             regions="chr1",
             nsim=2,
             method="tm",
-            settings=_make_tm_settings(),
+            settings=make_tm_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "tm2",
             seed=1,
@@ -816,13 +788,13 @@ class TestSimManagerRunTM:
 
 class TestRerunTM:
     def test_rejects_triplets_in_only(self, tmp_path):
-        meth_prob = _make_meth_prob(nmol=1, nbp=30)
+        meth_prob = make_meth_prob(nmol=1, nbp=30)
         manager = SimManager(nworker=1, verbose=False)
         dataset = manager.run(
             regions="chr1",
             nsim=2,
             method="tm",
-            settings=_make_tm_settings(),
+            settings=make_tm_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "tm_rerun1",
             seed=1,
@@ -835,13 +807,13 @@ class TestRerunTM:
             )
 
     def test_regenerates_missing_molecule(self, tmp_path):
-        meth_prob = _make_meth_prob(nmol=2, nbp=30)
+        meth_prob = make_meth_prob(nmol=2, nbp=30)
         manager = SimManager(nworker=1, verbose=False)
         dataset = manager.run(
             regions="chr1",
             nsim=2,
             method="tm",
-            settings=_make_tm_settings(),
+            settings=make_tm_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "tm_rerun2",
             seed=1,
@@ -859,13 +831,13 @@ class TestRerunTM:
         assert dataset.raw["chr1", 1, 0] is not None
 
     def test_only_pairs_regenerate_specific_molecule(self, tmp_path):
-        meth_prob = _make_meth_prob(nmol=2, nbp=30)
+        meth_prob = make_meth_prob(nmol=2, nbp=30)
         manager = SimManager(nworker=1, verbose=False)
         dataset = manager.run(
             regions="chr1",
             nsim=2,
             method="tm",
-            settings=_make_tm_settings(),
+            settings=make_tm_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / "tm_rerun3",
             seed=1,
@@ -885,7 +857,7 @@ class TestRerunTM:
 
 
 def _no_data_meth_prob(nmol=3, nbp=400, lnuc=147):
-    meth_prob = _make_meth_prob(nmol=nmol, nbp=nbp)
+    meth_prob = make_meth_prob(nmol=nmol, nbp=nbp)
     meth_prob[1] = np.nan
     meth_prob[:, nbp - lnuc + 1 :] = np.nan
     return meth_prob
@@ -893,10 +865,10 @@ def _no_data_meth_prob(nmol=3, nbp=400, lnuc=147):
 
 def _run_no_data(tmp_path, method="mcmc", nsim=2, name="ds"):
     if method == "mcmc":
-        settings = _make_settings()
+        settings = make_settings()
         meth_prob = _no_data_meth_prob()
     else:
-        settings = _make_tm_settings()
+        settings = make_tm_settings()
         meth_prob = _no_data_meth_prob(nbp=30, lnuc=3)
     dataset = SimManager(nworker=1, verbose=False).run(
         regions="chr1",
@@ -968,13 +940,13 @@ class TestNoData:
         assert configs[0] is not None
 
     def test_partial_nan_raises_before_creating_dataset(self, tmp_path):
-        meth_prob = _make_meth_prob(nmol=2, nbp=400)
+        meth_prob = make_meth_prob(nmol=2, nbp=400)
         meth_prob[0, 10] = np.nan
         with pytest.raises(ValueError, match="nan at nucleosome start"):
             SimManager(nworker=1, verbose=False).run(
                 regions="chr1",
                 nsim=1,
-                settings=_make_settings(),
+                settings=make_settings(),
                 meth_prob=meth_prob,
                 out_dir=tmp_path / "ds",
                 seed=1,
@@ -1021,13 +993,13 @@ class TestNoData:
 
 
 def _partial_nan_meth_prob(nmol=3, nbp=400):
-    meth_prob = _make_meth_prob(nmol=nmol, nbp=nbp)
+    meth_prob = make_meth_prob(nmol=nmol, nbp=nbp)
     meth_prob[0, 10] = np.nan
     return meth_prob
 
 
 def _partial_read_meth_prob(read_start=10, nbp=30, lnuc=3):
-    meth_prob = _make_meth_prob(nmol=3, nbp=nbp)
+    meth_prob = make_meth_prob(nmol=3, nbp=nbp)
     meth_prob[0, : read_start - lnuc + 1] = np.nan
     meth_prob[1] = np.nan
     return meth_prob
@@ -1039,7 +1011,7 @@ class TestSpanned:
             regions="chr1",
             nsim=nsim,
             method=method,
-            settings=_make_tm_settings(),
+            settings=make_tm_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / name,
             seed=1,
@@ -1053,7 +1025,7 @@ class TestSpanned:
         assert intervals.tolist() == [[10, 30], [0, 30]]
 
     def test_spanned_is_none_without_nan(self, tmp_path):
-        dataset = self._run(tmp_path, _make_meth_prob(nbp=30))
+        dataset = self._run(tmp_path, make_meth_prob(nbp=30))
         assert dataset.spanned["chr1"] is None
 
     def test_spanned_survives_reload(self, tmp_path):
@@ -1108,7 +1080,7 @@ class TestFillNan:
         return SimManager(nworker=1, verbose=False).run(
             regions="chr1",
             nsim=1,
-            settings=_make_settings(),
+            settings=make_settings(),
             meth_prob=meth_prob,
             out_dir=tmp_path / name,
             seed=1,
@@ -1130,14 +1102,14 @@ class TestFillNan:
 
     @pytest.mark.parametrize("fill_nan", [0.5, "mean", None])
     def test_nan_fill_survives_reload(self, tmp_path, fill_nan):
-        dataset = self._run(tmp_path, _make_meth_prob(), fill_nan)
+        dataset = self._run(tmp_path, make_meth_prob(), fill_nan)
         assert dataset.nan_fill == fill_nan
         loaded = SimDataset.load(dataset._dataset_file)
         assert loaded.nan_fill == fill_nan
 
     def test_invalid_fill_nan_raises(self, tmp_path):
         with pytest.raises(ValueError, match="fill_nan must be"):
-            self._run(tmp_path, _make_meth_prob(), 2.0)
+            self._run(tmp_path, make_meth_prob(), 2.0)
 
     def test_rerun_reuses_nan_fill(self, tmp_path):
         meth_prob = _partial_nan_meth_prob()
@@ -1153,50 +1125,35 @@ class TestFillNan:
             np.testing.assert_array_equal(f["data"]["energy"][()], before)
 
 
-def _llink_exp(linker=10, nmol=50, nbp=200):
-    energy = np.full((nmol, nbp), 5.0)
-    energy[:, 0 : nbp - 4 : 5 + linker] = -20.0
-    prob = 1.0 / (1.0 + np.exp(-energy))
-    return SimpleNamespace(
-        regions=("chr1",), analysis={"chr1": {"meth_prob": prob}}
-    )
-
-
-def _llink_settings():
-    return SimSettings(
-        lnuc=5, llink=99, elink=25.0, mu=0.0, end_temp=1.0, emax=100.0
-    )
-
-
 class TestSimManagerEstimateLlink:
     def test_returns_value_per_region(self):
         best = SimManager().estimate_llink(
-            _llink_exp(), _llink_settings(), llinks=[0, 10, 30]
+            llink_exp(), llink_settings(), llinks=[0, 10, 30]
         )
         assert best == {"chr1": 10}
 
     def test_parallel_matches_serial(self):
-        exp = _llink_exp()
+        exp = llink_exp()
         serial = SimManager().estimate_llink(
-            exp, _llink_settings(), llinks=[0, 10, 30]
+            exp, llink_settings(), llinks=[0, 10, 30]
         )
         parallel = SimManager(nworker=2).estimate_llink(
-            exp, _llink_settings(), llinks=[0, 10, 30]
+            exp, llink_settings(), llinks=[0, 10, 30]
         )
         assert parallel == serial
 
     def test_does_not_modify_experiment(self):
-        exp = _llink_exp()
+        exp = llink_exp()
         SimManager().estimate_llink(
-            exp, _llink_settings(), llinks=[0, 10, 30]
+            exp, llink_settings(), llinks=[0, 10, 30]
         )
         assert set(exp.analysis["chr1"]) == {"meth_prob"}
 
     def test_llink_evid_name_stores_table(self):
-        exp = _llink_exp()
+        exp = llink_exp()
         best = SimManager().estimate_llink(
             exp,
-            _llink_settings(),
+            llink_settings(),
             llinks=[0, 10, 30],
             llink_evid_name="llink_evid",
         )
@@ -1208,7 +1165,7 @@ class TestSimManagerEstimateLlink:
     def test_empty_llinks_raises(self):
         with pytest.raises(ValueError, match="llinks must not be empty"):
             SimManager().estimate_llink(
-                _llink_exp(), _llink_settings(), llinks=[]
+                llink_exp(), llink_settings(), llinks=[]
             )
 
 

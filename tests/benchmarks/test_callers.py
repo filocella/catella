@@ -13,17 +13,10 @@ import pytest
 import run_synth
 import synthgen
 
-
-def _has_env(env):
-    try:
-        callers.run_in_env(env, ["samtools", "--version"])
-    except (RuntimeError, FileNotFoundError):
-        return False
-    return True
-
+from tests._helpers.bench import has_env
 
 needs_env = pytest.mark.skipif(
-    not _has_env(callers.ENV),
+    not has_env(callers.ENV),
     reason=f"conda env {callers.ENV} not available",
 )
 needs_hiddenfoot = pytest.mark.skipif(
@@ -303,7 +296,7 @@ class TestSaveLoadCalls:
 def quick_data(tmp_path_factory):
     out = tmp_path_factory.mktemp("bench")
     specs = run_synth.make_data(
-        out, quick=True, convert=_has_env(callers.ENV)
+        out, quick=True, convert=has_env(callers.ENV)
     )
     return out, specs[1]["dir"]
 

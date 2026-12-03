@@ -20,25 +20,9 @@ from catella.simulation._io import (
     _write_settings,
     _write_tm_samples,
 )
-from catella.simulation.config import SimSettings
 from catella_cpp import Dump
 
-
-def _make_settings(**overrides):
-    defaults = {
-        "lnuc": 147,
-        "llink": 20,
-        "elink": 1.0,
-        "mu": -1.0,
-        "start_temp": 1.0,
-        "end_temp": 0.1,
-        "cool_option": "linear",
-        "nsweep": 5,
-        "print_freq": 1,
-        "emax": 5.0,
-    }
-    defaults.update(overrides)
-    return SimSettings(**defaults)
+from tests._helpers.sim import make_settings
 
 
 def _metadata_kwargs(tmp_path, **overrides):
@@ -49,7 +33,7 @@ def _metadata_kwargs(tmp_path, **overrides):
         "regions": ["c1", "c2"],
         "nmol": {"c1": 3, "c2": 1},
         "nbp": {"c1": 40, "c2": 50},
-        "settings": _make_settings(),
+        "settings": make_settings(),
     }
     kwargs.update(overrides)
     return kwargs
@@ -179,13 +163,13 @@ class TestSimFileMapper:
 
 class TestSettings:
     def test_round_trip(self, tmp_path):
-        settings = _make_settings(llink={"c1": 10, "c2": 15})
+        settings = make_settings(llink={"c1": 10, "c2": 15})
         with h5py.File(tmp_path / "f.h5", "w") as f:
             _write_settings(f.create_group("s"), settings)
             assert _read_settings(f["s"]) == settings
 
     def test_old_nucbp_attr_is_read_as_lnuc(self, tmp_path):
-        settings = _make_settings()
+        settings = make_settings()
         with h5py.File(tmp_path / "f.h5", "w") as f:
             g = f.create_group("s")
             _write_settings(g, settings)
@@ -194,7 +178,7 @@ class TestSettings:
             assert _read_settings(g) == settings
 
     def test_none_fields_skipped(self, tmp_path):
-        settings = _make_settings(start_temp=None)
+        settings = make_settings(start_temp=None)
         with h5py.File(tmp_path / "f.h5", "w") as f:
             g = f.create_group("s")
             _write_settings(g, settings)

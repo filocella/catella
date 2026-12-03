@@ -4,15 +4,9 @@ import numpy as np
 import pytest
 from catella.experiment.methdata import MethPrintExperiment
 
+from tests._helpers.io import write_tsv
+
 SEQ = "AAAAATTTTT"
-
-
-def _write_tsv(path, rows):
-    with open(path, "w") as f:
-        f.write(
-            "read_id\tref_position\tchrom\tref_strand\tmod_qual\tmod_code\n"
-        )
-        f.writelines("\t".join(str(x) for x in r) + "\n" for r in rows)
 
 
 def _mol(name, positions, strand, q):
@@ -37,7 +31,7 @@ def _load(
     for name, rows in (("test", test), ("meth", meth), ("unmeth", unmeth)):
         if rows is not None:
             files[f"{name}_file"] = tmp_path / f"{name}.tsv"
-            _write_tsv(files[f"{name}_file"], rows)
+            write_tsv(files[f"{name}_file"], rows)
     return MethPrintExperiment.load_raw(
         chromsize=sizes,
         fasta_file=fasta,
@@ -286,7 +280,7 @@ class TestValidation:
         sizes = tmp_path / "sizes.tsv"
         sizes.write_text("chrom\tlength\nchr1\t10\n")
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, _full(0.5, 0.5))
+        write_tsv(test_file, _full(0.5, 0.5))
         e = MethPrintExperiment.load_raw(
             chromsize=sizes, test_file=test_file, mtase="A"
         )

@@ -7,60 +7,7 @@ import numpy as np
 import pytest
 from catella_cpp import NucPosTM
 
-
-def _erep(gap, lnuc, llink, elink):
-    i = gap - lnuc
-    if i >= llink:
-        return 0.0
-    sr6 = (llink / (i + 1.0)) ** 6 - 1.0
-    return elink * sr6 * sr6
-
-
-def _brute_force(lnuc, llink, elink, mu, edata, temp=1.0):
-    """
-    Enumerate every valid (non-overlapping) nucleosome placement on a
-    small fiber by direct summation, using the same Hamiltonian as
-    NucPosModel/NucPosTM. Returns (logz, start_prob, occup, mean_n,
-    var_n), each computed exactly.
-    """
-    nbp = len(edata)
-    npos = nbp - lnuc + 1
-    total_weight = 0.0
-    start_weight = [0.0] * npos
-    mean_n_num = 0.0
-    mean_n2_num = 0.0
-
-    def recurse(idx, placed):
-        nonlocal total_weight, mean_n_num, mean_n2_num
-        if idx == npos:
-            w = 1.0
-            for i, x in enumerate(placed):
-                w *= math.exp(-(edata[x] - mu) / temp)
-                if i > 0:
-                    gap = x - placed[i - 1]
-                    w *= math.exp(-_erep(gap, lnuc, llink, elink) / temp)
-            total_weight += w
-            for x in placed:
-                start_weight[x] += w
-            n = len(placed)
-            mean_n_num += w * n
-            mean_n2_num += w * n * n
-            return
-        recurse(idx + 1, placed)
-        if not placed or idx - placed[-1] >= lnuc:
-            recurse(idx + 1, [*placed, idx])
-
-    recurse(0, [])
-
-    start_prob = [w / total_weight for w in start_weight]
-    occup = [0.0] * nbp
-    for x in range(npos):
-        for y in range(x, min(x + lnuc, nbp)):
-            occup[y] += start_prob[x]
-    mean_n = mean_n_num / total_weight
-    var_n = mean_n2_num / total_weight - mean_n * mean_n
-    logz = math.log(total_weight)
-    return logz, start_prob, occup, mean_n, var_n
+from tests._helpers.tm import brute_force, erep
 
 
 def _brute_force_log(lnuc, llink, elink, mu, edata, temp):
@@ -81,7 +28,7 @@ def _brute_force_log(lnuc, llink, elink, mu, edata, temp):
     for placed in configs:
         energy = sum(edata[x] - mu for x in placed)
         energy += sum(
-            _erep(b - a, lnuc, llink, elink)
+            erep(b - a, lnuc, llink, elink)
             for a, b in itertools.pairwise(placed)
         )
         logw.append(-energy / temp)
@@ -118,7 +65,7 @@ class TestCoreQuantities:
     ):
         rng = np.random.default_rng(seed)
         edata = rng.normal(size=nbp).tolist()
-        logz_bf, start_bf, occup_bf, meann_bf, _ = _brute_force(
+        logz_bf, start_bf, occup_bf, meann_bf, _ = brute_force(
             lnuc, llink, elink, mu, edata
         )
         tm = _tm(lnuc, llink, elink, mu, edata)
@@ -146,7 +93,7 @@ class TestUncertainty:
         rng = np.random.default_rng(7)
         lnuc, llink, elink, mu, nbp = 3, 2, 1.0, 0.4, 14
         edata = rng.normal(size=nbp).tolist()
-        _, _, _, _, var_n_bf = _brute_force(lnuc, llink, elink, mu, edata)
+        _, _, _, _, var_n_bf = brute_force(lnuc, llink, elink, mu, edata)
         tm = _tm(lnuc, llink, elink, mu, edata)
         assert tm.getVarN() == pytest.approx(var_n_bf, rel=1e-4)
 
@@ -198,7 +145,7 @@ class TestSampling:
             for i, x in enumerate(positions):
                 expected += edata[x]
                 if i > 0:
-                    expected += _erep(
+                    expected += erep(
                         x - positions[i - 1], lnuc, llink, elink
                     )
             expected -= mu * len(positions)
@@ -301,7 +248,7 @@ class TestRequireSolve:
 def _config_energy(lnuc, llink, elink, mu, edata, placed):
     energy = sum(edata[x] - mu for x in placed)
     energy += sum(
-        _erep(b - a, lnuc, llink, elink)
+        erep(b - a, lnuc, llink, elink)
         for a, b in itertools.pairwise(placed)
     )
     return energy
@@ -394,7 +341,7 @@ def _footprint_gain(occup, lnuc, gamma):
 
 def _repulsion(placed, lnuc, llink, elink):
     return sum(
-        _erep(b - a, lnuc, llink, elink)
+        erep(b - a, lnuc, llink, elink)
         for a, b in itertools.pairwise(placed)
     )
 
@@ -472,7 +419,7 @@ class TestBestMatchConfig:
         gaps = np.diff(positions)
         assert len(gaps) > 0
         assert all(
-            _erep(g, lnuc, llink, elink) <= gamma * lnuc for g in gaps
+            erep(g, lnuc, llink, elink) <= gamma * lnuc for g in gaps
         )
 
     def test_flat_high_occupancy_not_packed(self):

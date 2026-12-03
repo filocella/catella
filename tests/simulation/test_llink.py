@@ -18,7 +18,7 @@ from catella.simulation._llink import (
 from catella.simulation.config import SimSettings
 from scipy.special import expit
 
-from tests.simulation.test_tm_bruteforce import _brute_force
+from tests._helpers.tm import brute_force
 
 
 def _settings(**overrides):
@@ -69,8 +69,8 @@ class TestEvidence:
         )
         zero = [0.0] * 14
         want = sum(
-            _brute_force(lnuc, llink, elink, mu, e.tolist())[0]
-            - _brute_force(lnuc, llink, elink, mu, zero)[0]
+            brute_force(lnuc, llink, elink, mu, e.tolist())[0]
+            - brute_force(lnuc, llink, elink, mu, zero)[0]
             for e in energies
         )
         assert table["evidence"].iloc[0] == pytest.approx(want)

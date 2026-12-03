@@ -22,9 +22,10 @@ from catella.simulation.engine import SimManager
 from catella.simulation.results import SimDataset
 from typer.testing import CliRunner
 
-runner = CliRunner()
+from tests._helpers.io import write_chromsize, write_fasta, write_tsv
+from tests._helpers.sim import make_dataset
 
-_TSV_HEADER = "read_id\tref_position\tchrom\tref_strand\tmod_qual\tmod_code\n"
+runner = CliRunner()
 
 
 def _close_all_h5arrays(obj):
@@ -34,23 +35,6 @@ def _close_all_h5arrays(obj):
         for entry in data.values():
             if isinstance(entry, H5Array):
                 entry.close()
-
-
-def _write_tsv(path, rows):
-    with open(path, "w") as f:
-        f.write(_TSV_HEADER)
-        f.writelines("\t".join(str(x) for x in r) + "\n" for r in rows)
-
-
-def _write_chromsize(path, sizes):
-    with open(path, "w") as f:
-        f.write("chrom\tlength\n")
-        f.writelines(f"{chrom}\t{length}\n" for chrom, length in sizes.items())
-
-
-def _write_fasta(path, records):
-    with open(path, "w") as f:
-        f.writelines(f">{region}\n{seq}\n" for region, seq in records.items())
 
 
 def _settings_dict(**overrides):
@@ -85,26 +69,24 @@ def _make_test_rows(nmol, nbp, seed=0, step=5, code="a"):
 
 
 def _make_dataset(tmp_path, *, nmol=4, nbp=20, nsim=2, seed=1, name="results"):
-    rng = np.random.default_rng(seed)
-    meth_prob = rng.random((nmol, nbp))
-    manager = SimManager(nworker=1, verbose=False)
-    return manager.run(
-        regions="chr1",
+    return make_dataset(
+        tmp_path,
+        nmol=nmol,
+        nbp=nbp,
         nsim=nsim,
-        settings=SimSettings(**_settings_dict()),
-        meth_prob=meth_prob,
-        out_dir=tmp_path / "sim_out",
-        dataset_name=name,
         seed=seed,
+        settings=SimSettings(**_settings_dict()),
+        out_name="sim_out",
+        dataset_name=name,
     )
 
 
 class TestLoadRaw:
     def test_regions_bed_file(self, tmp_path):
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, _make_test_rows(nmol=3, nbp=30))
+        write_tsv(test_file, _make_test_rows(nmol=3, nbp=30))
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 30})
+        write_chromsize(chromsize, {"chr1": 30})
         bed = tmp_path / "regions.bed"
         bed.write_text("chr1\t5\t25\tmid\n")
         out = tmp_path / "exp.h5"
@@ -127,7 +109,7 @@ class TestLoadRaw:
 
     def test_count_5hmc_forwarded(self, tmp_path):
         test_file = tmp_path / "test.tsv"
-        _write_tsv(
+        write_tsv(
             test_file,
             [
                 ("m0", 1, "chr1", "+", 0.3, "m"),
@@ -135,7 +117,7 @@ class TestLoadRaw:
             ],
         )
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 5})
+        write_chromsize(chromsize, {"chr1": 5})
         out = tmp_path / "exp.h5"
         result = runner.invoke(
             app,
@@ -157,9 +139,9 @@ class TestLoadRaw:
 
     def test_min_overlap_forwarded(self, tmp_path):
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, _make_test_rows(nmol=3, nbp=30))
+        write_tsv(test_file, _make_test_rows(nmol=3, nbp=30))
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 30})
+        write_chromsize(chromsize, {"chr1": 30})
         bed = tmp_path / "regions.bed"
         bed.write_text("chr1\t5\t25\tmid\n")
         result = runner.invoke(
@@ -181,11 +163,11 @@ class TestLoadRaw:
     def test_fasta_file_populates_refseq(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=30)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 30})
+        write_chromsize(chromsize, {"chr1": 30})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": "A" * 30})
+        write_fasta(fasta_file, {"chr1": "A" * 30})
 
         cli_out = tmp_path / "cli_exp.h5"
         result = runner.invoke(
@@ -207,9 +189,9 @@ class TestLoadRaw:
     def test_mtase_populates_experiment(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=30, code="m")
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 30})
+        write_chromsize(chromsize, {"chr1": 30})
 
         cli_out = tmp_path / "cli_exp.h5"
         result = runner.invoke(
@@ -231,9 +213,9 @@ class TestLoadRaw:
     def test_max_nmol_and_seed_subset_molecules(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=30)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 30})
+        write_chromsize(chromsize, {"chr1": 30})
 
         cli_out = tmp_path / "cli_exp.h5"
         result = runner.invoke(
@@ -266,9 +248,9 @@ class TestLoadRaw:
             for m, p, c, _, q, a in _make_test_rows(nmol=10, nbp=30)
         ]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 30})
+        write_chromsize(chromsize, {"chr1": 30})
 
         cli_out = tmp_path / "cli_exp.h5"
         result = runner.invoke(
@@ -302,9 +284,9 @@ class TestLoadRaw:
     def test_regions_restricts_loaded_regions(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=30)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 30, "chr2": 30})
+        write_chromsize(chromsize, {"chr1": 30, "chr2": 30})
 
         cli_out = tmp_path / "cli_exp.h5"
         result = runner.invoke(
@@ -327,11 +309,11 @@ class TestLoadRaw:
 def _load_raw_a_mtase(tmp_path, *, nmol=5, nbp=30, step=1):
     rows = _make_test_rows(nmol=nmol, nbp=nbp, step=step)
     test_file = tmp_path / "test.tsv"
-    _write_tsv(test_file, rows)
+    write_tsv(test_file, rows)
     chromsize = tmp_path / "sizes.tsv"
-    _write_chromsize(chromsize, {"chr1": nbp})
+    write_chromsize(chromsize, {"chr1": nbp})
     fasta_file = tmp_path / "ref.fa"
-    _write_fasta(fasta_file, {"chr1": "A" * nbp})
+    write_fasta(fasta_file, {"chr1": "A" * nbp})
 
     raw_file = tmp_path / "raw_exp.h5"
     result = runner.invoke(
@@ -510,11 +492,11 @@ class TestPlotDropoutEcdf:
             ("m0", 0, "chr2", "+", 0.5, "a")
         ]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 4, "chr2": 4})
+        write_chromsize(chromsize, {"chr1": 4, "chr2": 4})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": "AAAA"})
+        write_fasta(fasta_file, {"chr1": "AAAA"})
 
         raw_file = tmp_path / "raw_exp.h5"
         load_result = runner.invoke(
@@ -555,11 +537,11 @@ class TestPlotDropoutEcdf:
             ("m1", i, "chr2", "+", 0.5, "a") for i in range(2)
         ]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 4, "chr2": 4})
+        write_chromsize(chromsize, {"chr1": 4, "chr2": 4})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": "AACG", "chr2": "AACG"})
+        write_fasta(fasta_file, {"chr1": "AACG", "chr2": "AACG"})
         raw_file = tmp_path / "raw_exp.h5"
         load_result = runner.invoke(
             app,
@@ -599,9 +581,9 @@ class TestComputeEmpiricalProb:
     def test_matches_direct_api_call(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=30)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 30})
+        write_chromsize(chromsize, {"chr1": 30})
 
         raw_file = tmp_path / "raw_exp.h5"
         load_result = runner.invoke(
@@ -647,9 +629,9 @@ class TestComputeEmpiricalProb:
     def test_no_out_file_overwrites_source_file(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=30)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 30})
+        write_chromsize(chromsize, {"chr1": 30})
 
         raw_file = tmp_path / "raw_exp.h5"
         load_result = runner.invoke(
@@ -667,9 +649,9 @@ class TestComputeEmpiricalProb:
 
     def test_span_option(self, tmp_path):
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, _make_test_rows(nmol=5, nbp=30))
+        write_tsv(test_file, _make_test_rows(nmol=5, nbp=30))
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 30})
+        write_chromsize(chromsize, {"chr1": 30})
         raw_file = tmp_path / "raw_exp.h5"
         runner.invoke(
             app, ["load_raw", str(chromsize), str(test_file), str(raw_file)]
@@ -686,9 +668,9 @@ class TestComputeEmpiricalProb:
     def test_prob_name_renames_stored_probabilities(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=30)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 30})
+        write_chromsize(chromsize, {"chr1": 30})
 
         raw_file = tmp_path / "raw_exp.h5"
         load_result = runner.invoke(
@@ -719,9 +701,9 @@ class TestComputeEmpiricalProb:
     def test_fill_edge_seed_propagate(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=30)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 30})
+        write_chromsize(chromsize, {"chr1": 30})
 
         raw_file = tmp_path / "raw_exp.h5"
         load_result = runner.invoke(
@@ -779,11 +761,11 @@ class TestComputeModelProb:
     def test_matches_direct_api_call(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=len(_MODEL_SEQ), step=1)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
+        write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
+        write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
 
         raw_file = tmp_path / "raw_exp.h5"
         load_result = runner.invoke(
@@ -835,11 +817,11 @@ class TestComputeModelProb:
     def test_span_option_is_forwarded(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=len(_MODEL_SEQ), step=1)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
+        write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
+        write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
         raw_file = tmp_path / "raw_exp.h5"
         load_result = runner.invoke(
             app,
@@ -877,11 +859,11 @@ class TestComputeModelProb:
             nmol=5, nbp=len(_MODEL_SEQ), step=1, code=code
         )
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
+        write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
+        write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
         raw_file = tmp_path / "raw_exp.h5"
         load_result = runner.invoke(
             app,
@@ -988,11 +970,11 @@ class TestComputeModelProb:
     def test_q_thres_option_is_forwarded(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=len(_MODEL_SEQ), step=1)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
+        write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
+        write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
         raw_file = tmp_path / "raw_exp.h5"
         load_result = runner.invoke(
             app,
@@ -1028,11 +1010,11 @@ class TestComputeModelProb:
     def test_lbin_option_is_forwarded(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=len(_MODEL_SEQ), step=1)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
+        write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
+        write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
         raw_file = tmp_path / "raw_exp.h5"
         load_result = runner.invoke(
             app,
@@ -1068,11 +1050,11 @@ class TestComputeModelProb:
     def test_no_out_file_overwrites_source_file(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=len(_MODEL_SEQ), step=1)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
+        write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
+        write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
 
         raw_file = tmp_path / "raw_exp.h5"
         load_result = runner.invoke(
@@ -1109,11 +1091,11 @@ class TestComputeModelProb:
     def test_store_rho_propagates(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=len(_MODEL_SEQ), step=1, seed=11)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
+        write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
+        write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
 
         raw_file = tmp_path / "raw_exp.h5"
         load_result = runner.invoke(
@@ -1167,11 +1149,11 @@ class TestComputeModelProb:
     def test_prob_name_renames_stored_probabilities(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=len(_MODEL_SEQ), step=1)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
+        write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
+        write_fasta(fasta_file, {"chr1": _MODEL_SEQ})
 
         raw_file = tmp_path / "raw_exp.h5"
         load_result = runner.invoke(
@@ -1210,9 +1192,9 @@ class TestComputeModelProb:
     def test_cli_requires_fasta_file(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=len(_MODEL_SEQ), step=1)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
+        write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
 
         raw_file = tmp_path / "raw_exp.h5"
         load_result = runner.invoke(
@@ -1230,9 +1212,9 @@ class TestComputeModelProb:
     def test_api_requires_fasta_file(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=len(_MODEL_SEQ), step=1)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
+        write_chromsize(chromsize, {"chr1": len(_MODEL_SEQ)})
 
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         with pytest.raises(ValueError):
@@ -1243,9 +1225,9 @@ class TestRun:
     def test_matches_direct_api_call_with_mols_subset(self, tmp_path):
         rows = _make_test_rows(nmol=5, nbp=30)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 30})
+        write_chromsize(chromsize, {"chr1": 30})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
@@ -1315,9 +1297,9 @@ class TestRun:
     def test_method_tm_creates_tm_dataset(self, tmp_path):
         rows = _make_test_rows(nmol=3, nbp=20)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 20})
+        write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
@@ -1362,9 +1344,9 @@ class TestRun:
     def test_fill_nan_is_stored(self, tmp_path, value, expected):
         rows = _make_test_rows(nmol=3, nbp=20)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 20})
+        write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
@@ -1422,9 +1404,9 @@ class TestRun:
     def _empirical_exp(self, tmp_path):
         rows = _make_test_rows(nmol=3, nbp=20)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 20})
+        write_chromsize(chromsize, {"chr1": 20})
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         catella.compute_empirical_prob(exp=exp, lnuc=5)
         return exp
@@ -1708,9 +1690,9 @@ class TestDownsample:
     def test_experiment_downsample_matches_utils(self, tmp_path):
         rows = _make_test_rows(nmol=6, nbp=20)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 20})
+        write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
@@ -1766,9 +1748,9 @@ class TestSortByLinkage:
     def test_experiment_store_link_mat_false_skips_persistence(self, tmp_path):
         rows = _make_test_rows(nmol=6, nbp=20)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 20})
+        write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
@@ -1838,9 +1820,9 @@ class TestSortByLinkage:
             for pos in range(0, 20, 5)
         ]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 20, "chr2": 20})
+        write_chromsize(chromsize, {"chr1": 20, "chr2": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
@@ -2117,12 +2099,12 @@ class TestPlotOccup:
     ):
         dataset = _make_dataset(tmp_path, nmol=2, nbp=10)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(
+        write_tsv(
             test_file,
             [("m0", 500 + p, "chrA", "+", 0.5, "a") for p in range(10)],
         )
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chrA": 1000})
+        write_chromsize(chromsize, {"chrA": 1000})
         exp = catella.load_raw(
             chromsize=chromsize,
             test_file=test_file,
@@ -2296,9 +2278,9 @@ class TestPlotMeth:
     def test_with_link_mat_name(self, tmp_path):
         rows = _make_test_rows(nmol=6, nbp=20)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 20})
+        write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
@@ -2328,9 +2310,9 @@ class TestPlotMeth:
     def test_with_cmap(self, tmp_path):
         rows = _make_test_rows(nmol=6, nbp=20)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 20})
+        write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
@@ -2357,9 +2339,9 @@ class TestPlotMeth:
     def test_with_cbar_label(self, tmp_path):
         rows = _make_test_rows(nmol=6, nbp=20)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 20})
+        write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
@@ -2386,9 +2368,9 @@ class TestPlotMeth:
     def test_with_raw_which(self, tmp_path):
         rows = _make_test_rows(nmol=6, nbp=20)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 20})
+        write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         exp.save(exp_file)
@@ -2413,9 +2395,9 @@ class TestPlotMeth:
     def test_key_and_raw_which_are_mutually_exclusive(self, tmp_path):
         rows = _make_test_rows(nmol=6, nbp=20)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 20})
+        write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         exp.save(exp_file)
@@ -2448,9 +2430,9 @@ class TestPlotMeth:
             for pos in range(0, 30, 5)
         ]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 20, "chr2": 30})
+        write_chromsize(chromsize, {"chr1": 20, "chr2": 30})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
@@ -2489,12 +2471,12 @@ class TestPlotMeth:
 
     def test_coords_labels_genomic_positions(self, tmp_path, monkeypatch):
         test_file = tmp_path / "test.tsv"
-        _write_tsv(
+        write_tsv(
             test_file,
             [("m0", 3170000 + p, "chr1", "+", 0.5, "a") for p in range(20)],
         )
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 4000000})
+        write_chromsize(chromsize, {"chr1": 4000000})
         exp = catella.load_raw(
             chromsize=chromsize,
             test_file=test_file,
@@ -2598,9 +2580,9 @@ class TestPlotMethEnergy:
     def _make_exp_file(self, tmp_path):
         rows = _make_test_rows(nmol=6, nbp=20)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 20})
+        write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)

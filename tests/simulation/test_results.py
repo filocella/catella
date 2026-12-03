@@ -13,8 +13,6 @@ from catella.simulation._io import (
     _write_mcmc_params,
     _write_tm_samples,
 )
-from catella.simulation.config import SimSettings
-from catella.simulation.engine import SimManager
 from catella.simulation.results import (
     SimDataset,
     SimMCMCData,
@@ -22,43 +20,12 @@ from catella.simulation.results import (
     _read_tm_sample,
 )
 
-
-def _make_settings(**overrides):
-    defaults = {
-        "lnuc": 147,
-        "llink": 20,
-        "elink": 1.0,
-        "mu": -1.0,
-        "start_temp": 1.0,
-        "end_temp": 0.1,
-        "cool_option": "linear",
-        "nsweep": 5,
-        "print_freq": 1,
-        "emax": 5.0,
-    }
-    defaults.update(overrides)
-    return SimSettings(**defaults)
+from tests._helpers.sim import make_dataset, make_meth_prob, make_settings
 
 
-def _make_meth_prob(nmol=3, nbp=50, seed=0):
-    rng = np.random.default_rng(seed)
-    return rng.random((nmol, nbp))
-
-
-def _make_dataset(
-    tmp_path, nmol=2, nsim=1, seed=1, settings_overrides=None, **run_overrides
-):
-    meth_prob = _make_meth_prob(nmol=nmol)
-    manager = SimManager(nworker=1, verbose=False)
-    settings = _make_settings(**(settings_overrides or {}))
-    return manager.run(
-        regions="chr1",
-        nsim=nsim,
-        settings=settings,
-        meth_prob=meth_prob,
-        out_dir=tmp_path / "dataset",
-        seed=seed,
-        **run_overrides,
+def _make_dataset(tmp_path, nmol=2, nsim=1, **kwargs):
+    return make_dataset(
+        tmp_path, nsim=nsim, meth_prob=make_meth_prob(nmol, 50), **kwargs
     )
 
 
@@ -90,7 +57,7 @@ class TestOutTypeSeedPersistence:
             nmol={"chr1": 1},
             nsim=1,
             nbp={"chr1": 50},
-            settings=_make_settings(),
+            settings=make_settings(),
             out_dir=tmp_path / "legacy",
         )
         dataset.save()
@@ -108,7 +75,7 @@ class TestNoData:
             nmol={"chr1": 3},
             nsim=1,
             nbp={"chr1": 50},
-            settings=_make_settings(),
+            settings=make_settings(),
             out_dir=tmp_path / "ds",
             **kwargs,
         )
@@ -138,7 +105,7 @@ class TestSaveInPlace:
             nmol={"chr1": 1},
             nsim=1,
             nbp={"chr1": 50},
-            settings=_make_settings(),
+            settings=make_settings(),
             out_dir=tmp_path / "ds",
         )
         arr = H5Array.create((2, 3), dir=tmp_path)
@@ -303,7 +270,7 @@ class TestFindIncompleteRuns:
             tmp_path,
             nmol=1,
             nsim=1,
-            settings_overrides={"nsweep": 10, "print_freq": 1},
+            settings=make_settings(nsweep=10, print_freq=1),
         )
         sim_file = dataset.mcmc_file("chr1", 0, 0)
         with h5py.File(sim_file, "a") as f:
@@ -622,7 +589,7 @@ class TestTMDataset:
             nmol=2,
             nsim=0,
             nbp={"chr1": 50},
-            settings=_make_settings(),
+            settings=make_settings(),
             out_dir=tmp_path / "tm_dataset",
             method="tm",
         )
@@ -638,7 +605,7 @@ class TestTMDataset:
                 nmol=2,
                 nsim=0,
                 nbp={"chr1": 50},
-                settings=_make_settings(),
+                settings=make_settings(),
                 out_dir=tmp_path / "bad_dataset",
                 method="mcmc",
             )
@@ -650,7 +617,7 @@ class TestTMDataset:
                 nmol=1,
                 nsim=1,
                 nbp={"chr1": 50},
-                settings=_make_settings(),
+                settings=make_settings(),
                 out_dir=tmp_path / "bad_method",
                 method="not_a_method",
             )
@@ -677,7 +644,7 @@ class TestTMDataset:
             nmol=2,
             nsim=3,
             nbp={"chr1": 50},
-            settings=_make_settings(),
+            settings=make_settings(),
             out_dir=tmp_path / "tm_dataset2",
             method="tm",
         )
@@ -699,7 +666,7 @@ class TestTMDataset:
             nmol=1,
             nsim=2,
             nbp={"chr1": 50},
-            settings=_make_settings(),
+            settings=make_settings(),
             out_dir=tmp_path / "tm_dataset3",
             method="tm",
         )
@@ -719,7 +686,7 @@ class TestTMDataset:
             nmol=1,
             nsim=1,
             nbp={"chr1": 50},
-            settings=_make_settings(),
+            settings=make_settings(),
             out_dir=tmp_path / "tm_dataset4",
             method="tm",
         )
@@ -736,7 +703,7 @@ class TestTMDataset:
             nmol=1,
             nsim=0,
             nbp={"chr1": 50},
-            settings=_make_settings(),
+            settings=make_settings(),
             out_dir=tmp_path / "tm_dataset5",
             method="tm",
         )

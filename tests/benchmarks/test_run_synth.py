@@ -2,29 +2,20 @@
 
 import json
 import os
-import re
 import shutil
 
-import callers
 import numpy as np
 import pandas as pd
 import pytest
 import run_synth
 from typer.testing import CliRunner
 
+from tests._helpers.bench import has_env, pdf_pages
+
 runner = CliRunner()
 
-
-def _has_env(env):
-    try:
-        callers.run_in_env(env, ["samtools", "--version"])
-    except (RuntimeError, FileNotFoundError):
-        return False
-    return True
-
-
 needs_env = pytest.mark.skipif(
-    not _has_env(run_synth.ENV),
+    not has_env(run_synth.ENV),
     reason=f"conda env {run_synth.ENV} not available",
 )
 
@@ -412,10 +403,6 @@ class TestEvaluateUnits:
         assert "## Tool versions" not in text
 
 
-def _pdf_pages(path):
-    return len(re.findall(rb"/Type\s*/Page\b(?!s)", path.read_bytes()))
-
-
 @pytest.fixture
 def evaluated_out(tuned_out):
     run_synth.evaluate(tuned_out)
@@ -466,25 +453,25 @@ class TestPlotOccupancy:
         )
         assert path == expected
         assert path.read_bytes().startswith(b"%PDF")
-        assert _pdf_pages(path) == -(-run_synth.QUICK_NMOL // PER_PAGE)
+        assert pdf_pages(path) == -(-run_synth.QUICK_NMOL // PER_PAGE)
 
     def test_nmol(self, evaluated_out, tmp_path):
         path = run_synth.plot_occupancy(
             evaluated_out, "default", 1, nmol=5, path=tmp_path / "a.pdf"
         )
-        assert _pdf_pages(path) == -(-5 // PER_PAGE)
+        assert pdf_pages(path) == -(-5 // PER_PAGE)
 
     def test_nmol_larger_than_dataset(self, evaluated_out, tmp_path):
         path = run_synth.plot_occupancy(
             evaluated_out, "default", 1, nmol=999, path=tmp_path / "a.pdf"
         )
-        assert _pdf_pages(path) == -(-run_synth.QUICK_NMOL // PER_PAGE)
+        assert pdf_pages(path) == -(-run_synth.QUICK_NMOL // PER_PAGE)
 
     def test_explicit_per_page(self, evaluated_out, tmp_path):
         path = run_synth.plot_occupancy(
             evaluated_out, "default", 1, per_page=2, path=tmp_path / "a.pdf"
         )
-        assert _pdf_pages(path) == -(-run_synth.QUICK_NMOL // 2)
+        assert pdf_pages(path) == -(-run_synth.QUICK_NMOL // 2)
 
     @pytest.mark.parametrize(
         "kwargs",
@@ -537,37 +524,37 @@ class TestPlotOccupancy:
         )
         assert result.exit_code == 0, result.output
         path = evaluated_out / "plots" / "occupancy_default_s1_tuned.pdf"
-        assert _pdf_pages(path) == 1
+        assert pdf_pages(path) == 1
 
 
 class TestPlotSummary:
     def test_all_pages(self, evaluated_out):
         path = run_synth.plot_summary(evaluated_out)
         assert path == evaluated_out / "plots" / "summary.pdf"
-        assert _pdf_pages(path) == 6
+        assert pdf_pages(path) == 6
 
     def test_partial_results(self, tuned_out):
         run_synth.evaluate(tuned_out, tools=["catella", "ft"])
         path = run_synth.plot_summary(tuned_out)
-        assert _pdf_pages(path) == 6
+        assert pdf_pages(path) == 6
 
     def test_without_catella_skips_paired_page(self, tuned_out):
         run_synth.evaluate(tuned_out, tools=["ft", "fiberhmm"])
         path = run_synth.plot_summary(tuned_out)
-        assert _pdf_pages(path) == 5
+        assert pdf_pages(path) == 5
 
     def test_without_brier_skips_brier_page(self, evaluated_out, tmp_path):
         path = evaluated_out / "results.tsv"
         results = pd.read_csv(path, sep="\t").drop(columns="brier")
         results.to_csv(path, sep="\t", index=False)
         path = run_synth.plot_summary(evaluated_out, path=tmp_path / "s.pdf")
-        assert _pdf_pages(path) == 5
+        assert pdf_pages(path) == 5
 
     def test_without_tune_scores(self, evaluated_out, tmp_path):
         (evaluated_out / "tune_scores.tsv").unlink()
         path = run_synth.plot_summary(evaluated_out, path=tmp_path / "s.pdf")
         assert path == tmp_path / "s.pdf"
-        assert _pdf_pages(path) == 5
+        assert pdf_pages(path) == 5
 
     def test_without_results_raises(self, tmp_path):
         with pytest.raises(ValueError):
@@ -578,7 +565,7 @@ class TestPlotSummary:
         (evaluated_out / "plots" / "summary.pdf").unlink(missing_ok=True)
         result = runner.invoke(run_synth.app, [command, str(evaluated_out)])
         assert result.exit_code == 0, result.output
-        assert _pdf_pages(evaluated_out / "plots" / "summary.pdf") == 6
+        assert pdf_pages(evaluated_out / "plots" / "summary.pdf") == 6
 
 
 class TestReliability:
@@ -615,7 +602,7 @@ class TestPlotReliability:
     def test_default_path(self, evaluated_out):
         path = run_synth.plot_reliability(evaluated_out)
         assert path == evaluated_out / "plots" / "reliability_tuned.pdf"
-        assert _pdf_pages(path) == 1
+        assert pdf_pages(path) == 1
 
     def test_missing_tool_skipped(self, evaluated_out, tmp_path):
         shutil.rmtree(evaluated_out / "calls" / "hiddenfoot_tuned")

@@ -18,27 +18,11 @@ from catella.simulation._jobs import (
     _seed_table,
     _tm_rerun_targets,
 )
-from catella.simulation.config import SimSettings
 from catella.simulation.results import SimDataset
 from catella_cpp import Dump, NucPosMCMC
 from scipy.special import logit
 
-
-def _make_settings(**overrides):
-    defaults = {
-        "lnuc": 147,
-        "llink": 20,
-        "elink": 1.0,
-        "mu": -1.0,
-        "start_temp": 1.0,
-        "end_temp": 0.1,
-        "cool_option": "linear",
-        "nsweep": 5,
-        "print_freq": 1,
-        "emax": 5.0,
-    }
-    defaults.update(overrides)
-    return SimSettings(**defaults)
+from tests._helpers.sim import make_settings
 
 
 def _make_dataset(tmp_path, *, nmol=3, nsim=2, method="mcmc", seed=7):
@@ -49,7 +33,7 @@ def _make_dataset(tmp_path, *, nmol=3, nsim=2, method="mcmc", seed=7):
         nmol=nmol_map,
         nsim=nsim,
         nbp={region: 30 for region in regions},
-        settings=_make_settings(),
+        settings=make_settings(),
         out_dir=tmp_path / "ds",
         method=method,
         seed=seed,
@@ -117,7 +101,7 @@ class TestCheckSeedSource:
             nmol={"chr1": 1},
             nsim=1,
             nbp={"chr1": 30},
-            settings=_make_settings(),
+            settings=make_settings(),
             out_dir=tmp_path / "legacy",
         )
         _check_seed_source(dataset, 3)
@@ -128,7 +112,7 @@ class TestCheckSeedSource:
             nmol={"chr1": 1},
             nsim=1,
             nbp={"chr1": 30},
-            settings=_make_settings(),
+            settings=make_settings(),
             out_dir=tmp_path / "legacy",
         )
         with pytest.raises(ValueError, match="seed"):
@@ -157,7 +141,7 @@ class TestEdataBytes:
 
 class TestComputeEdata:
     def test_matches_model_per_molecule(self):
-        settings = _make_settings()
+        settings = make_settings()
         meth_prob = _meth_prob(nmol=2)
         edata = _compute_edata(settings, meth_prob, ["chr2"])
         assert list(edata) == ["chr2"]
@@ -190,7 +174,7 @@ class TestIterSelected:
 class TestIterMCMCJobs:
     def test_job_fields(self, tmp_path):
         dataset = _make_dataset(tmp_path)
-        settings = _make_settings(llink={"chr1": 10, "chr2": 15})
+        settings = make_settings(llink={"chr1": 10, "chr2": 15})
         meth_prob = _meth_prob()
         targets = [("chr1", 0, 1), ("chr2", 2, 0)]
         jobs = list(
@@ -212,7 +196,7 @@ class TestIterMCMCJobs:
         jobs = list(
             _iter_mcmc_jobs(
                 dataset,
-                _make_settings(),
+                make_settings(),
                 _meth_prob(),
                 [("chr2", 1, 1)],
                 Dump.OutputType.Energy,
@@ -225,7 +209,7 @@ class TestIterMCMCJobs:
         dataset = _make_dataset(tmp_path)
         gen = _iter_mcmc_jobs(
             dataset,
-            _make_settings(),
+            make_settings(),
             _meth_prob(),
             iter([("chr1", 0, 0)]),
             Dump.OutputType.All,
@@ -238,7 +222,7 @@ class TestIterMCMCJobs:
 class TestIterTMJobs:
     def test_job_fields(self, tmp_path):
         dataset = _make_dataset(tmp_path, nsim=3, method="tm")
-        settings = _make_settings()
+        settings = make_settings()
         meth_prob = _meth_prob()
         jobs = list(
             _iter_tm_jobs(dataset, settings, meth_prob, [("chr2", 1)])
@@ -257,7 +241,7 @@ class TestIterTMJobs:
         dataset = _make_dataset(tmp_path, nsim=2, method="tm")
         jobs = list(
             _iter_tm_jobs(
-                dataset, _make_settings(), _meth_prob(), [("chr1", 2)], 5
+                dataset, make_settings(), _meth_prob(), [("chr1", 2)], 5
             )
         )
         assert jobs[0].seeds == (_job_seed(5, 0, 2, 0), _job_seed(5, 0, 2, 1))

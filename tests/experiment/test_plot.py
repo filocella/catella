@@ -19,6 +19,8 @@ from catella.experiment.preprocessing import MethPrintAnalysis
 from catella.h5_array import H5Array
 from scipy.special import logit
 
+from tests._helpers.io import write_chromsize, write_fasta, write_tsv
+
 
 def _h5array(values):
     arr = H5Array.create(values.shape, dtype=values.dtype)
@@ -376,38 +378,19 @@ def test_plot_meth_energy_default_cmap_and_label(methplot):
     assert drawn["cbar_label"] == "custom"
 
 
-def _write_tsv(path, rows):
-    with open(path, "w") as f:
-        f.write(
-            "read_id\tref_position\tchrom\tref_strand\tmod_qual\tmod_code\n"
-        )
-        f.writelines("\t".join(str(x) for x in r) + "\n" for r in rows)
-
-
-def _write_chromsize(path, sizes):
-    with open(path, "w") as f:
-        f.write("chrom\tlength\n")
-        f.writelines(f"{chrom}\t{length}\n" for chrom, length in sizes.items())
-
-
-def _write_fasta(path, records):
-    with open(path, "w") as f:
-        f.writelines(f">{region}\n{seq}\n" for region, seq in records.items())
-
-
 def _dropout_fractions_exp(tmp_path):
     # refseq "AAAAAAAAAACG": 10 A-sites, 1 CG-site. Two molecules
     # with different coverage, so groups have >1 value to sort.
     region, refseq = "chr1", "AAAAAAAAAACG"
     chromsize = tmp_path / "sizes.tsv"
-    _write_chromsize(chromsize, {region: len(refseq)})
+    write_chromsize(chromsize, {region: len(refseq)})
     fasta = tmp_path / "ref.fa"
-    _write_fasta(fasta, {region: refseq})
+    write_fasta(fasta, {region: refseq})
     test_file = tmp_path / "test.tsv"
     rows = [("m0", i, region, "+", 0.5, "a") for i in range(9)] + [
         ("m1", i, region, "+", 0.5, "a") for i in range(5)
     ]
-    _write_tsv(test_file, rows)
+    write_tsv(test_file, rows)
     return MethPrintExperiment.load_raw(
         chromsize=chromsize,
         test_file=test_file,
@@ -419,14 +402,14 @@ def _dropout_fractions_exp(tmp_path):
 def _two_region_exp(tmp_path):
     refseq = "AAAAAAAAAACG"
     chromsize = tmp_path / "sizes.tsv"
-    _write_chromsize(chromsize, {"chr1": len(refseq), "chr2": len(refseq)})
+    write_chromsize(chromsize, {"chr1": len(refseq), "chr2": len(refseq)})
     fasta = tmp_path / "ref.fa"
-    _write_fasta(fasta, {"chr1": refseq, "chr2": refseq})
+    write_fasta(fasta, {"chr1": refseq, "chr2": refseq})
     test_file = tmp_path / "test.tsv"
     rows = [("m0", i, "chr1", "+", 0.5, "a") for i in range(9)] + [
         ("m1", i, "chr2", "+", 0.5, "a") for i in range(5)
     ]
-    _write_tsv(test_file, rows)
+    write_tsv(test_file, rows)
     return MethPrintExperiment.load_raw(
         chromsize=chromsize,
         test_file=test_file,

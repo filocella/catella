@@ -12,25 +12,12 @@ from catella._regions import Region
 from catella.experiment._reads import _mol_strand
 from catella.experiment.methdata import MethPrintData, MethPrintExperiment
 
-_HEADER = "read_id\tref_position\tchrom\tref_strand\tmod_qual\tmod_code\n"
-
-
-def _write_tsv(path, rows, header=_HEADER):
-    with open(path, "w") as f:
-        if header:
-            f.write(header)
-        f.writelines("\t".join(str(x) for x in r) + "\n" for r in rows)
-
-
-def _write_chromsize(path, sizes):
-    with open(path, "w") as f:
-        f.write("chrom\tlength\n")
-        f.writelines(f"{chrom}\t{length}\n" for chrom, length in sizes.items())
-
-
-def _write_fasta(path, records):
-    with open(path, "w") as f:
-        f.writelines(f">{region}\n{seq}\n" for region, seq in records.items())
+from tests._helpers.io import (
+    TSV_HEADER,
+    write_chromsize,
+    write_fasta,
+    write_tsv,
+)
 
 
 def _make_rows(region, mol_ids, positions, seed=0, strand="+", code="a"):
@@ -92,9 +79,9 @@ class TestBasicIngestion:
             "chr1", ["m0", "m1", "m2"], [10, 20, 30], seed=0
         ) + _make_rows("chr2", ["m0", "m1"], [5, 15], seed=1)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100, "chr2": 50})
+        write_chromsize(chromsize, {"chr1": 100, "chr2": 50})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file, chunk_size=4
@@ -113,9 +100,9 @@ class TestBasicIngestion:
 
     def test_pos_and_mol_index_are_integers_after_reload(self, tmp_path):
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, _make_rows("chr1", ["m0", "m1"], [10, 20]))
+        write_tsv(test_file, _make_rows("chr1", ["m0", "m1"], [10, 20]))
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100})
+        write_chromsize(chromsize, {"chr1": 100})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file
@@ -136,7 +123,7 @@ class TestBasicIngestion:
 
     def test_multi_character_mod_code_is_preserved(self, tmp_path):
         test_file = tmp_path / "test.tsv"
-        _write_tsv(
+        write_tsv(
             test_file,
             [
                 ("m0", 10, "chr1", "+", 0.5, "76792"),
@@ -144,7 +131,7 @@ class TestBasicIngestion:
             ],
         )
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100})
+        write_chromsize(chromsize, {"chr1": 100})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file
@@ -158,9 +145,9 @@ class TestBasicIngestion:
             "1", ["m0"], [5], seed=1
         )
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"601": 100, "1": 50})
+        write_chromsize(chromsize, {"601": 100, "1": 50})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file
@@ -175,9 +162,9 @@ class TestBasicIngestion:
             "chr1", [f"m{i}" for i in range(12)], [1, 2, 3, 4], seed=3
         )
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100})
+        write_chromsize(chromsize, {"chr1": 100})
 
         exp_a = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file, chunk_size=10_000
@@ -213,10 +200,10 @@ class TestDownsamplingAndWrap:
             "chr1", [f"m{i}" for i in range(20)], [1, 2, 3], seed=5
         ) + _make_rows("chr2", [f"n{i}" for i in range(8)], [1, 2], seed=6)
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
         sizes = {"chr1": 1000, "chr2": 500}
-        _write_chromsize(chromsize, sizes)
+        write_chromsize(chromsize, sizes)
 
         seed, max_nmol = 123, 7
         legacy_ids, legacy_dfs = _legacy_reference(
@@ -260,9 +247,9 @@ class TestDownsamplingAndWrap:
             ("m0", 90, "chr1", "+", 0.2, "a"),
         ]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100})
+        write_chromsize(chromsize, {"chr1": 100})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file, wrap=True
@@ -279,10 +266,10 @@ class TestDownsamplingAndWrap:
         unmeth_rows = _make_rows("chr2", ["m0"], [1, 2])
         test_file = tmp_path / "test.tsv"
         unmeth_file = tmp_path / "unmeth.tsv"
-        _write_tsv(test_file, test_rows)
-        _write_tsv(unmeth_file, unmeth_rows)
+        write_tsv(test_file, test_rows)
+        write_tsv(unmeth_file, unmeth_rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100, "chr2": 100})
+        write_chromsize(chromsize, {"chr1": 100, "chr2": 100})
 
         with pytest.raises(ValueError):
             MethPrintExperiment.load_raw(
@@ -310,9 +297,9 @@ class TestBalanceStrand:
             )
         )
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": size})
+        write_chromsize(chromsize, {"chr1": size})
         return chromsize, test_file
 
     def test_both_strand_molecule_raises(self, tmp_path):
@@ -425,7 +412,7 @@ class TestBalanceStrand:
     def test_one_strand_only_gives_empty_region(self, tmp_path):
         chromsize, test_file = self._setup(tmp_path, 10, 0)
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": "A" * 100})
+        write_fasta(fasta_file, {"chr1": "A" * 100})
         with pytest.warns(UserWarning, match="only 0 '-' strand"):
             exp = MethPrintExperiment.load_raw(
                 chromsize=chromsize,
@@ -465,9 +452,9 @@ class TestCanonicalCallFiltering:
             ("m0", 3, "chr1", "+", 0.7, "m"),
         ]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100})
+        write_chromsize(chromsize, {"chr1": 100})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file
@@ -480,9 +467,9 @@ class TestCanonicalCallFiltering:
     def test_all_canonical_file_raises(self, tmp_path):
         rows = [("m0", 1, "chr1", "+", 0.9, "-")]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100})
+        write_chromsize(chromsize, {"chr1": 100})
 
         with pytest.raises(ValueError, match="has a kept call"):
             MethPrintExperiment.load_raw(
@@ -495,9 +482,9 @@ class TestCanonicalCallFiltering:
             ("m1", 2, "chr1", "+", 0.8, "a"),
         ]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100})
+        write_chromsize(chromsize, {"chr1": 100})
 
         with pytest.warns(UserWarning, match=r"dropped 1 molecule\(s\)"):
             exp = MethPrintExperiment.load_raw(
@@ -517,13 +504,13 @@ class TestOutOfBoundsRows:
             ("m0", 8, "chr1", "+", 0.7, "a"),
         ]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 8})
+        write_chromsize(chromsize, {"chr1": 8})
         kwargs = {"chromsize": chromsize, "test_file": test_file}
         if with_fasta:
             fasta = tmp_path / "ref.fa"
-            _write_fasta(fasta, {"chr1": "AAAAAAAA"})
+            write_fasta(fasta, {"chr1": "AAAAAAAA"})
             kwargs.update(fasta_file=fasta, mtase="A")
         return kwargs
 
@@ -538,9 +525,9 @@ class TestOutOfBoundsRows:
     def test_no_warning_when_in_bounds(self, tmp_path, recwarn):
         rows = [("m0", 1, "chr1", "+", 0.8, "a")]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 8})
+        write_chromsize(chromsize, {"chr1": 8})
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file
         )
@@ -556,9 +543,9 @@ _FLAG_HEADER = (
 class TestNonPrimaryRows:
     def _load(self, tmp_path, rows):
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows, header=_FLAG_HEADER)
+        write_tsv(test_file, rows, header=_FLAG_HEADER)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100})
+        write_chromsize(chromsize, {"chr1": 100})
         return MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file
         )
@@ -601,9 +588,9 @@ class TestNonPrimaryRows:
 class TestLoadRawChecks:
     def _files(self, tmp_path, sizes):
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, _make_rows(next(iter(sizes)), ["m0"], [1]))
+        write_tsv(test_file, _make_rows(next(iter(sizes)), ["m0"], [1]))
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, sizes)
+        write_chromsize(chromsize, sizes)
         return chromsize, test_file
 
     def test_positional_arguments_rejected(self, tmp_path):
@@ -662,7 +649,7 @@ class TestColidx:
         with open(test_file, "w") as f:
             f.writelines("\t".join(str(x) for x in r) + "\n" for r in rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100})
+        write_chromsize(chromsize, {"chr1": 100})
 
         # colidx positional order: read_id, ref_position, region,
         # ref_strand, mod_qual, mod_code
@@ -684,9 +671,9 @@ class TestRegionSelection:
             + _make_rows("chr3", ["m0"], [1, 2])
         )
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100, "chr2": 100, "chr3": 100})
+        write_chromsize(chromsize, {"chr1": 100, "chr2": 100, "chr3": 100})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file, regions=["chr1", "chr3"]
@@ -699,9 +686,9 @@ class TestRegionSelection:
     def test_unknown_region_raises(self, tmp_path):
         rows = _make_rows("chr1", ["m0"], [1, 2])
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100})
+        write_chromsize(chromsize, {"chr1": 100})
 
         with pytest.raises(ValueError):
             MethPrintExperiment.load_raw(
@@ -720,9 +707,9 @@ class TestRegionSelection:
                 + rows
             )
         test_file = tmp_path / f"test_{with_chr0}.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr0": 100, "chr1": 100})
+        write_chromsize(chromsize, {"chr0": 100, "chr1": 100})
         return chromsize, test_file
 
     @pytest.mark.filterwarnings("error")
@@ -769,9 +756,9 @@ class TestRegionCoords:
             "chr2", ["m1"], [2]
         )
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100, "chr2": 60})
+        write_chromsize(chromsize, {"chr1": 100, "chr2": 60})
         return MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file, **kwargs
         )
@@ -802,7 +789,7 @@ class TestRegionCoords:
 
     def test_multi_file_merge_keeps_coords(self, tmp_path):
         unmeth = tmp_path / "unmeth.tsv"
-        _write_tsv(
+        write_tsv(
             unmeth,
             _make_rows("chr1", ["u0"], [3]) + _make_rows("chr2", ["u1"], [4]),
         )
@@ -860,11 +847,11 @@ class TestRefseq:
     def test_refseq_loaded_into_raw_data(self, tmp_path):
         rows = _make_rows("chr1", ["m0"], [1, 2])
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 10})
+        write_chromsize(chromsize, {"chr1": 10})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": "ACGTACGTAC"})
+        write_fasta(fasta_file, {"chr1": "ACGTACGTAC"})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file, fasta_file=fasta_file
@@ -875,11 +862,11 @@ class TestRefseq:
     def test_refseq_persists_through_save_load_roundtrip(self, tmp_path):
         rows = _make_rows("chr1", ["m0"], [1, 2])
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 10})
+        write_chromsize(chromsize, {"chr1": 10})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": "ACGTACGTAC"})
+        write_fasta(fasta_file, {"chr1": "ACGTACGTAC"})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file, fasta_file=fasta_file
@@ -894,11 +881,11 @@ class TestRefseq:
     def test_length_mismatch_raises(self, tmp_path):
         rows = _make_rows("chr1", ["m0"], [1, 2])
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 10})
+        write_chromsize(chromsize, {"chr1": 10})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": "ACGT"})
+        write_fasta(fasta_file, {"chr1": "ACGT"})
 
         with pytest.raises(ValueError):
             MethPrintExperiment.load_raw(
@@ -910,11 +897,11 @@ class TestRefseq:
             "chr2", ["m0"], [1, 2]
         )
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 10, "chr2": 8})
+        write_chromsize(chromsize, {"chr1": 10, "chr2": 8})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": "ACGTACGTAC"})
+        write_fasta(fasta_file, {"chr1": "ACGTACGTAC"})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file, fasta_file=fasta_file
@@ -926,9 +913,9 @@ class TestRefseq:
     def test_no_fasta_file_backward_compatible(self, tmp_path):
         rows = _make_rows("chr1", ["m0"], [1, 2])
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 10})
+        write_chromsize(chromsize, {"chr1": 10})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file
@@ -939,12 +926,12 @@ class TestRefseq:
     def test_wrap_validates_against_full_length(self, tmp_path):
         rows = _make_rows("chr1", ["m0"], [1, 2])
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 20})
+        write_chromsize(chromsize, {"chr1": 20})
 
         full_fasta = tmp_path / "full.fa"
-        _write_fasta(full_fasta, {"chr1": "A" * 20})
+        write_fasta(full_fasta, {"chr1": "A" * 20})
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize,
             test_file=test_file,
@@ -956,7 +943,7 @@ class TestRefseq:
         exp.close()
 
         halved_fasta = tmp_path / "halved.fa"
-        _write_fasta(halved_fasta, {"chr1": "A" * 10})
+        write_fasta(halved_fasta, {"chr1": "A" * 10})
         with pytest.raises(ValueError):
             MethPrintExperiment.load_raw(
                 chromsize=chromsize,
@@ -970,12 +957,12 @@ class TestRefseq:
             "chr3", ["m0"], [1, 2]
         )
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 10, "chr2": 8, "chr3": 6})
+        write_chromsize(chromsize, {"chr1": 10, "chr2": 8, "chr3": 6})
         fasta_file = tmp_path / "ref.fa"
         # chr2 is excluded via regions=, and deliberately wrong-length
-        _write_fasta(
+        write_fasta(
             fasta_file, {"chr1": "ACGTACGTAC", "chr2": "AAA", "chr3": "TTTTTT"}
         )
 
@@ -1000,11 +987,11 @@ class TestStrandConsistency:
             ("m0", 1, "chr1", "-", 0.9, "a"),
         ]  # valid: ref 'T' on '-'
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(seq)})
+        write_chromsize(chromsize, {"chr1": len(seq)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": seq})
+        write_fasta(fasta_file, {"chr1": seq})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize,
@@ -1022,11 +1009,11 @@ class TestStrandConsistency:
             ("m1", 4, "chr1", "+", 0.9, "m"),
         ]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(seq)})
+        write_chromsize(chromsize, {"chr1": len(seq)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": seq})
+        write_fasta(fasta_file, {"chr1": seq})
 
         with pytest.warns(UserWarning, match=r"dropped 1 molecule\(s\)"):
             exp = MethPrintExperiment.load_raw(
@@ -1042,11 +1029,11 @@ class TestStrandConsistency:
         seq = "ATCG"
         rows = [("m0", 2, "chr1", ".", 0.9, "a")]  # ref 'C', can't validate
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(seq)})
+        write_chromsize(chromsize, {"chr1": len(seq)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": seq})
+        write_fasta(fasta_file, {"chr1": seq})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize,
@@ -1061,11 +1048,11 @@ class TestStrandConsistency:
         seq = "ATCG"
         rows = [("m0", 1, "chr1", "+", 0.9, "a")]  # invalid for mtase 'A'
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(seq)})
+        write_chromsize(chromsize, {"chr1": len(seq)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": seq})
+        write_fasta(fasta_file, {"chr1": seq})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file, fasta_file=fasta_file
@@ -1077,11 +1064,11 @@ class TestStrandConsistency:
         seq = "ATCGATCG"
         rows = [("m0", 5, "chr1", "-", 0.9, "a")]  # ref[5]='T', valid on '-'
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(seq)})
+        write_chromsize(chromsize, {"chr1": len(seq)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": seq})
+        write_fasta(fasta_file, {"chr1": seq})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize,
@@ -1102,11 +1089,11 @@ class TestStrandConsistency:
             ("m1", 0, "chr1", "+", 0.9, "a"),
         ]
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(seq)})
+        write_chromsize(chromsize, {"chr1": len(seq)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": seq})
+        write_fasta(fasta_file, {"chr1": seq})
 
         with pytest.warns(UserWarning, match=r"dropped 1 molecule\(s\)"):
             exp = MethPrintExperiment.load_raw(
@@ -1124,12 +1111,12 @@ class TestModCodes:
         self, tmp_path, rows, seq=None, mtase="A", length=None, **kwargs
     ):
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": length or len(seq)})
+        write_chromsize(chromsize, {"chr1": length or len(seq)})
         if seq is not None:
             fasta_file = tmp_path / "ref.fa"
-            _write_fasta(fasta_file, {"chr1": seq})
+            write_fasta(fasta_file, {"chr1": seq})
             kwargs["fasta_file"] = fasta_file
         return MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file, mtase=mtase, **kwargs
@@ -1157,7 +1144,7 @@ class TestModCodes:
 
     def test_warning_names_original_gzip_file(self, tmp_path):
         plain = tmp_path / "plain.tsv"
-        _write_tsv(
+        write_tsv(
             plain,
             [
                 ("m0", 0, "chr1", "+", 0.5, "a"),
@@ -1168,9 +1155,9 @@ class TestModCodes:
         with open(plain, "rb") as src, gzip.open(test_file, "wb") as dst:
             dst.write(src.read())
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 4})
+        write_chromsize(chromsize, {"chr1": 4})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": "AAAA"})
+        write_fasta(fasta_file, {"chr1": "AAAA"})
         with pytest.warns(UserWarning) as record:
             exp = MethPrintExperiment.load_raw(
                 chromsize=chromsize,
@@ -1315,9 +1302,9 @@ class TestMtase:
     def test_no_mtase_defaults_to_none(self, tmp_path):
         rows = _make_rows("chr1", ["m0"], [1, 2])
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 10})
+        write_chromsize(chromsize, {"chr1": 10})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file
@@ -1328,9 +1315,9 @@ class TestMtase:
     def test_single_string_normalized_to_tuple(self, tmp_path):
         rows = _make_rows("chr1", ["m0"], [1, 2], code="m")
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 10})
+        write_chromsize(chromsize, {"chr1": 10})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file, mtase="CG"
@@ -1341,9 +1328,9 @@ class TestMtase:
     def test_list_of_labels_preserved(self, tmp_path):
         rows = _make_rows("chr1", ["m0"], [1, 2], code="m")
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 10})
+        write_chromsize(chromsize, {"chr1": 10})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file, mtase=["CG", "GC"]
@@ -1355,9 +1342,9 @@ class TestMtase:
     def test_unknown_label_raises(self, tmp_path, bad):
         rows = _make_rows("chr1", ["m0"], [1, 2])
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 10})
+        write_chromsize(chromsize, {"chr1": 10})
 
         with pytest.raises(ValueError):
             MethPrintExperiment.load_raw(
@@ -1367,9 +1354,9 @@ class TestMtase:
     def test_duplicate_labels_raise(self, tmp_path):
         rows = _make_rows("chr1", ["m0"], [1, 2])
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 10})
+        write_chromsize(chromsize, {"chr1": 10})
 
         with pytest.raises(ValueError):
             MethPrintExperiment.load_raw(
@@ -1379,9 +1366,9 @@ class TestMtase:
     def test_persists_through_save_load_roundtrip(self, tmp_path):
         rows = _make_rows("chr1", ["m0"], [1, 2])
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 10})
+        write_chromsize(chromsize, {"chr1": 10})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file, mtase=["A", "GC"]
@@ -1398,9 +1385,9 @@ class TestWrapAttribute:
     def test_defaults_to_false(self, tmp_path):
         rows = _make_rows("chr1", ["m0"], [1, 2])
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 10})
+        write_chromsize(chromsize, {"chr1": 10})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file
@@ -1411,9 +1398,9 @@ class TestWrapAttribute:
     def test_true_when_requested(self, tmp_path):
         rows = _make_rows("chr1", ["m0"], [1, 2])
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 10})
+        write_chromsize(chromsize, {"chr1": 10})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file, wrap=True
@@ -1424,9 +1411,9 @@ class TestWrapAttribute:
     def test_persists_through_save_load_roundtrip(self, tmp_path):
         rows = _make_rows("chr1", ["m0"], [1, 2])
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 10})
+        write_chromsize(chromsize, {"chr1": 10})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file, wrap=True
@@ -1506,11 +1493,11 @@ class TestRefModStrand:
 
     def _setup(self, tmp_path, rows, header=_MOD_STRAND_HEADER):
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows, header=header)
+        write_tsv(test_file, rows, header=header)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": len(self._SEQ)})
+        write_chromsize(chromsize, {"chr1": len(self._SEQ)})
         fasta_file = tmp_path / "ref.fa"
-        _write_fasta(fasta_file, {"chr1": self._SEQ})
+        write_fasta(fasta_file, {"chr1": self._SEQ})
         return chromsize, test_file, fasta_file
 
     def _load(self, chromsize, test_file, fasta_file, **kwargs):
@@ -1552,7 +1539,7 @@ class TestRefModStrand:
             ("m1", 1, "chr1", "+", 0.9, "a"),
         ]
         with pytest.warns(UserWarning, match=r"dropped 1 molecule\(s\)"):
-            exp = self._load(*self._setup(tmp_path, rows, header=_HEADER))
+            exp = self._load(*self._setup(tmp_path, rows, header=TSV_HEADER))
         assert exp.raw["chr1"].test.data["pos"].tolist() == [0]
         assert exp.strand_source == "ref_strand"
         exp.close()
@@ -1578,9 +1565,9 @@ class TestRefModStrand:
         rows = [("m0", 1, "chr1", "+", "-", 0.9, "a")]
         chromsize, test_file, fasta_file = self._setup(tmp_path, rows)
         unmeth_file = tmp_path / "unmeth.tsv"
-        _write_tsv(unmeth_file, [("u0", 0, "chr1", "+", 0.1, "a")])
+        write_tsv(unmeth_file, [("u0", 0, "chr1", "+", 0.1, "a")])
         meth_file = tmp_path / "meth.tsv"
-        _write_tsv(meth_file, [("p0", 0, "chr1", "+", 0.9, "a")])
+        write_tsv(meth_file, [("p0", 0, "chr1", "+", 0.9, "a")])
         exp = self._load(
             chromsize,
             test_file,
@@ -1631,9 +1618,9 @@ class TestLazyAndScratchLifecycle:
             "chr2", ["m0"], [1, 2]
         )
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100, "chr2": 100})
+        write_chromsize(chromsize, {"chr1": 100, "chr2": 100})
 
         with patch.object(
             MethPrintData, "_load", wraps=MethPrintData._load
@@ -1653,9 +1640,9 @@ class TestLazyAndScratchLifecycle:
 
         rows = _make_rows("chr1", ["m0"], [1, 2])
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, rows)
+        write_tsv(test_file, rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100})
+        write_chromsize(chromsize, {"chr1": 100})
 
         exp = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=test_file
@@ -1674,10 +1661,10 @@ class TestLazyAndScratchLifecycle:
         unmeth_rows = _make_rows("chr2", ["m0"], [1, 2])
         test_file = tmp_path / "test.tsv"
         unmeth_file = tmp_path / "unmeth.tsv"
-        _write_tsv(test_file, test_rows)
-        _write_tsv(unmeth_file, unmeth_rows)
+        write_tsv(test_file, test_rows)
+        write_tsv(unmeth_file, unmeth_rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100, "chr2": 100})
+        write_chromsize(chromsize, {"chr1": 100, "chr2": 100})
 
         before = set(os.listdir(tempfile.gettempdir()))
         with pytest.raises(ValueError):
@@ -1697,9 +1684,9 @@ class TestLazyAndScratchLifecycle:
 
         test_rows = _make_rows("chr1", ["m0"], [1, 2])
         test_file = tmp_path / "test.tsv"
-        _write_tsv(test_file, test_rows)
+        write_tsv(test_file, test_rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100})
+        write_chromsize(chromsize, {"chr1": 100})
 
         before = set(os.listdir(tempfile.gettempdir()))
         with (
@@ -1757,11 +1744,11 @@ class TestParallelReading:
         test_file = tmp_path / "test.tsv"
         unmeth_file = tmp_path / "unmeth.tsv"
         meth_file = tmp_path / "meth.tsv"
-        _write_tsv(test_file, test_rows)
-        _write_tsv(unmeth_file, unmeth_rows)
-        _write_tsv(meth_file, meth_rows)
+        write_tsv(test_file, test_rows)
+        write_tsv(unmeth_file, unmeth_rows)
+        write_tsv(meth_file, meth_rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100, "chr2": 50})
+        write_chromsize(chromsize, {"chr1": 100, "chr2": 50})
 
         exp1 = MethPrintExperiment.load_raw(
             chromsize=chromsize,
@@ -1796,10 +1783,10 @@ class TestParallelReading:
         )
         test_file = tmp_path / "test.tsv"
         unmeth_file = tmp_path / "unmeth.tsv"
-        _write_tsv(test_file, test_rows)
-        _write_tsv(unmeth_file, unmeth_rows)
+        write_tsv(test_file, test_rows)
+        write_tsv(unmeth_file, unmeth_rows)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100})
+        write_chromsize(chromsize, {"chr1": 100})
 
         def run(nworker):
             exp = MethPrintExperiment.load_raw(
@@ -1828,10 +1815,10 @@ class TestParallelReading:
             "chr1", ["t0", "t1", "t2"], [1, 2, 3], seed=0
         ) + _make_rows("chr2", ["t0", "t1"], [5, 15], seed=1)
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100, "chr2": 50})
+        write_chromsize(chromsize, {"chr1": 100, "chr2": 50})
 
         plain_file = tmp_path / "test.tsv"
-        _write_tsv(plain_file, rows)
+        write_tsv(plain_file, rows)
         exp_plain = MethPrintExperiment.load_raw(
             chromsize=chromsize, test_file=plain_file, chunk_size=3
         )
@@ -1840,7 +1827,7 @@ class TestParallelReading:
 
         gz_file = tmp_path / "test.tsv.gz"
         with gzip.open(gz_file, "wt") as f:
-            f.write(_HEADER)
+            f.write(TSV_HEADER)
             for r in rows:
                 f.write("\t".join(str(x) for x in r) + "\n")
         exp_gz = MethPrintExperiment.load_raw(
@@ -1858,11 +1845,11 @@ _ALIGN_HEADER = (
 )
 
 
-def _extent_setup(tmp_path, rows, header=_HEADER, sizes=None, name="t"):
+def _extent_setup(tmp_path, rows, header=TSV_HEADER, sizes=None, name="t"):
     data_file = tmp_path / f"{name}.tsv"
-    _write_tsv(data_file, rows, header=header)
+    write_tsv(data_file, rows, header=header)
     chromsize = tmp_path / "sizes.tsv"
-    _write_chromsize(chromsize, sizes or {"chr1": 100})
+    write_chromsize(chromsize, sizes or {"chr1": 100})
     return chromsize, data_file
 
 
@@ -2089,7 +2076,7 @@ class TestInternalGaps:
 
     def test_no_read_position_column_records_nothing(self, tmp_path):
         rows = [r[:1] + r[2:] for r in _gap_rows()]
-        exp = self._load(tmp_path, rows, header=_HEADER)
+        exp = self._load(tmp_path, rows, header=TSV_HEADER)
         assert exp.raw["chr1"].test.gaps is None
         exp.close()
 
@@ -2195,7 +2182,7 @@ class TestGapsBed:
         rows = [r[:1] + r[2:] for r in _gap_rows()]
         lines = [("chr1", 20, 120, "m1", [10, 30], [0, 70])]
         with pytest.warns(UserWarning, match="not recorded"):
-            exp = self._load(tmp_path, lines, rows=rows, header=_HEADER)
+            exp = self._load(tmp_path, lines, rows=rows, header=TSV_HEADER)
         assert _gaps(exp.raw["chr1"]) == ([[30, 90]], [0, 0, 1])
         exp.close()
 
@@ -2269,7 +2256,7 @@ class TestIntervalRegions:
     def test_refseq_sliced(self, tmp_path):
         seq = "ACGT" * 25
         fasta = tmp_path / "ref.fa"
-        _write_fasta(fasta, {"chr1": seq, "chr2": "A" * 50})
+        write_fasta(fasta, {"chr1": seq, "chr2": "A" * 50})
         exp = self._load(tmp_path, fasta_file=fasta)
         assert exp.raw["A"].refseq == seq[10:40]
         assert exp.raw["B"].refseq == seq[25:70]
@@ -2277,7 +2264,7 @@ class TestIntervalRegions:
 
     def test_fasta_length_mismatch_raises(self, tmp_path):
         fasta = tmp_path / "ref.fa"
-        _write_fasta(fasta, {"chr1": "A" * 90})
+        write_fasta(fasta, {"chr1": "A" * 90})
         with pytest.raises(ValueError, match="does not match"):
             self._load(tmp_path, fasta_file=fasta)
 
@@ -2333,7 +2320,7 @@ class TestIntervalRegions:
 
     def test_region_without_control_dropped(self, tmp_path):
         ctrl = tmp_path / "unmeth.tsv"
-        _write_tsv(ctrl, _make_rows("chr1", ["u0"], [15]))
+        write_tsv(ctrl, _make_rows("chr1", ["u0"], [15]))
         with pytest.warns(UserWarning, match="dropped 1 region.*'B'"):
             exp = self._load(tmp_path, unmeth_file=ctrl)
         assert exp.regions == ("A",)
@@ -2401,7 +2388,7 @@ class TestEmptyMolecules:
         ]
         chromsize, f = _extent_setup(tmp_path, rows)
         fasta = tmp_path / "ref.fa"
-        _write_fasta(fasta, {"chr1": "A" * 100})
+        write_fasta(fasta, {"chr1": "A" * 100})
         with pytest.warns(UserWarning) as record:
             exp = MethPrintExperiment.load_raw(
                 chromsize=chromsize, test_file=f, fasta_file=fasta, mtase="A"
@@ -2441,7 +2428,7 @@ class TestEmptyMolecules:
 
     def test_warning_names_original_gzip_file(self, tmp_path):
         plain = tmp_path / "plain.tsv"
-        _write_tsv(
+        write_tsv(
             plain,
             [
                 ("m0", 1, "chr1", "+", 0.9, "-"),
@@ -2452,7 +2439,7 @@ class TestEmptyMolecules:
         with open(plain, "rb") as src, gzip.open(test_file, "wb") as dst:
             dst.write(src.read())
         chromsize = tmp_path / "sizes.tsv"
-        _write_chromsize(chromsize, {"chr1": 100})
+        write_chromsize(chromsize, {"chr1": 100})
         with pytest.warns(UserWarning, match="molecule") as record:
             exp = MethPrintExperiment.load_raw(
                 chromsize=chromsize, test_file=test_file
