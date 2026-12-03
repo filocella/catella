@@ -648,9 +648,10 @@ class MethPrintExperiment:
         colidx : list of int, optional
             Explicit column indices if the input file has no header
             matching Modkit's column names, in canonical field order:
-            `read_id`, `ref_position`, `region`, `ref_strand`,
+            `read_id`, `ref_position`, `region`, the call strand,
             `mod_qual`, `mod_code`, and optionally `alignment_start`,
-            `alignment_end` (6 or 8 entries).
+            `alignment_end` (6 or 8 entries). With a header, the call
+            strand is `ref_mod_strand` if present, else `ref_strand`.
         max_nmol : int or None
             Maximum number of molecules to extract for each region.
         balance_strand : bool, default False
@@ -729,7 +730,9 @@ class MethPrintExperiment:
             with `wrap` True, or if `mtase` is given and a file has
             calls but none with a `mod_code` of `mtase`, or if a file
             has molecules but none with a kept call, or if a read
-            has two calls of the same `mod_code` at one position.
+            has two calls of the same `mod_code` at one position, or
+            if `balance_strand` is True and a molecule has calls on
+            both strands.
         TypeError
             If `regions` has an unsupported type or mixes names and
             tuples.

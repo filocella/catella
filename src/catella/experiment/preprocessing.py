@@ -280,7 +280,7 @@ class MethPrintAnalysis:
             explicitly-given `lnuc` does not match what was used to
             produce it, or it was not smoothed with `nan_method="none"`.
             If `norm_by_strand` is True but molecules with unmapped strands
-            ('.') exist.
+            ('.') or with calls on both strands exist.
         KeyError
             If `mask_name` is given but no matching mask is found for
             some source/region.
@@ -629,7 +629,8 @@ class MethPrintAnalysis:
             an unrecognized name, or names a channel not assayed by
             `exp.mtase`, if `eta` is a dict with an unrecognized channel
             name, if `span` is not recognized, or if `norm_by_strand` is
-            True but molecules with unmapped strands ('.') exist.
+            True but molecules with unmapped strands ('.') or with calls
+            on both strands exist.
         KeyError
             If `mask_name` is given but no matching mask is found for
             some source/region.

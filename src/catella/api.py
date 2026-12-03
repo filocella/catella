@@ -418,8 +418,8 @@ def compute_model_prob(
         no-controls path cannot find enough bins with read sites, if
         `eta` is a dict with an unrecognized channel
         name, if `span` is not recognized, or if `norm_by_strand` is
-        True but molecules with unmapped strands ('.') exist. See
-        `MethPrintAnalysis.model_prob`.
+        True but molecules with unmapped strands ('.') or with calls
+        on both strands exist. See `MethPrintAnalysis.model_prob`.
 
     Warns
     -----

@@ -73,10 +73,18 @@ positionally. Only six of ModKit's output columns are read:
      - string
      - Aligned contig/segment name; must match the chromosome-size
        file.
+   * - ``ref_mod_strand``
+     - ``strand``
+     - string
+     - Strand of the reference carrying the modified base: ``+``,
+       ``-``, or ``.`` (unmapped). Used if the header has it, as
+       PacBio reads can carry calls on the strand opposite the read.
    * - ``ref_strand``
      - ``strand``
      - string
-     - ``+``, ``-``, or ``.``.
+     - Strand the read aligns to; used as the call strand only if
+       ``ref_mod_strand`` is absent (equal for nanopore simplex
+       reads).
    * - ``mod_qual``
      - ``mod_qual``
      - float64
@@ -90,9 +98,12 @@ positionally. Only six of ModKit's output columns are read:
        by ``load_raw`` and never stored, as are molecules left without
        a call.
 
-If ``colidx`` is given (a list of six integers, in the order of the
-table above), the file is assumed headerless and those column indices
-are used instead of ModKit's column names.
+If ``colidx`` is given (a list of six integers: ``read_id``,
+``ref_position``, ``chrom``, the strand column, ``mod_qual``,
+``mod_code``), the file is assumed headerless and those column indices
+are used instead of ModKit's column names. Point the strand index at
+the column holding each call's strand (``ref_mod_strand``) if the
+reads have calls on both strands.
 
 .. warning::
 
@@ -108,7 +119,16 @@ are used instead of ModKit's column names.
 same set of chromosomes as ``test_file``, or ``load_raw`` raises
 ``ValueError``. If both ``mtase`` and ``fasta_file`` are given, rows
 are additionally filtered for strand/reference-base consistency with
-the requested methyltransferase context(s).
+the requested methyltransferase context(s): a call is kept only if its
+position is a site on its own ``strand``.
+
+Each molecule gets a strand label from its kept calls: ``+`` or ``-``
+if they are all on that strand, ``b`` if they are on both strands
+(e.g. PacBio Fiber-seq or nanopore duplex), and ``.`` if none is
+mapped. A ``b`` molecule reads the sites of both strands in dropout,
+``qc`` and the probability models. ``norm_by_strand=True`` and
+``balance_strand=True`` need single-strand molecules and raise
+``ValueError`` if any molecule is ``b``.
 
 Reference FASTA
 ~~~~~~~~~~~~~~~~~
@@ -232,7 +252,9 @@ Experiment HDF5 file (``analysis.h5``)
 Written by ``MethPrintExperiment.save()`` (or the ``catella
 load_raw``/``compute_*_prob`` CLI commands via ``--out_file``). Three
 top-level attributes, ``mtase`` (comma-joined channel labels), ``wrap``
-(bool), and ``ignore_strand`` (bool), plus:
+(bool), and ``strand_source`` (the input column the call strand was
+read from: ``ref_mod_strand``, ``ref_strand``, ``colidx``, or
+``mixed`` if the input files differ), plus:
 
 .. code-block:: text
 
@@ -250,17 +272,21 @@ top-level attributes, ``mtase`` (comma-joined channel labels), ``wrap``
                                     molecule
        test_gaps, test_gap_offset  optional int64, internal gaps
                                     (n_gap, 2) and per-molecule offsets
+       test_mol_strand             optional bytes, strand label per
+                                    molecule (+, -, b, .)
        unmeth_*, meth_*             same datasets, optional
    /analysis/<region>/<key>         H5Array dataset or save_df sub-group
    /global_analysis/<key>           H5Array dataset or save_df sub-group
 
 Raw per-source tables (``test_data``/``meth_data``/``unmeth_data``)
 have columns ``mol_index`` (row position in ``*_mol_id``), ``pos``
-(bp position, folded if ``wrap``), ``strand``, ``mod_qual`` (the
-confidence score :math:`q_x`), and ``mod_code``. In Python, each source
-is a ``SourceData`` (``exp.raw[region].test``, ``.unmeth``, ``.meth``,
-or ``exp.raw[region].sources[name]``) with ``mol_id``, ``data``,
-``mol_start``, ``mol_end``, ``gaps`` and ``gap_offset``.
+(bp position, folded if ``wrap``), ``strand`` (the call's strand),
+``mod_qual`` (the confidence score :math:`q_x`), and ``mod_code``. In
+Python, each source is a ``SourceData`` (``exp.raw[region].test``,
+``.unmeth``, ``.meth``, or ``exp.raw[region].sources[name]``) with
+``mol_id``, ``data``, ``mol_start``, ``mol_end``, ``gaps``,
+``gap_offset`` and ``mol_strand``. Without ``mol_strand``, the
+molecule labels are derived from the rows' strands by the same rule.
 
 Common ``analysis[region]`` keys produced by the processing pipeline:
 
