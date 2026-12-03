@@ -48,7 +48,7 @@ def _experiment(rows=_ROWS, nmol=_NMOL, nbp=_NBP):
 def _read_args(nbp=_NBP):
     ctx = np.full(nbp, A, dtype=np.int8)
     full = np.ones(nbp, dtype=bool)
-    return ctx, {"+": full, "-": full, ".": full}
+    return ctx, {"+": full, "-": full, ".": full, "b": full}
 
 
 def _collect(batches):

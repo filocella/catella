@@ -326,6 +326,33 @@ class TestIgnoreStrand:
         exp.close()
 
 
+# refseq "AATT": '+' sites idx0-1, '-' sites idx2-3
+_BOTH_ROWS = (
+    ("b0", 0, "chr1", "+", 0.5, "a"),
+    ("b0", 3, "chr1", "-", 0.5, "a"),
+    ("p0", 0, "chr1", "+", 0.5, "a"),
+    ("p0", 1, "chr1", "+", 0.5, "a"),
+)
+
+
+class TestBothStrands:
+    def test_both_strand_molecule_reads_both_strands(self, tmp_path):
+        exp = _load(tmp_path, "AATT", _BOTH_ROWS, mtase="A")
+        fracs = exp.dropout_fractions(unmapped_strand="drop")
+        assert fracs[("chr1", "test", "A")] == pytest.approx([0.5, 0.0])
+        exp.close()
+
+    def test_matches_ignore_strand(self, tmp_path):
+        rows = _BOTH_ROWS[:2]
+        exp_b = _load(tmp_path, "AATT", rows, mtase="A")
+        exp_i = _load(tmp_path, "AATT", rows, mtase="A", ignore_strand=True)
+        np.testing.assert_equal(
+            exp_b.dropout_fractions(), exp_i.dropout_fractions()
+        )
+        exp_b.close()
+        exp_i.close()
+
+
 class TestWhichAndMaskName:
     def test_which_none_covers_all_present_channels(self, tmp_path):
         chromsize = tmp_path / "sizes.tsv"

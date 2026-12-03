@@ -215,16 +215,18 @@ def _strand_assay_masks(exp, region, ctx):
     Returns
     -------
     dict of str to np.ndarray
-        "+", "-", and "." -> bool, length L. "." (unmapped strand) is
+        "+", "-", "b" and "." -> bool, length L. "b" (calls on both
+        strands) is the union of "+" and "-". "." (unmapped strand) is
         all False, since the sites of a molecule of unknown strand
         cannot be told; such a molecule reads only its called sites.
     """
     full = _strand_site_masks(exp, region, len(ctx))
+    both = full["+"] | full["-"]
     if exp.ignore_strand:
-        both = full["+"] | full["-"]
         full = {"+": both, "-": both}
     ok = ctx != NONE
     masks = {s: m & ok for s, m in full.items()}
+    masks["b"] = both & ok
     masks["."] = np.zeros(len(ctx), dtype=bool)
     return masks
 

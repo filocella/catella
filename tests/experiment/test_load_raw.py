@@ -315,6 +315,18 @@ class TestBalanceStrand:
         _write_chromsize(chromsize, {"chr1": size})
         return chromsize, test_file
 
+    def test_both_strand_molecule_raises(self, tmp_path):
+        chromsize, test_file = self._setup(tmp_path, 4, 4)
+        with open(test_file, "a") as f:
+            f.write("b0\t10\tchr1\t+\t0.5\ta\nb0\t90\tchr1\t-\t0.5\ta\n")
+        with pytest.raises(ValueError, match="balance_strand"):
+            MethPrintExperiment.load_raw(
+                chromsize=chromsize,
+                test_file=test_file,
+                max_nmol=4,
+                balance_strand=True,
+            )
+
     def test_equal_counts_when_both_strands_large(self, tmp_path):
         chromsize, test_file = self._setup(tmp_path, 20, 30)
         exp = MethPrintExperiment.load_raw(
@@ -1497,6 +1509,24 @@ class TestMolStrand:
         assert reloaded.raw["chr1"].test.mol_strand.tolist() == ["+", "-"]
         reloaded.close()
 
+    def test_derived_from_rows_without_dataset(self, tmp_path):
+        rows = [
+            ("m0", 1, "chr1", "+", 0.9, "a"),
+            ("m0", 3, "chr1", "-", 0.8, "a"),
+            ("m1", 2, "chr1", "-", 0.7, "a"),
+        ]
+        chromsize, f = _extent_setup(tmp_path, rows)
+        exp = MethPrintExperiment.load_raw(chromsize=chromsize, test_file=f)
+        saved = tmp_path / "exp.h5"
+        exp.save(saved)
+        exp.close()
+        with h5py.File(saved, "a") as h:
+            del h["raw_data/chr1/data/test_mol_strand"]
+        reloaded = MethPrintExperiment.load(saved)
+        labels = _mol_strand(reloaded, "chr1", "test")
+        assert labels.tolist() == ["b", "-"]
+        reloaded.close()
+
     def test_old_file_falls_back_to_first_row(self, tmp_path):
         exp = self._load(tmp_path)
         saved = tmp_path / "exp.h5"
@@ -1548,6 +1578,18 @@ class TestRefModStrand:
         assert sorted(test.data["pos"].tolist()) == [1, 5]
         assert set(test.data["strand"]) == {"-"}
         assert test.mol_strand.tolist() == ["-"]
+        exp.close()
+
+    def test_calls_on_both_strands_labelled_b(self, tmp_path):
+        rows = [
+            ("m0", 0, "chr1", "+", "+", 0.9, "a"),
+            ("m0", 1, "chr1", "+", "-", 0.8, "a"),
+            ("m1", 4, "chr1", "-", "+", 0.7, "a"),
+        ]
+        exp = self._load(*self._setup(tmp_path, rows))
+        test = exp.raw["chr1"].test
+        assert test.mol_strand.tolist() == ["b", "+"]
+        assert sorted(test.data["pos"].tolist()) == [0, 1, 4]
         exp.close()
 
     def test_ref_strand_used_without_column(self, tmp_path):

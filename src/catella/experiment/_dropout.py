@@ -9,7 +9,7 @@ from catella.h5_array import H5Array
 
 def _strand_of_mol(df, nmol):
     """
-    One strand per molecule, looked up by `mol_index`.
+    One strand label per molecule, from the strands of its rows.
 
     Parameters
     ----------
@@ -22,12 +22,20 @@ def _strand_of_mol(df, nmol):
     Returns
     -------
     np.ndarray of str
-        Length `nmol`, each one of '+', '-', '.'.
+        Length `nmol`: '+' or '-' if the molecule's rows are on that
+        strand only, 'b' if on both, '.' if on neither (as
+        `_mol_strand_label` at ingest).
     """
+    idx = df["mol_index"].to_numpy().astype(np.int64)
+    row_strand = df["strand"].to_numpy().astype(str)
+    plus = np.zeros(nmol, dtype=bool)
+    minus = np.zeros(nmol, dtype=bool)
+    plus[idx[row_strand == "+"]] = True
+    minus[idx[row_strand == "-"]] = True
     strand = np.full(nmol, ".", dtype="<U1")
-    first = df.drop_duplicates("mol_index")[["mol_index", "strand"]]
-    idx = first["mol_index"].to_numpy().astype(np.int64)
-    strand[idx] = first["strand"].to_numpy()
+    strand[plus] = "+"
+    strand[minus] = "-"
+    strand[plus & minus] = "b"
     return strand
 
 
@@ -43,9 +51,10 @@ def _source_mol_strand(source):
     Returns
     -------
     np.ndarray of str
-        Length `source.nmol`: the labels stored at ingest, or, for
-        data without them (e.g., older files), the strand of each
-        molecule's first row (see `_strand_of_mol`).
+        Length `source.nmol`, each one of '+', '-', 'b' (both
+        strands), '.': the labels stored at ingest, or, for data
+        without them, labels derived from the rows (see
+        `_strand_of_mol`).
     """
     if source.mol_strand is not None:
         return np.asarray(source.mol_strand, dtype="<U1")
@@ -81,7 +90,8 @@ def _covered_rows(pos, row_strand, plus_mask, minus_mask, unmapped_strand):
     pos : np.ndarray
         int64, position of each row.
     row_strand : np.ndarray of str
-        Strand of each row's molecule, one of '+', '-', '.'.
+        Strand label of each row's molecule, one of '+', '-', 'b'
+        (both strands: sites of either strand), '.'.
     plus_mask, minus_mask : np.ndarray
         bool, sites on the '+' and '-' strand.
     unmapped_strand : {"union", "drop", "+", "-"}
@@ -98,8 +108,10 @@ def _covered_rows(pos, row_strand, plus_mask, minus_mask, unmapped_strand):
     is_plus = row_strand == "+"
     is_minus = row_strand == "-"
     is_dot = row_strand == "."
+    is_both = row_strand == "b"
     covered[is_plus] = in_plus[is_plus]
     covered[is_minus] = in_minus[is_minus]
+    covered[is_both] = (in_plus | in_minus)[is_both]
     if unmapped_strand == "union":
         covered[is_dot] = (in_plus | in_minus)[is_dot]
     elif unmapped_strand == "+":
@@ -153,7 +165,8 @@ def _site_coverage(
         `_interval_mask`), non-overlapping within a molecule.
     mol_strand : np.ndarray of str, optional
         Strand label per molecule (see `_source_mol_strand`); if None,
-        the strand of each molecule's first row.
+        derived from the rows (see `_strand_of_mol`). 'b' molecules
+        use the sites of both strands.
 
     Returns
     -------
@@ -195,13 +208,16 @@ def _site_coverage(
             dot_mask = minus_mask
         else:
             dot_mask = plus_mask | minus_mask
+        both_mask = plus_mask | minus_mask
         cum = np.stack(
             [
                 np.concatenate([[0], np.cumsum(m)])
-                for m in (plus_mask, minus_mask, dot_mask)
+                for m in (plus_mask, minus_mask, dot_mask, both_mask)
             ]
         )
-        which = np.where(strand == "+", 0, np.where(strand == "-", 1, 2))
+        which = np.select(
+            [strand == "+", strand == "-", strand == "b"], [0, 1, 3], 2
+        )
         total = cum[which, hi] - cum[which, lo]
         if gaps is not None:
             total -= _gap_sites(cum, which, lo, hi, gaps)
@@ -308,7 +324,7 @@ def _rows_in_gaps(pos, mol_index, gaps, L):
 def _gap_sites(cum, which, lo, hi, gaps):
     """
     Per-molecule number of sites inside its gaps and within `[lo, hi)`,
-    from cumulative site counts `cum` (rows: '+', '-', '.') picked by
+    from cumulative site counts `cum` (rows: '+', '-', '.', 'b') picked by
     `which`.
     """
     flat, offset = gaps

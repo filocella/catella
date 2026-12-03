@@ -17,6 +17,13 @@ from catella.experiment._dropout import (
 )
 
 _QC_SOURCES = ("test", "meth", "unmeth")
+# qc column suffix and strand label of each strand fraction
+_STRAND_KEYS = (
+    ("plus", "+"),
+    ("minus", "-"),
+    ("both", "b"),
+    ("unmapped", "."),
+)
 
 
 def _check_percentiles(percentiles):
@@ -78,7 +85,7 @@ def _source_stats(
     -------
     dict
         `nmol` (kept molecules), `strand` (`frac_plus`/`frac_minus`/
-        `frac_unmapped` over kept molecules; empty if
+        `frac_both`/`frac_unmapped` over kept molecules; empty if
         `exp.ignore_strand`), `frac_masked`, `dropout` (percentiles
         per channel name, plus "all" pooled; NaN molecules left out),
         and `frac_read` (see `_frac_read`).
@@ -92,7 +99,7 @@ def _source_stats(
 
     strand_fracs = {}
     if not exp.ignore_strand:
-        for key, s in (("plus", "+"), ("minus", "-"), ("unmapped", ".")):
+        for key, s in _STRAND_KEYS:
             strand_fracs[f"frac_{key}"] = _ratio((kept == s).sum(), len(kept))
 
     cov = _source_coverage(

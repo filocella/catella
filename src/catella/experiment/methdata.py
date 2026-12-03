@@ -130,9 +130,8 @@ class SourceData:
     _frozen_mol_strand: np.ndarray | None = field(
         metadata={
             "doc": "np.ndarray: Strand label of each molecule: the "
-            "strand its calls are on ('+', '-' or '.'), or its "
-            "alignment strand if its calls are on both strands; None "
-            "if not recorded."
+            "strand its calls are on ('+' or '-'), 'b' if they are on "
+            "both strands, or '.' if on neither; None if not recorded."
         }
     )
 
@@ -1782,9 +1781,10 @@ class MethPrintExperiment:
               channel per strand. A single `nsite` (both strands)
               instead if `ignore_strand`.
             - `nmol`: kept test molecules.
-            - `frac_plus_<src>`, `frac_minus_<src>`,
-              `frac_unmapped_<src>`: strand balance of kept molecules.
-              Not included if `ignore_strand`.
+            - `frac_plus_<src>`, `frac_minus_<src>`, `frac_both_<src>`,
+              `frac_unmapped_<src>`: strand balance of kept molecules
+              (`both`: calls on both strands). Not included if
+              `ignore_strand`.
             - `frac_masked_<src>`: share of molecules removed by
               `mask_name` (0 without a mask).
             - `frac_read_<src>`: mean share of the region read by kept

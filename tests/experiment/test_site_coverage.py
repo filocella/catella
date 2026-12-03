@@ -101,6 +101,27 @@ class TestStrandHandling:
         got = _site_coverage(df, 1, _SITES, unmapped)["X"][1]
         assert got.tolist() == [total]
 
+    @pytest.mark.parametrize("unmapped", ["+", "-", "union", "drop"])
+    def test_both_strand_molecule_uses_both_strands(self, unmapped):
+        df = _rows([(0, 3, "+"), (0, 4, "-"), (1, 5, "+")])
+        covered, total = _site_coverage(df, 2, _SITES, unmapped)["X"]
+        assert covered.tolist() == [2, 1]
+        assert total.tolist() == [8, 4]
+
+    def test_given_both_label_uses_both_strands(self):
+        covered, total = _site_coverage(
+            _df(), 2, _SITES, "drop", mol_strand=np.array(["b", "-"])
+        )["X"]
+        assert covered.tolist() == [2, 1]
+        assert total.tolist() == [8, 4]
+
+    def test_both_strand_total_without_gap_sites(self):
+        df = _rows([(0, 3, "+"), (0, 4, "-")])
+        _, total = _site_coverage(
+            df, 1, _SITES, "drop", gaps=_gaps([[(5, 9)]])
+        )["X"]
+        assert total.tolist() == [4]
+
 
 class TestDropoutFracs:
     def test_fraction_of_sites_without_call(self):

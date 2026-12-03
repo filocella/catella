@@ -160,7 +160,7 @@ class TestResolveModkitSchema:
         )
         _, name_for = _resolve_modkit_schema(f, "\t", None)
         assert sorted(name_for) == sorted(_REQUIRED)
-        assert "align_strand" not in name_for
+        assert name_for["strand"] == "ref_strand"
 
     def test_header_with_ref_mod_strand(self, tmp_path):
         f = _write(
@@ -170,7 +170,7 @@ class TestResolveModkitSchema:
         )
         _, name_for = _resolve_modkit_schema(f, "\t", None)
         assert name_for["strand"] == "ref_mod_strand"
-        assert name_for["align_strand"] == "ref_strand"
+        assert sorted(name_for) == sorted(_REQUIRED)
 
     def test_colidx_six_entries(self, tmp_path):
         f = _write(tmp_path / "d.tsv", "a\t1\tc\t+\t0.5\ta\t0\t9\n")
@@ -393,14 +393,8 @@ class TestKeepRegions:
 
 class TestMolStrandLabel:
     @pytest.mark.parametrize(
-        "bits,align,expected",
-        [
-            (1, "-", "+"),
-            (2, "+", "-"),
-            (3, "+", "+"),
-            (3, "-", "-"),
-            (0, "+", "."),
-        ],
+        "bits,expected",
+        [(1, "+"), (2, "-"), (3, "b"), (0, ".")],
     )
-    def test_label(self, bits, align, expected):
-        assert _mol_strand_label(bits, align) == expected
+    def test_label(self, bits, expected):
+        assert _mol_strand_label(bits) == expected

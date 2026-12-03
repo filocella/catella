@@ -198,6 +198,24 @@ class TestIgnoreStrand:
         e.close()
 
 
+class TestBothStrands:
+    def test_frac_both_and_union_dropout(self, tmp_path):
+        test = _mol("b", range(5), "+", 0.9) + _mol(
+            "b", range(5, 8), "-", 0.1
+        )
+        e = _load(tmp_path, test)
+        row = e.qc(percentiles=[50]).iloc[0]
+        assert row["frac_both_test"] == 1.0
+        assert row["frac_plus_test"] == 0.0
+        assert row["frac_minus_test"] == 0.0
+        assert row["frac_unmapped_test"] == 0.0
+        assert row["dropout_test_p50"] == pytest.approx(0.2)
+        e.close()
+
+    def test_frac_both_zero_for_single_strand(self, exp):
+        assert exp.qc()["frac_both_test"].iloc[0] == 0.0
+
+
 class TestMask:
     def test_mask_applies_to_all_columns(self, tmp_path):
         test = _mol("p", range(2), "+", 0.9) + _mol(

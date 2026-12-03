@@ -413,6 +413,7 @@ def _mask_sites(q, site_info, mol_ids):
         keep = np.zeros(q.shape, dtype=bool)
         for s, mask in informative.items():
             keep[strand == s] = mask
+        keep[strand == "b"] = informative["+"] | informative["-"]
         q[~keep] = np.nan
     elif informative is not None:
         q[:, ~informative] = np.nan

@@ -12,6 +12,10 @@ from catella.experiment._dropout import _source_mol_strand
 _UNMAPPED_STRAND_MSG = (
     "cannot do normalization by strand with unmapped strands '.'"
 )
+_BOTH_STRAND_MSG = (
+    "cannot do normalization by strand with molecules that have calls "
+    "on both strands; use norm_by_strand=False"
+)
 
 # Stretch of each molecule whose sites it reads (see `_read_sites`)
 _VALID_SPAN = {"full", "calls", "read"}
@@ -33,12 +37,16 @@ def _mol_strand(exp, region, which):
 def _check_mapped_strands(raw, has_controls):
     """
     Raise ValueError if the test data, or the controls when
-    `has_controls`, have rows with an unmapped strand ('.').
+    `has_controls`, have rows with an unmapped strand ('.') or
+    molecules with calls on both strands ('b').
     """
     sources = ("test", "meth", "unmeth") if has_controls else ("test",)
     for src in sources:
-        if (raw.sources[src].data["strand"] == ".").any():
+        source = raw.sources[src]
+        if (source.data["strand"] == ".").any():
             raise ValueError(_UNMAPPED_STRAND_MSG)
+        if (_source_mol_strand(source) == "b").any():
+            raise ValueError(_BOTH_STRAND_MSG)
 
 
 def _read_sites(
@@ -335,8 +343,12 @@ def _iter_read_sites(
     n_strand = {s: (keep_all & (labels_all == s)).sum() for s in "+-"}
     total = n_strand["+"] + n_strand["-"]
     frac = {s: n_strand[s] / total if total else 0.5 for s in "+-"}
-    code = np.where(labels_all == "+", 0, np.where(labels_all == "-", 1, 2))
-    stacked = np.stack([assay["+"], assay["-"], assay["."]])
+    code = np.select(
+        [labels_all == "+", labels_all == "-", labels_all == "b"],
+        [0, 1, 3],
+        2,
+    )
+    stacked = np.stack([assay["+"], assay["-"], assay["."], assay["b"]])
     ctx_ok = ctx != NONE
     gaps = source.gaps
     gap_offset = source.gap_offset
