@@ -1151,6 +1151,47 @@ class _CodeStats:
             )
 
 
+def _call_mask(code, upos, strand, labels, ignore_strand):
+    """
+    Match rows against the mod codes and sites of `mtase` labels.
+
+    Parameters
+    ----------
+    code : np.ndarray
+        Mod code of each row (str).
+    upos : np.ndarray
+        Unfolded position of each row, in region coordinates.
+    strand : np.ndarray
+        Strand of each row.
+    labels : list
+        Per `mtase` label, its mod codes and methylatable positions
+        (see `_region_labels`).
+    ignore_strand : bool
+        Accept a row methylatable on either strand.
+
+    Returns
+    -------
+    known, site, both : np.ndarray
+        Bool masks of rows whose mod code some label accepts, whose
+        site some label accepts, and that one label accepts in both.
+    """
+    n = len(code)
+    known = np.zeros(n, dtype=bool)
+    site = np.zeros(n, dtype=bool)
+    both = np.zeros(n, dtype=bool)
+    for codes, masks in labels:
+        label_code = np.isin(code, codes)
+        label_site = (
+            np.ones(n, dtype=bool)
+            if masks is None
+            else _site_consistent(masks, upos, strand, ignore_strand)
+        )
+        known |= label_code
+        site |= label_site
+        both |= label_code & label_site
+    return known, site, both
+
+
 def _stage_region_rows(
     rows, index, labels, ignore_strand, fold_length, stats=None
 ):
@@ -1185,21 +1226,13 @@ def _stage_region_rows(
     code = rows["mod_code"].to_numpy().astype(str)
     keep = mol_index.notna().to_numpy() & (code != "-")
     if labels is not None:
-        upos = rows["upos"].to_numpy()
-        strand = rows["strand"].to_numpy()
-        known = np.zeros(len(rows), dtype=bool)
-        site = np.zeros(len(rows), dtype=bool)
-        both = np.zeros(len(rows), dtype=bool)
-        for codes, masks in labels:
-            label_code = np.isin(code, codes)
-            label_site = (
-                np.ones(len(rows), dtype=bool)
-                if masks is None
-                else _site_consistent(masks, upos, strand, ignore_strand)
-            )
-            known |= label_code
-            site |= label_site
-            both |= label_code & label_site
+        known, site, both = _call_mask(
+            code,
+            rows["upos"].to_numpy(),
+            rows["strand"].to_numpy(),
+            labels,
+            ignore_strand,
+        )
         if stats is not None:
             stats.update(code, keep, keep & known, keep & site & ~both)
         keep &= both
