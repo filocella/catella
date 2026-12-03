@@ -9,7 +9,7 @@ import pandas as pd
 import typer
 
 _TRUTH_COLS = ["mol_id", "chrom", "start", "end"]
-_CALL_COLS = ["mol_id", "chrom", "pos", "strand", "mod_qual"]
+_CALL_COLS = ["mol_id", "chrom", "pos", "strand", "mod_strand", "mod_qual"]
 _VALID_MTASE = ("A", "CG", "GC")
 # ModKit column name for each call column, in ModKit order
 _MODKIT_COLS = {
@@ -17,6 +17,7 @@ _MODKIT_COLS = {
     "pos": "ref_position",
     "chrom": "chrom",
     "strand": "ref_strand",
+    "mod_strand": "ref_mod_strand",
     "mod_qual": "mod_qual",
 }
 _MOD_CODE = {"A": "a", "CG": "m", "GC": "m"}
@@ -277,8 +278,9 @@ def simulate_calls(
     pandas.DataFrame
         One row per called site per molecule, with columns `mol_id`,
         `chrom`, `pos`, `strand` (the strand the molecule's read is
-        aligned to, the same for all its rows), `mod_qual`, sorted by
-        molecule then position.
+        aligned to, the same for all its rows), `mod_strand` (the
+        strand of the called site), `mod_qual`, sorted by molecule then
+        position.
     """
     for name, p in (("p_linker", p_linker), ("p_nuc", p_nuc)):
         if not 0 <= p <= 1:
@@ -298,6 +300,8 @@ def simulate_calls(
         mol_ids = list(dict.fromkeys(nucs["mol_id"]))
     rng = np.random.default_rng(seed)
     sites = {s: eligible_sites(seq, mtase, s) for s in ("+", "-")}
+    site_strand = np.full(nbp, "-")
+    site_strand[sites["+"]] = "+"
     by_mol = dict(tuple(nucs.groupby("mol_id", sort=False)))
     frames = []
     for mol_id in mol_ids:
@@ -320,6 +324,7 @@ def simulate_calls(
                     "chrom": chrom,
                     "pos": pos,
                     "strand": read_strand,
+                    "mod_strand": site_strand[pos],
                     "mod_qual": qual,
                 }
             )
@@ -390,15 +395,15 @@ def write_modkit_tsv(
     """
     Write methylation calls in ModKit `extract full` column format.
 
-    Only the six columns read by catella's `load_raw` are written,
-    under ModKit's own header names: `read_id`, `ref_position`,
-    `chrom`, `ref_strand`, `mod_qual`, `mod_code`.
+    Only the columns read by catella's `load_raw` are written, under
+    ModKit's own header names: `read_id`, `ref_position`, `chrom`,
+    `ref_strand`, `ref_mod_strand`, `mod_qual`, `mod_code`.
 
     Parameters
     ----------
     calls : pandas.DataFrame
         Calls with columns `mol_id`, `chrom`, `pos`, `strand`,
-        `mod_qual`, e.g., from `simulate_calls`.
+        `mod_strand`, `mod_qual`, e.g., from `simulate_calls`.
     path : str or Path
         Output file path (tab-separated, with header).
     mtase : {"A", "CG", "GC"}, default "A"

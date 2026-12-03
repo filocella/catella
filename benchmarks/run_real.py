@@ -207,13 +207,20 @@ def select_molecules(
     return [str(i) for i in ids]
 
 
-def _write_tsv(calls, chrom, path):
+def _write_tsv(calls, chrom, fibre, path):
+    pos = calls["pos"].to_numpy()
+    mod_strand = np.full(len(calls), "-")
+    for code in MTASE_OF_CODE:
+        sel = (calls["mod_code"] == code).to_numpy()
+        plus = _eligible(fibre.upper(), code, "+")[pos[sel]]
+        mod_strand[np.where(sel)[0][plus]] = "+"
     out = pd.DataFrame(
         {
             "read_id": calls["mol_id"],
             "ref_position": calls["pos"],
             "chrom": chrom,
             "ref_strand": "+",
+            "ref_mod_strand": mod_strand,
             "mod_qual": calls["mod_qual"],
             "mod_code": calls["mod_code"],
         }
@@ -257,7 +264,8 @@ def write_dataset(
 
     Writes `synth.tsv`, `synth.meth.tsv` and `synth.unmeth.tsv` (ModKit
     columns, both channels, one row per call, `ref_strand` "+" since a
-    read is the whole fibre), double-strand SAM files per channel (m6A:
+    read is the whole fibre, and `ref_mod_strand` the fibre strand of
+    the call's site), double-strand SAM files per channel (m6A:
     `synth*.sam`; GpC: `synth*.gpc.sam`) with `synthgen.write_sam`,
     and `synth.fa`, `synth.size` and the FASTA index.
 
@@ -288,7 +296,7 @@ def write_dataset(
     synthgen.write_chromsize({chrom: len(fibre)}, ddir / "synth.size")
     pyfaidx.Faidx(str(ddir / "synth.fa")).close()
     for name, calls in (("", test), (".meth", meth), (".unmeth", unmeth)):
-        _write_tsv(calls, chrom, ddir / f"synth{name}.tsv")
+        _write_tsv(calls, chrom, fibre, ddir / f"synth{name}.tsv")
         _write_bams(calls, chrom, fibre, ddir / f"synth{name}", env, convert)
     return ddir
 

@@ -177,8 +177,19 @@ class TestSimulateCalls:
         seq, nucs = self._data()
         calls = synthgen.simulate_calls(seq, nucs, seed=0)
         assert list(calls.columns) == [
-            "mol_id", "chrom", "pos", "strand", "mod_qual"
+            "mol_id", "chrom", "pos", "strand", "mod_strand", "mod_qual"
         ]
+
+    @pytest.mark.parametrize("mtase", ["A", "CG", "GC"])
+    def test_mod_strand_is_site_strand(self, mtase):
+        seq, nucs = self._data(nmol=5)
+        calls = synthgen.simulate_calls(
+            seq, nucs, mtase=mtase, double_strand=True, seed=0
+        )
+        for s in "+-":
+            sites = synthgen.eligible_sites(seq, mtase, s)
+            got = calls.loc[calls["mod_strand"] == s, "pos"]
+            assert set(got) == set(sites.tolist())
 
     @pytest.mark.parametrize("mtase", ["A", "CG", "GC"])
     def test_double_strand_reads_both_strands(self, mtase):
@@ -391,6 +402,7 @@ class TestWriteModkitTsv:
             "ref_position",
             "chrom",
             "ref_strand",
+            "ref_mod_strand",
             "mod_qual",
             "mod_code",
         ]
@@ -398,6 +410,7 @@ class TestWriteModkitTsv:
         assert back["read_id"].tolist() == calls["mol_id"].tolist()
         assert back["ref_position"].tolist() == calls["pos"].tolist()
         assert back["ref_strand"].tolist() == calls["strand"].tolist()
+        assert back["ref_mod_strand"].tolist() == calls["mod_strand"].tolist()
         np.testing.assert_allclose(back["mod_qual"], calls["mod_qual"])
 
     def test_invalid_mtase(self, tmp_path):

@@ -231,6 +231,26 @@ class TestPrepare:
             "test",
         ]
 
+    def test_catella_keeps_every_call(self, tmp_path):
+        fibre = _fibre_with_601([100, 297, 494])
+        _write_raw(tmp_path / "raw", fibre, nread=6)
+        run_real.prepare(
+            tmp_path / "raw", tmp_path / "out", nmol=4, convert=False
+        )
+        ddir = tmp_path / "out" / "test"
+        table = pd.read_csv(ddir / "synth.tsv", sep="\t")
+        assert set(table["ref_mod_strand"]) == {"+", "-"}
+        exp = catella.load_raw(
+            chromsize=ddir / "synth.size",
+            test_file=ddir / "synth.tsv",
+            fasta_file=ddir / "synth.fa",
+            mtase=["A", "GC"],
+            tmp_dir=tmp_path,
+        )
+        region = exp.regions[0]
+        assert len(exp.raw[region].test.data) == len(table)
+        exp.close()
+
 
 DYADS = np.array([300, 497, 694])
 
