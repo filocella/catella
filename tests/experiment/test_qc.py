@@ -28,7 +28,6 @@ def _load(
     seq=SEQ,
     mtase="A",
     wrap=False,
-    ignore_strand=False,
 ):
     sizes = tmp_path / "sizes.tsv"
     sizes.write_text(f"chrom\tlength\nchr1\t{len(seq)}\n")
@@ -44,7 +43,6 @@ def _load(
         fasta_file=fasta,
         mtase=mtase,
         wrap=wrap,
-        ignore_strand=ignore_strand,
         **files,
     )
 
@@ -187,14 +185,19 @@ class TestChannels:
         e.close()
 
 
-class TestIgnoreStrand:
-    def test_single_nsite_and_no_strand_columns(self, tmp_path):
-        e = _load(tmp_path, _full(0.5, 0.5), ignore_strand=True)
-        df = e.qc()
-        assert df["nsite"].iloc[0] == 10
-        assert "nsite_plus" not in df
-        assert not any(c.startswith(("frac_plus", "frac_minus")) for c in df)
-        assert not any(c.startswith("frac_unmapped") for c in df)
+class TestSiteCounts:
+    def test_nsite_and_per_strand(self, exp):
+        row = exp.qc().iloc[0]
+        assert row["nsite"] == 10
+        assert row["nsite_plus"] == 5
+        assert row["nsite_minus"] == 5
+
+    def test_wrap_nsite_counts_shared_positions_once(self, tmp_path):
+        e = _load(tmp_path, _full(0.5, 0.5), wrap=True)
+        row = e.qc().iloc[0]
+        assert row["nsite_plus"] == 5
+        assert row["nsite_minus"] == 5
+        assert row["nsite"] == 5
         e.close()
 
 

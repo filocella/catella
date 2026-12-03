@@ -85,8 +85,8 @@ def _source_stats(
     -------
     dict
         `nmol` (kept molecules), `strand` (`frac_plus`/`frac_minus`/
-        `frac_both`/`frac_unmapped` over kept molecules; empty if
-        `exp.ignore_strand`), `frac_masked`, `dropout` (percentiles
+        `frac_both`/`frac_unmapped` over kept molecules),
+        `frac_masked`, `dropout` (percentiles
         per channel name, plus "all" pooled; NaN molecules left out),
         and `frac_read` (see `_frac_read`).
     """
@@ -97,23 +97,15 @@ def _source_stats(
     strand = _source_mol_strand(source)
     kept = strand[keep]
 
-    strand_fracs = {}
-    if not exp.ignore_strand:
-        for key, s in _STRAND_KEYS:
-            strand_fracs[f"frac_{key}"] = _ratio((kept == s).sum(), len(kept))
+    strand_fracs = {
+        f"frac_{key}": _ratio((kept == s).sum(), len(kept))
+        for key, s in _STRAND_KEYS
+    }
 
-    cov = _source_coverage(
-        raw,
-        region,
-        src,
-        site_masks,
-        "union" if exp.ignore_strand else "drop",
-        exp.ignore_strand,
-        span,
-    )
+    cov = _source_coverage(raw, region, src, site_masks, "drop", span)
     names = list(site_masks)
     frac, pooled = _dropout_fracs(cov, names)
-    sel = keep if exp.ignore_strand else keep & (strand != ".")
+    sel = keep & (strand != ".")
 
     def pct(x):
         x = x[sel]
@@ -210,16 +202,12 @@ def _rate_cols(rates, name):
     return cols
 
 
-def _site_cols(site_masks, parts, ignore_strand):
+def _site_cols(site_masks, parts):
     """Site counts of the channels in `parts`."""
-    if ignore_strand:
-        return {
-            "nsite": sum(
-                int((site_masks[p][0] | site_masks[p][1]).sum())
-                for p in parts
-            )
-        }
     return {
+        "nsite": sum(
+            int((site_masks[p][0] | site_masks[p][1]).sum()) for p in parts
+        ),
         "nsite_plus": sum(int(site_masks[p][0].sum()) for p in parts),
         "nsite_minus": sum(int(site_masks[p][1].sum()) for p in parts),
     }
@@ -291,7 +279,7 @@ def _region_qc_rows(
     for name in names:
         parts = list(site_masks) if name == "all" else [name]
         row = {"region": region, "channel": name}
-        row.update(_site_cols(site_masks, parts, exp.ignore_strand))
+        row.update(_site_cols(site_masks, parts))
         row["nmol"] = stats["test"]["nmol"]
         for s in sources:
             for key, val in stats[s]["strand"].items():

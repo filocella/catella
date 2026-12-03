@@ -126,7 +126,6 @@ def _site_coverage(
     nmol,
     site_masks,
     unmapped_strand,
-    ignore_strand=False,
     span="full",
     extent=None,
     gaps=None,
@@ -152,9 +151,6 @@ def _site_coverage(
         `(plus_mask, minus_mask)` site masks.
     unmapped_strand : {"union", "drop", "+", "-"}
         How to evaluate unmapped ('.') strand molecules.
-    ignore_strand : bool, default False
-        If True, treat every row and molecule as unmapped-strand, so
-        `unmapped_strand` governs coverage for all of them.
     span : {"full", "calls", "read"}, default "full"
         Stretch of each molecule over which sites are counted.
     extent : (np.ndarray, np.ndarray), optional
@@ -184,11 +180,7 @@ def _site_coverage(
     )
     pos = df["pos"].to_numpy().astype(np.int64)
     mol_index = df["mol_index"].to_numpy().astype(np.int64)
-    if ignore_strand:
-        strand = np.full(nmol, ".", dtype="<U1")
-        row_strand = np.full(len(pos), ".", dtype="<U1")
-    else:
-        row_strand = strand[mol_index]
+    row_strand = strand[mol_index]
 
     L = len(next(iter(site_masks.values()))[0]) if site_masks else 0
     lo, hi = _span_bounds(pos, mol_index, nmol, L, site_masks, span, extent)
@@ -227,9 +219,7 @@ def _site_coverage(
     return result
 
 
-def _source_coverage(
-    raw, region, src, site_masks, unmapped_strand, ignore_strand, span
-):
+def _source_coverage(raw, region, src, site_masks, unmapped_strand, span):
     """
     `_site_coverage` of one source, with its stored extents and gaps.
 
@@ -241,7 +231,7 @@ def _source_coverage(
         Region identifier, for error messages.
     src : {"test", "meth", "unmeth"}
         Source to evaluate.
-    site_masks, unmapped_strand, ignore_strand, span
+    site_masks, unmapped_strand, span
         As in `_site_coverage`.
 
     Returns
@@ -275,7 +265,6 @@ def _source_coverage(
         source.nmol,
         site_masks,
         unmapped_strand,
-        ignore_strand=ignore_strand,
         span=span,
         extent=extent,
         mol_strand=_source_mol_strand(source),

@@ -197,12 +197,6 @@ def load_raw(
     wrap: Annotated[
         bool, typer.Option(help="Wrap relative to center")
     ] = False,
-    ignore_strand: Annotated[
-        bool,
-        typer.Option(
-            help="Ignore recorded strand for mtase context filtering"
-        ),
-    ] = False,
     colidx: Annotated[
         str | None,
         typer.Option(
@@ -278,7 +272,6 @@ def load_raw(
         mtase=mtase,
         regions=regions,
         wrap=wrap,
-        ignore_strand=ignore_strand,
         colidx=colidx,
         max_nmol=max_nmol,
         balance_strand=balance_strand,

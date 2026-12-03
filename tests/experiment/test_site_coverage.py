@@ -86,13 +86,6 @@ class TestGaps:
 
 
 class TestStrandHandling:
-    def test_ignore_strand_uses_both_strands(self):
-        covered, total = _site_coverage(
-            _df(), 2, _SITES, "union", ignore_strand=True
-        )["X"]
-        assert covered.tolist() == [2, 1]
-        assert total.tolist() == [8, 8]
-
     @pytest.mark.parametrize(
         ("unmapped", "total"), [("+", 4), ("-", 4), ("union", 8), ("drop", 8)]
     )

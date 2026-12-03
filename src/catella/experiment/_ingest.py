@@ -209,11 +209,9 @@ def _region_labels(mtase, refseq, count_5hmc=False):
     return labels
 
 
-def _site_consistent(masks, upos, strand, ignore_strand):
+def _site_consistent(masks, upos, strand):
     """Bool mask of rows methylatable at their position and strand."""
     plus, minus = masks
-    if ignore_strand:
-        return (plus | minus)[upos]
     # Unmapped strand ('.') is not validated -- kept.
     return np.where(
         strand == "+", plus[upos], np.where(strand == "-", minus[upos], True)
@@ -617,7 +615,6 @@ def _scan_accepted_mols(
     min_overlap=0,
     mtase=None,
     labels_for=None,
-    ignore_strand=False,
     source=None,
 ):
     """
@@ -673,8 +670,6 @@ def _scan_accepted_mols(
     labels_for : callable, optional
         Region name -> its labels (see `_region_labels`); required
         with `mtase`. If None, only canonical calls are dropped.
-    ignore_strand : bool, default False
-        Accept a call methylatable on either strand.
     source : str or pathlib.Path, optional
         File name used in messages; defaults to `data_file`.
 
@@ -737,7 +732,7 @@ def _scan_accepted_mols(
         ):
             seen.setdefault(region, set()).add(mol_id)
         _update_mol_strands(
-            mol_order, _kept_call_rows(split, labels_for, ignore_strand, stats)
+            mol_order, _kept_call_rows(split, labels_for, stats)
         )
 
     stats.report_codes(source, mtase)
@@ -857,7 +852,7 @@ def _split_rows(region_map, df):
     return pd.concat(parts) if parts else df.iloc[:0]
 
 
-def _kept_call_rows(rows, labels_for, ignore_strand, stats):
+def _kept_call_rows(rows, labels_for, stats):
     """
     Rows of `rows` with a kept call (see `_scan_accepted_mols`).
 
@@ -868,8 +863,6 @@ def _kept_call_rows(rows, labels_for, ignore_strand, stats):
     labels_for : callable or None
         Region name -> its labels (see `_region_labels`). If None,
         only canonical calls are dropped.
-    ignore_strand : bool
-        Accept a call methylatable on either strand.
     stats : _CodeStats
         Updated with the mod code counts if `labels_for` is given.
 
@@ -890,7 +883,6 @@ def _kept_call_rows(rows, labels_for, ignore_strand, stats):
                 upos[idx],
                 strand[idx],
                 labels_for(region),
-                ignore_strand,
             )
             sub = call[idx]
             stats.update(code[idx], sub, sub & known, sub & site & ~both)
@@ -1046,7 +1038,6 @@ def _stream_rows_to_staging(
     src_maps,
     chrom_sizes=None,
     labels_for=None,
-    ignore_strand=False,
     min_gap=None,
     source=None,
 ):
@@ -1097,10 +1088,6 @@ def _stream_rows_to_staging(
         row at a reference base that cannot carry a target base of any
         `mtase` label on '+'). If None, no row is dropped for its mod
         code or position.
-    ignore_strand : bool, default False
-        If True, a row is kept if its `upos` is methylatable by any
-        `mtase` label on either strand, instead of only the row's own
-        recorded `strand`.
     min_gap : int, optional
         Minimum net deletion (bp) recorded as an internal gap (see
         `_GapTracker`). None records no gaps.
@@ -1189,7 +1176,6 @@ def _stream_rows_to_staging(
                     rows,
                     mol_maps[region]["index"],
                     None if labels_for is None else labels_for(region),
-                    ignore_strand,
                     reg.end - reg.start if wrap else None,
                     stats,
                 )
@@ -1324,7 +1310,7 @@ class _CodeStats:
             )
 
 
-def _call_mask(code, upos, strand, labels, ignore_strand):
+def _call_mask(code, upos, strand, labels):
     """
     Match rows against the mod codes and sites of `mtase` labels.
 
@@ -1339,8 +1325,6 @@ def _call_mask(code, upos, strand, labels, ignore_strand):
     labels : list
         Per `mtase` label, its mod codes and methylatable positions
         (see `_region_labels`).
-    ignore_strand : bool
-        Accept a row methylatable on either strand.
 
     Returns
     -------
@@ -1357,7 +1341,7 @@ def _call_mask(code, upos, strand, labels, ignore_strand):
         label_site = (
             np.ones(n, dtype=bool)
             if masks is None
-            else _site_consistent(masks, upos, strand, ignore_strand)
+            else _site_consistent(masks, upos, strand)
         )
         known |= label_code
         site |= label_site
@@ -1365,9 +1349,7 @@ def _call_mask(code, upos, strand, labels, ignore_strand):
     return known, site, both
 
 
-def _stage_region_rows(
-    rows, index, labels, ignore_strand, fold_length, stats=None
-):
+def _stage_region_rows(rows, index, labels, fold_length, stats=None):
     """
     Filter and transform the rows of one region for staging.
 
@@ -1381,8 +1363,6 @@ def _stage_region_rows(
         Per `mtase` label, its mod codes and methylatable positions
         (see `_region_labels`); a row is kept if some label accepts
         both. None keeps every call.
-    ignore_strand : bool
-        Accept a row methylatable on either strand.
     fold_length : int or None
         Unfolded length, if positions are folded (`wrap`).
     stats : _CodeStats, optional
@@ -1403,7 +1383,6 @@ def _stage_region_rows(
             rows["upos"].to_numpy(),
             rows["strand"].to_numpy(),
             labels,
-            ignore_strand,
         )
         keep &= both
     if not keep.any():
@@ -1923,7 +1902,6 @@ def _ingest_into(
     wrap,
     refseq_by_region,
     mtase,
-    ignore_strand,
     max_nmol,
     balance_strand,
     rng,
@@ -1997,7 +1975,6 @@ def _ingest_into(
             min_overlap=min_overlap,
             mtase=mtase,
             labels_for=labels_for,
-            ignore_strand=ignore_strand,
             source=data_file,
         )
         src_maps = _source_maps(mol_maps, region_map)
@@ -2042,7 +2019,6 @@ def _ingest_into(
             src_maps,
             chrom_sizes=chrom_sizes,
             labels_for=labels_for,
-            ignore_strand=ignore_strand,
             min_gap=min_gap,
             source=data_file,
         )

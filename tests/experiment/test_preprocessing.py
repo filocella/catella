@@ -1092,8 +1092,6 @@ def _make_footprint_experiment(
     own_strand_only=False,
     drop_zero_rows=False,
     binarize_at=None,
-    mol_strand=None,
-    ignore_strand=False,
 ):
     # Synthetic multi-channel footprinting experiment with a known
     # planted "protected" region, for testing model_prob end to end.
@@ -1102,8 +1100,7 @@ def _make_footprint_experiment(
     # strand_of/strand_call_bias plant a strand-correlated call-rate
     # bias, for testing norm_by_strand. mtase sets exp.mtase, for
     # testing model_prob's channel restriction. strand_of may return
-    # "b" (rows on each site's own strand; use own_strand_only), and
-    # mol_strand forces the stored molecule labels.
+    # "b" (rows on each site's own strand; use own_strand_only).
     from catella.experiment._contexts import _reference_contexts
     from catella.experiment.preprocessing import (
         GCG,
@@ -1232,21 +1229,10 @@ def _make_footprint_experiment(
         meth_data=meth_df,
         unmeth_mol_id=unmeth_mol_id,
         unmeth_data=unmeth_df,
-        **{
-            f"{src}_mol_strand": np.full(len(ids), mol_strand)
-            for src, ids in (
-                ("test", test_mol_id),
-                ("meth", meth_mol_id),
-                ("unmeth", unmeth_mol_id),
-            )
-            if mol_strand is not None and ids is not None
-        },
     )
     mtase_tuple = tuple(mtase) if mtase is not None else None
     return MethPrintExperiment._create(
-        _raw_data={"chr1": raw},
-        _mtase=mtase_tuple,
-        _ignore_strand=ignore_strand,
+        _raw_data={"chr1": raw}, _mtase=mtase_tuple
     )
 
 
@@ -2665,17 +2651,6 @@ class TestReadSites:
         )
         assert not masks["."].any()
 
-    def test_strand_assay_masks_ignore_strand_uses_both(self):
-        exp = _make_footprint_experiment(mtase=("A",))
-        exp._ignore_strand = True
-        seq = exp.raw["chr1"].refseq
-        masks = _strand_assay_masks(exp, "chr1", _reference_contexts(seq))
-        bases = np.array(list(seq))
-        both = (bases == "A") | (bases == "T")
-        np.testing.assert_array_equal(masks["+"], both)
-        np.testing.assert_array_equal(masks["-"], both)
-
-
 class TestBothStrandMolecules:
     def _make(self, **kwargs):
         return _make_footprint_experiment(
@@ -2704,19 +2679,6 @@ class TestBothStrandMolecules:
             MethPrintAnalysis().empirical_prob(
                 exp=self._make(), lnuc=30, norm_by_strand=True
             )
-
-    def test_model_prob_matches_ignore_strand(self):
-        exp_b = self._make()
-        exp_i = self._make(mol_strand="+", ignore_strand=True)
-        for exp in (exp_b, exp_i):
-            MethPrintAnalysis().model_prob(exp=exp, lnuc=30, batch_size=7)
-        ana_b, ana_i = exp_b.analysis["chr1"], exp_i.analysis["chr1"]
-        np.testing.assert_array_equal(
-            ana_b["meth_prob"].to_numpy(), ana_i["meth_prob"].to_numpy()
-        )
-        pd.testing.assert_frame_equal(
-            ana_b["meth_prob_theta"], ana_i["meth_prob_theta"]
-        )
 
 
 class TestModelProbMissingCalls:

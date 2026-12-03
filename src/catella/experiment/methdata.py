@@ -485,7 +485,6 @@ class MethPrintExperiment:
     _exp_file: str | None
     _mtase: tuple[str, ...] | None
     _wrap: bool
-    _ignore_strand: bool
     _strand_source: str
     _region_coords: pd.DataFrame | None
 
@@ -524,11 +523,6 @@ class MethPrintExperiment:
         # Whether raw positions were folded around the fiber center;
         # set at load_raw() time.
         self._wrap = kwargs.get("_wrap", False)
-
-        # Whether strand was ignored when resolving methylatable
-        # positions (both strands' motif context OR'd together); set
-        # at load_raw() time.
-        self._ignore_strand = kwargs.get("_ignore_strand", False)
 
         # Input column the row strand was read from; set at load_raw()
         self._strand_source = kwargs.get("_strand_source", "ref_strand")
@@ -589,7 +583,6 @@ class MethPrintExperiment:
         mtase: str | list[str] | None = None,
         regions: str | Path | Iterable | None = None,
         wrap: bool = False,
-        ignore_strand: bool = False,
         colidx: list | None = None,
         max_nmol: int | None = None,
         balance_strand: bool = False,
@@ -652,11 +645,6 @@ class MethPrintExperiment:
             If True, calculates positions relative to the fiber center
             (useful for circular or symmetrical fibers). No read
             extents are recorded (see Notes).
-        ignore_strand : bool, default False
-            If True, ignore each row's recorded `strand` for `mtase`
-            context filtering, and in `filter_dropout`,
-            `dropout_fractions` and `qc`. Independent of
-            `norm_by_strand`.
         colidx : list of int, optional
             Explicit column indices if the input file has no header
             matching Modkit's column names, in canonical field order:
@@ -670,8 +658,8 @@ class MethPrintExperiment:
             molecules per region: at most `max_nmol`; fewer if
             either strand has fewer than `max_nmol // 2` molecules
             (warns). Molecules with unmapped strand ('.') are dropped.
-            Uses the recorded strand regardless of `ignore_strand`.
-            Requires `max_nmol` of at least 2.
+            Requires `max_nmol` of at least 2, and no molecule with
+            calls on both strands.
         seed : int or None
             Random number generator seed for downsampling when
             `max_nmol` is given; independent per data file when more
@@ -858,7 +846,6 @@ class MethPrintExperiment:
             "wrap": wrap,
             "refseq_by_region": refseq_by_region,
             "mtase": mtase,
-            "ignore_strand": ignore_strand,
             "max_nmol": max_nmol,
             "balance_strand": balance_strand,
             "tmp_dir": tmp_dir,
@@ -876,7 +863,6 @@ class MethPrintExperiment:
                 if mtase is not None:
                     h5stream.attrs["mtase"] = ",".join(mtase)
                 h5stream.attrs["wrap"] = bool(wrap)
-                h5stream.attrs["ignore_strand"] = bool(ignore_strand)
 
                 if len(files) == 1:
                     rng = (
@@ -974,7 +960,6 @@ class MethPrintExperiment:
             if self._mtase is not None:
                 h5stream.attrs["mtase"] = ",".join(self._mtase)
             h5stream.attrs["wrap"] = self._wrap
-            h5stream.attrs["ignore_strand"] = self._ignore_strand
             h5stream.attrs["strand_source"] = self._strand_source
 
         _save_analysis(
@@ -1046,7 +1031,6 @@ class MethPrintExperiment:
                 else None
             )
             wrap = bool(h5stream.attrs.get("wrap", False))
-            ignore_strand = bool(h5stream.attrs.get("ignore_strand", False))
             strand_source = str(
                 h5stream.attrs.get("strand_source", "ref_strand")
             )
@@ -1055,7 +1039,6 @@ class MethPrintExperiment:
                 _exp_file=str(Path(exp_file).resolve()),
                 _mtase=mtase,
                 _wrap=wrap,
-                _ignore_strand=ignore_strand,
                 _strand_source=strand_source,
             )
 
@@ -1136,18 +1119,6 @@ class MethPrintExperiment:
             True if `load_raw` was called with `wrap=True`.
         """
         return self._wrap
-
-    @property
-    def ignore_strand(self) -> bool:
-        """
-        Get whether strand was ignored for methylatable positions.
-
-        Returns
-        -------
-        bool
-            True if `load_raw` was called with `ignore_strand=True`.
-        """
-        return self._ignore_strand
 
     @property
     def strand_source(self) -> str:
@@ -1458,8 +1429,8 @@ class MethPrintExperiment:
         mask in `analysis`. Raw data is
         never modified -- pass `mask_name` to `to_dense`/
         `MethPrintAnalysis.smooth`/`.meth_prob` to apply it downstream.
-        If this experiment was loaded with `ignore_strand=True`,
-        `unmapped_strand` governs coverage for every molecule.
+        A molecule with calls on both strands is measured on the sites
+        of both strands.
 
         Parameters
         ----------
@@ -1567,7 +1538,6 @@ class MethPrintExperiment:
                     src,
                     masks,
                     unmapped_strand,
-                    self._ignore_strand,
                     span,
                 )
                 dropout_frac, combined_frac = _dropout_fracs(cov, names)
@@ -1654,8 +1624,8 @@ class MethPrintExperiment:
         """
         Return each molecule's dropout fraction (QC check).
 
-        If this experiment was loaded with `ignore_strand=True`,
-        `unmapped_strand` governs coverage for every molecule.
+        A molecule with calls on both strands is measured on the sites
+        of both strands.
 
         Parameters
         ----------
@@ -1719,7 +1689,6 @@ class MethPrintExperiment:
                     src,
                     masks,
                     unmapped_strand,
-                    self._ignore_strand,
                     span,
                 )
                 frac, pooled = _dropout_fracs(cov, names)
@@ -1777,14 +1746,14 @@ class MethPrintExperiment:
             per region pooling the channels if there is more than one.
             `<src>` is one of test, meth, unmeth. Columns:
 
-            - `nsite_plus`, `nsite_minus`: reference sites of the
-              channel per strand. A single `nsite` (both strands)
-              instead if `ignore_strand`.
+            - `nsite`: positions that are a site of the channel on
+              either strand. `nsite_plus`, `nsite_minus`: sites per
+              strand. With `wrap`, the folded strands can share
+              positions, so `nsite` can be less than their sum.
             - `nmol`: kept test molecules.
             - `frac_plus_<src>`, `frac_minus_<src>`, `frac_both_<src>`,
               `frac_unmapped_<src>`: strand balance of kept molecules
-              (`both`: calls on both strands). Not included if
-              `ignore_strand`.
+              (`both`: calls on both strands).
             - `frac_masked_<src>`: share of molecules removed by
               `mask_name` (0 without a mask).
             - `frac_read_<src>`: mean share of the region read by kept
@@ -1821,9 +1790,8 @@ class MethPrintExperiment:
         `filter_dropout` with the same `channels`. Molecules of
         unmapped ('.') strand are left out of the dropout columns,
         since their sites are not defined; if a source has no strand
-        information at all, its dropout columns are NaN, and
-        `ignore_strand=True` at `load_raw` should be used. If
-        `ignore_strand`, dropout uses the sites of both strands.
+        information at all, its dropout columns are NaN. Molecules
+        with calls on both strands use the sites of both strands.
 
         Raises
         ------

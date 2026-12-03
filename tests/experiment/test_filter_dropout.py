@@ -31,7 +31,6 @@ def _load(
     *,
     mtase,
     region="chr1",
-    ignore_strand=False,
     wrap=False,
 ):
     chromsize = tmp_path / "sizes.tsv"
@@ -45,7 +44,6 @@ def _load(
         test_file=test_file,
         fasta_file=fasta,
         mtase=mtase,
-        ignore_strand=ignore_strand,
         wrap=wrap,
     )
 
@@ -291,39 +289,14 @@ class TestUnmappedStrand:
         exp.close()
 
 
-class TestIgnoreStrand:
+class TestRecordedStrand:
     # refseq "AT": A+ mask=idx0, A- mask=idx1. molecule recorded on
     # '+' strand with signal only at idx1 (a T, valid on '-').
-    def test_default_uses_recorded_strand(self, tmp_path):
+    def test_call_off_its_strand_dropped(self, tmp_path):
         with pytest.raises(ValueError, match="has a kept call"):
             _load(
                 tmp_path, "AT", [("m0", 1, "chr1", "+", 0.5, "a")], mtase="A"
             )
-
-    def test_ignore_strand_lets_unmapped_strand_govern(self, tmp_path):
-        exp = _load(
-            tmp_path,
-            "AT",
-            [("m0", 1, "chr1", "+", 0.5, "a")],
-            mtase="A",
-            ignore_strand=True,
-        )
-        exp.filter_dropout(which="test", thres_max=0.2, unmapped_strand="-")
-        keep = exp.analysis["chr1"]["test_dropout_mask"]["keep"].tolist()
-        assert keep == [True]  # '-' mask includes idx1 -> covered
-        exp.close()
-
-    def test_dropout_fractions_matches_filter_dropout(self, tmp_path):
-        exp = _load(
-            tmp_path,
-            "AT",
-            [("m0", 1, "chr1", "+", 0.5, "a")],
-            mtase="A",
-            ignore_strand=True,
-        )
-        fracs = exp.dropout_fractions(unmapped_strand="-")
-        assert fracs[("chr1", "test", "A")] == pytest.approx([0.0])
-        exp.close()
 
 
 # refseq "AATT": '+' sites idx0-1, '-' sites idx2-3
@@ -341,16 +314,6 @@ class TestBothStrands:
         fracs = exp.dropout_fractions(unmapped_strand="drop")
         assert fracs[("chr1", "test", "A")] == pytest.approx([0.5, 0.0])
         exp.close()
-
-    def test_matches_ignore_strand(self, tmp_path):
-        rows = _BOTH_ROWS[:2]
-        exp_b = _load(tmp_path, "AATT", rows, mtase="A")
-        exp_i = _load(tmp_path, "AATT", rows, mtase="A", ignore_strand=True)
-        np.testing.assert_equal(
-            exp_b.dropout_fractions(), exp_i.dropout_fractions()
-        )
-        exp_b.close()
-        exp_i.close()
 
 
 class TestWhichAndMaskName:

@@ -524,8 +524,8 @@ def run_catella(
     """
     Compute nucleosome occupancy with catella's exact (TM) solver.
 
-    Uses both controls for the methylation probability calibration and
-    reads both strands of each molecule (`ignore_strand=True`).
+    Uses both controls for the methylation probability calibration.
+    Molecules with calls on both strands read the sites of both.
 
     Parameters
     ----------
@@ -564,7 +564,6 @@ def run_catella(
         meth_file=ddir / "synth.meth.tsv",
         fasta_file=ddir / "synth.fa",
         mtase=mtase,
-        ignore_strand=True,
         tmp_dir=workdir,
     )
     exp = catella.compute_model_prob(exp=exp)

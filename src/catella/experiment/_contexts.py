@@ -221,12 +221,9 @@ def _strand_assay_masks(exp, region, ctx):
         cannot be told; such a molecule reads only its called sites.
     """
     full = _strand_site_masks(exp, region, len(ctx))
-    both = full["+"] | full["-"]
-    if exp.ignore_strand:
-        full = {"+": both, "-": both}
     ok = ctx != NONE
     masks = {s: m & ok for s, m in full.items()}
-    masks["b"] = both & ok
+    masks["b"] = masks["+"] | masks["-"]
     masks["."] = np.zeros(len(ctx), dtype=bool)
     return masks
 

@@ -41,7 +41,6 @@ def load_raw(
     mtase: str | Iterable[str] | None = None,
     regions: str | Path | Iterable | None = None,
     wrap: bool = False,
-    ignore_strand: bool = False,
     colidx: Iterable | None = None,
     max_nmol: int | None = None,
     balance_strand: bool = False,
@@ -91,11 +90,6 @@ def load_raw(
     wrap : bool, default False
         If True, calculates positions relative to the fiber center
         (useful for circular or symmetrical fibers).
-    ignore_strand : bool, default False
-        If True, ignore each row's recorded `strand` for `mtase`
-        context filtering, and in `filter_dropout`,
-        `dropout_fractions` and `qc`. Independent of
-        `norm_by_strand`.
     colidx : Iterable, optional
         Specific column indices to use if the input file does not follow
         the standard ModKit format; see
@@ -157,7 +151,6 @@ def load_raw(
         mtase=mtase,
         regions=regions,
         wrap=wrap,
-        ignore_strand=ignore_strand,
         colidx=colidx,
         max_nmol=max_nmol,
         balance_strand=balance_strand,
