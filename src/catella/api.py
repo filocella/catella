@@ -891,8 +891,12 @@ def run(
     regions: str | Iterable[str],
     nsim: int,
     settings: str | Path | SimSettings,
-    meth_prob: np.ndarray | Mapping[str, np.ndarray | pd.DataFrame],
     out_dir: str | Path,
+    meth_prob: (
+        np.ndarray | Mapping[str, np.ndarray | pd.DataFrame] | None
+    ) = None,
+    exp: MethPrintExperiment | None = None,
+    prob_name: str = "meth_prob",
     dataset_name: str = "results",
     method: str = "mcmc",
     out_types: str | Iterable[str] = "all",
@@ -924,15 +928,23 @@ def run(
         Simulation parameters. Can be a path to a configuration file or a
         `SimSettings` object. `llink` can be a mapping of region to
         value, which must cover all of `regions`.
-    meth_prob : np.ndarray or Mapping[str, np.ndarray | pd.DataFrame]
-        Probability of methylation. If multiple regions are provided, this
-        must be a mapping of {region_name: data}. Data can be NumPy arrays or
-        Pandas DataFrames. Molecules that span no base pair (e.g., masked
-        by `filter_dropout`) have no data and are not simulated; see
-        `SimDataset.no_data`. Molecules that are
-        nan at only some start positions are handled by `fill_nan`.
     out_dir : str or Path
         Directory or file prefix where simulation results will be stored.
+    meth_prob : np.ndarray or Mapping, optional
+        Probability of methylation, e.g. for data not stored in an
+        experiment (such as MNase-seq). If multiple regions are provided,
+        this must be a mapping of {region_name: data}. Data can be NumPy
+        arrays or Pandas DataFrames. Molecules that span no base pair
+        (e.g., masked by `filter_dropout`) have no data and are not
+        simulated; see `SimDataset.no_data`. Molecules that are nan at
+        only some start positions are handled by `fill_nan`. Exactly one
+        of `meth_prob` and `exp` must be given.
+    exp : MethPrintExperiment, optional
+        Experiment to read the probability of methylation from, as
+        `exp.analysis[region][prob_name]`; see `SimManager.run`.
+    prob_name : str, default "meth_prob"
+        The key to read from `exp.analysis[region]`. Only used with
+        `exp`.
     method : {"mcmc", "tm"}, default "mcmc"
         Which engine to run. For 'tm', `settings.end_temp` is the
         temperature the exact equilibrium distribution is evaluated
@@ -974,8 +986,13 @@ def run(
     Raises
     ------
     ValueError
-        If `fill_nan` is invalid, or is None and a molecule is nan at some
+        If not exactly one of `meth_prob` and `exp` is given, if
+        `prob_name` is given without `exp`, if the `lnuc` stored with
+        `prob_name` in `exp` differs from that of `settings`, if
+        `fill_nan` is invalid, or is None and a molecule is nan at some
         but not all nucleosome start positions.
+    KeyError
+        If `prob_name` is missing for a region of `exp`.
     """
     manager = SimManager(nworker=nworker, verbose=verbose)
     dataset = manager.run(
@@ -983,6 +1000,8 @@ def run(
         nsim=nsim,
         settings=settings,
         meth_prob=meth_prob,
+        exp=exp,
+        prob_name=prob_name,
         method=method,
         out_types=out_types,
         out_dir=out_dir,

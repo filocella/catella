@@ -17,8 +17,9 @@ from catella.simulation.config import SimSettings
 from catella.simulation.engine import SimManager
 from scipy.special import logit
 
+from tests._helpers.exp import make_empirical_exp
 from tests._helpers.io import write_chromsize, write_fasta, write_tsv
-from tests._helpers.sim import make_dataset, make_tm_dataset
+from tests._helpers.sim import make_dataset, make_tm_dataset, make_tm_settings
 
 
 def _settings():
@@ -1371,6 +1372,32 @@ class TestRun:
         dataset = _make_tm_dataset(tmp_path)
         assert dataset.method == "tm"
         assert dataset.nsim == 0
+
+    def test_exp_matches_meth_prob(self, tmp_path):
+        exp = make_empirical_exp(tmp_path)
+        kwargs = {
+            "regions": "chr1",
+            "nsim": 2,
+            "method": "tm",
+            "settings": replace(make_tm_settings(), lnuc=5),
+            "seed": 3,
+            "verbose": False,
+        }
+        from_exp = catella.run(
+            exp=exp, out_dir=tmp_path / "exp", **kwargs
+        )
+        from_prob = catella.run(
+            meth_prob={"chr1": exp.analysis["chr1"]["meth_prob"]},
+            out_dir=tmp_path / "prob",
+            **kwargs,
+        )
+        np.testing.assert_array_equal(
+            from_exp.edata["chr1"], from_prob.edata["chr1"]
+        )
+        np.testing.assert_array_equal(
+            from_exp.raw["chr1", 0, 1].position,
+            from_prob.raw["chr1", 0, 1].position,
+        )
 
 
 class TestComputeOccup:
