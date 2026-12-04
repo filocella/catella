@@ -957,6 +957,30 @@ class TestPlotConfig:
         )
         assert out_file.exists()
 
+    def test_link_mat_str_matches_dict(self, tmp_path):
+        dataset = _make_tm_dataset(tmp_path)
+        catella.compute_config(dataset)
+        link = catella.sort_by_linkage(
+            dataset=dataset, config_name="best_match"
+        )
+        kwargs = {"regions": "chr1", "name": "best_match", "show": False}
+        catella.plot_config(dataset, link_mat=link, **kwargs)
+        expected = _image_arrays()
+        plt.close("all")
+        catella.plot_config(
+            dataset, link_mat="best_match_linkage", **kwargs
+        )
+        for exp_arr, arr in zip(expected, _image_arrays(), strict=True):
+            np.testing.assert_array_equal(arr, exp_arr)
+
+
+def _image_arrays():
+    return [
+        np.ma.getdata(ax.images[0].get_array())
+        for ax in plt.gcf().axes
+        if ax.images
+    ]
+
 
 class TestPlotOccup:
     @pytest.mark.filterwarnings(
@@ -989,6 +1013,25 @@ class TestPlotOccup:
             show=False,
         )
         assert out_file.exists()
+        expected = _image_arrays()
+        plt.close("all")
+        catella.plot_occup(
+            dataset,
+            regions=["chr1", "chr2"],
+            link_mat="occup_linkage",
+            sharex=True,
+            show=False,
+        )
+        for exp_arr, arr in zip(expected, _image_arrays(), strict=True):
+            np.testing.assert_allclose(arr, exp_arr)
+
+    def test_link_mat_str_missing_raises(self, tmp_path):
+        dataset = _make_dataset(tmp_path)
+        catella.compute_occup(dataset)
+        with pytest.raises(ValueError, match="no linkage 'nope'"):
+            catella.plot_occup(
+                dataset, regions="chr1", link_mat="nope", show=False
+            )
 
     @pytest.mark.filterwarnings(
         "ignore:__array__ implementation doesn't accept a copy keyword"
@@ -1146,6 +1189,38 @@ class TestPlotMeth:
             np.testing.assert_allclose(
                 np.ma.getdata(im.get_array()),
                 exp.analysis[region]["prob"].to_numpy()[order],
+            )
+
+    @pytest.mark.parametrize("value", ["prob", "energy"])
+    def test_link_mat_str_reads_stored_linkage(self, value):
+        exp = self._two_region_exp()
+        link = catella.sort_by_linkage(exp=exp, data_name="prob")
+        kwargs = {"exp": exp, "regions": ["chr1", "chr2"],
+                  "data_name": "prob", "value": value, "show": False}
+        catella.plot_meth(link_mat=link, **kwargs)
+        expected = [np.ma.getdata(im.get_array()) for im in self._images()]
+        plt.close("all")
+        catella.plot_meth(link_mat="prob_linkage", **kwargs)
+        for exp_arr, im in zip(expected, self._images(), strict=True):
+            np.testing.assert_allclose(np.ma.getdata(im.get_array()), exp_arr)
+
+    def test_link_mat_str_missing_raises(self):
+        exp = self._two_region_exp()
+        with pytest.raises(ValueError, match="no linkage 'nope'"):
+            catella.plot_meth(
+                exp=exp,
+                regions="chr1",
+                data_name="prob",
+                link_mat="nope",
+                show=False,
+            )
+
+    def test_link_mat_str_with_data_raises(self):
+        with pytest.raises(ValueError, match="requires 'exp' and 'regions'"):
+            catella.plot_meth(
+                np.random.default_rng(0).random((4, 6)),
+                link_mat="prob_linkage",
+                show=False,
             )
 
     def test_sharex_uses_widest_region(self):

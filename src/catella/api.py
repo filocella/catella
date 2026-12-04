@@ -1405,7 +1405,7 @@ def plot_config(
     out_file: str | Path | None = None,
     plot_mean: bool = False,
     plot_edata: bool = False,
-    link_mat: np.ndarray | pd.DataFrame | dict | None = None,
+    link_mat: np.ndarray | pd.DataFrame | dict | str | None = None,
     sharex: bool = False,
     coords: pd.DataFrame | None = None,
     figsize: tuple[float, float] | None = None,
@@ -1471,13 +1471,15 @@ def plot_config(
         Whether to plot the data energy, averaged over the shown
         molecules, below the heatmap (and below the mean,
         if both are plotted).
-    link_mat : np.ndarray, pd.DataFrame, or dict, optional
+    link_mat : np.ndarray, pd.DataFrame, dict, or str, optional
         Linkage matrix of these molecules (as returned or stored by
         `sort_by_linkage`). If given, the molecules are put in its leaf
         order before `max_rows` downsampling, and its dendrogram is drawn
         alongside. Cannot be combined with `mols`. With several regions, a
         dict keyed by region, e.g. the result of `sort_by_linkage` (regions
-        not in it are not sorted; extra keys are ignored).
+        not in it are not sorted; extra keys are ignored). A str is the
+        key the linkage of each region is stored under in
+        `dataset.analysis`.
     sharex : bool, default False
         If True, all panels span the length of the longest region, so they
         share one bp scale. If False, each panel spans its own region.
@@ -1525,7 +1527,8 @@ def plot_config(
         invalid, if `plot_edata` is True and the dataset stores no
         energies, if `mols` or `link_mat` is not a dict with several
         regions, if `link_mat` is combined with `mols` or does not match
-        the number of molecules, if `coords` does not match a region
+        the number of molecules, if no linkage is stored under a str
+        `link_mat` for a region, if `coords` does not match a region
         (missing, other `nbp`, no coordinates, or folded with `wrap`), or
         for invalid arguments of `extract_config`. With `exp`, also if
         `meth_thres` or `overlay_alpha` is not in [0, 1], if rows would
@@ -1632,14 +1635,15 @@ def plot_occup(
         Whether to plot the data energy, averaged across all
         molecules, below the heatmap (and
         below the mean, if both are plotted).
-    link_mat : np.ndarray, pd.DataFrame, or dict, optional
+    link_mat : np.ndarray, pd.DataFrame, dict, or str, optional
         Linkage matrix of these molecules (as returned or stored by
         `sort_by_linkage`). If given, the rows are put in its leaf order
         and its dendrogram is drawn alongside. Cannot be combined with
         `mols`. If None (default), rows are in molecule order. With
         several regions, a dict keyed by region, e.g. the result of
         `sort_by_linkage` (regions not in it are not sorted; extra keys
-        are ignored).
+        are ignored). A str is the key the linkage of each region is
+        stored under in `dataset.analysis`.
     sharex : bool, default False
         If True, all panels span the length of the longest region, so
         they share one bp scale. If False, each panel spans its own
@@ -1682,7 +1686,8 @@ def plot_occup(
     ValueError
         If `regions` is empty, if the occupancy is missing and no `time`
         is provided for computation, if `mols` or `link_mat` is not a
-        dict with several regions, or if `coords` does not match a
+        dict with several regions, if no linkage is stored under a str
+        `link_mat` for a region, or if `coords` does not match a
         region (see `plot_config`). With `exp`, also if `meth_thres` or
         `overlay_alpha` is not in [0, 1], or for invalid arguments of
         `SimAnalysis.extract_meth_occup`.
@@ -1925,13 +1930,15 @@ def plot_meth(
     out_file : str | Path, optional
         Path where the generated plot will be saved. If None, the plot
         is not saved to disk.
-    link_mat : np.ndarray, pd.DataFrame, or dict, optional
+    link_mat : np.ndarray, pd.DataFrame, dict, or str, optional
         Linkage matrix of these molecules (as returned or stored by
         `sort_by_linkage`). If given, the rows are put in its leaf order
         before `max_rows` downsampling and its dendrogram is drawn
         alongside. Cannot be combined with `mols`. With several regions, a
         dict keyed by region, e.g. the result of `sort_by_linkage` (regions
-        not in it are not sorted; extra keys are ignored).
+        not in it are not sorted; extra keys are ignored). A str is the
+        key the linkage of each region is stored under in `exp.analysis`;
+        it requires `exp` and `regions`.
     sharex : bool, default False
         If True, all panels span the widest region, so they share
         one bp scale. If False, each panel spans its own.
@@ -1967,9 +1974,11 @@ def plot_meth(
         `mask_name` is given without `raw_which`; if "energy" is
         combined with `raw_which`/`mols`/`mask_name`; if `emax` is given
         with "prob"; if `mols` or `link_mat` is not a dict with
-        several regions; or if `coords` is given without `exp` and
-        `regions`, or does not match a plotted region (missing region,
-        other `nbp`, no coordinates, or folded with `wrap`).
+        several regions; if a str `link_mat` is given with `data` or no
+        linkage is stored under it for a region; or if `coords` is given
+        without `exp` and `regions`, or does not match a plotted region
+        (missing region, other `nbp`, no coordinates, or folded with
+        `wrap`).
 
     Warns
     -----
@@ -2080,8 +2089,9 @@ def sort_by_linkage(
     Computes a hierarchical-clustering linkage per region; nothing is
     reordered or copied. Pass the linkage as `link_mat` to a plot
     (`plot_occup`, `plot_config`, `plot_meth`),
-    which puts its rows in the linkage's leaf order. Several plots of
-    the same molecules can share one linkage:
+    which puts its rows in the linkage's leaf order; a plot also takes
+    the key of a stored linkage, e.g. `link_mat="occup_linkage"`. Several
+    plots of the same molecules can share one linkage:
 
     >>> lm = catella.sort_by_linkage(dataset=ds, data_name="occup")
     >>> catella.plot_occup(ds, regions=c, link_mat=lm[c])

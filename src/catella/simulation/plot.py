@@ -33,6 +33,7 @@ from catella._plotting import (
     _region_starts,
     _row_axes,
     _share_xlim,
+    _stored_link_mat,
     _unit_axis,
     _warn_if_large,
 )
@@ -714,7 +715,7 @@ class SimPlot:
         out_file: str | Path | None = None,
         plot_mean: bool = False,
         plot_edata: bool = False,
-        link_mat: np.ndarray | dict | None = None,
+        link_mat: np.ndarray | dict | str | None = None,
         sharex: bool = False,
         coords: pd.DataFrame | None = None,
         figsize: tuple[float, float] | None = None,
@@ -781,14 +782,15 @@ class SimPlot:
             Whether to plot the data energy, averaged over the shown
             molecules at their spanned start positions, below the
             heatmap (and below the mean, if both are plotted).
-        link_mat : np.ndarray, pd.DataFrame, or dict, optional
+        link_mat : np.ndarray, pd.DataFrame, dict, or str, optional
             Linkage matrix of these molecules (as returned or stored by
             `sort_by_linkage`). If given, the molecules are put in its
             leaf order before `max_rows` downsampling, and its dendrogram
             is drawn alongside. Cannot be combined with `mols`. With
             several regions, a dict keyed by region, e.g. the result of
             `sort_by_linkage` (regions not in it are not sorted; extra
-            keys are ignored).
+            keys are ignored). A str is the key the linkage of each
+            region is stored under in `dataset.analysis`.
         sharex : bool, default False
             If True, all panels span the length of the longest region,
             so they share one bp scale. If False, each panel spans its
@@ -831,7 +833,8 @@ class SimPlot:
             energies, if `mols` or
             `link_mat` is not a dict with several regions, if `link_mat`
             is combined with `mols` or does not match the number of
-            molecules, if `coords` does not match a region (see
+            molecules, if no linkage is stored under a str `link_mat`
+            for a region, if `coords` does not match a region (see
             `plot_samples`), or for invalid arguments of
             `SimAnalysis.extract_config`. With `exp`, also if
             `meth_thres` or `overlay_alpha` is not in [0, 1], if rows
@@ -862,6 +865,8 @@ class SimPlot:
             r: None if m is None else [int(i) for i in m]
             for r, m in _per_region(mols, regions, "mols").items()
         }
+        if isinstance(link_mat, str):
+            link_mat = _stored_link_mat(dataset.analysis, link_mat, regions)
         link_mat = _per_region(link_mat, regions, "link_mat")
         _check_downsample(max_rows, downsample_how)
         _check_edata(dataset, plot_edata)
@@ -1256,7 +1261,7 @@ class SimPlot:
         out_file: str | Path | None = None,
         plot_mean: bool = False,
         plot_edata: bool = False,
-        link_mat: np.ndarray | dict | None = None,
+        link_mat: np.ndarray | dict | str | None = None,
         sharex: bool = False,
         coords: pd.DataFrame | None = None,
         figsize: tuple[float, float] | None = None,
@@ -1309,13 +1314,14 @@ class SimPlot:
             Whether to plot the data energy, averaged across all
             molecules at their spanned start positions, below the
             heatmap (and below the mean, if both are plotted).
-        link_mat : np.ndarray, pd.DataFrame, or dict, optional
+        link_mat : np.ndarray, pd.DataFrame, dict, or str, optional
             Linkage matrix of these molecules (as returned or stored by
             `SimAnalysis.sort_by_linkage`). If given, the rows are put in
             its leaf order and its dendrogram is drawn alongside. Cannot
             be combined with `mols`. With several regions, a dict keyed by
             region, e.g. the result of `sort_by_linkage` (regions not in it
-            are not sorted; extra keys are ignored).
+            are not sorted; extra keys are ignored). A str is the key the
+            linkage of each region is stored under in `dataset.analysis`.
         sharex : bool, default False
             If True, all panels span the length of the longest region,
             so they share one bp scale. If False, each panel spans its
@@ -1356,7 +1362,8 @@ class SimPlot:
             `time` is provided for computation, if `mols` or `link_mat`
             is not a dict with several regions, if `link_mat` is
             combined with `mols` or does not match the number of
-            molecules, or if `coords` does not match a region (see
+            molecules, if no linkage is stored under a str `link_mat`
+            for a region, or if `coords` does not match a region (see
             `plot_samples`). With `exp`, also if `meth_thres` or
             `overlay_alpha` is not in [0, 1], or for invalid arguments
             of `SimAnalysis.extract_meth_occup`.
@@ -1375,6 +1382,8 @@ class SimPlot:
             r: None if m is None else list(m)
             for r, m in _per_region(mols, regions, "mols").items()
         }
+        if isinstance(link_mat, str):
+            link_mat = _stored_link_mat(dataset.analysis, link_mat, regions)
         link_mat = _per_region(link_mat, regions, "link_mat")
         starts = _sim_starts(coords, dataset, regions)
         _check_figsize(figsize)

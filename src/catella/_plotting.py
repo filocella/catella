@@ -116,6 +116,41 @@ def _leaf_order(link_mat, nrow, mols=None):
     return link_mat, order
 
 
+def _stored_link_mat(analysis, name, regions):
+    """
+    Read the linkage matrix stored under `name` for each region.
+
+    Parameters
+    ----------
+    analysis : Mapping
+        The `analysis` of a dataset or experiment, keyed by region.
+    name : str
+        The key the linkage matrices were stored under, e.g. by
+        `sort_by_linkage`.
+    regions : list of str
+        The regions to read.
+
+    Returns
+    -------
+    dict
+        The linkage matrix of each region of `regions`.
+
+    Raises
+    ------
+    ValueError
+        If no linkage is stored under `name` for a region.
+    """
+    link_mat = {}
+    for region in regions:
+        stored = analysis.get(region)
+        if stored is None or name not in stored:
+            raise ValueError(
+                f"no linkage '{name}' stored for region '{region}'"
+            )
+        link_mat[region] = stored[name]
+    return link_mat
+
+
 def _panel_grid(
     nregion,
     width_ratios,

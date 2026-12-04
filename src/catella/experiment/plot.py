@@ -24,6 +24,7 @@ from catella._plotting import (
     _position_xaxis,
     _region_starts,
     _share_xlim,
+    _stored_link_mat,
     _warn_if_large,
 )
 from catella._regions import _per_region, _region_list
@@ -140,7 +141,7 @@ class MethPlot:
         cmap: str | None = None,
         cbar_label: str = "Methylation prob.",
         out_file: str | Path | None = None,
-        link_mat: np.ndarray | dict | None = None,
+        link_mat: np.ndarray | dict | str | None = None,
         sharex: bool = False,
         coords: bool | pd.DataFrame | None = None,
         figsize: tuple[float, float] | None = None,
@@ -206,7 +207,7 @@ class MethPlot:
         out_file : str or pathlib.Path, optional
             Path to save the generated figure. Directories are created
             if they do not exist.
-        link_mat : np.ndarray, pd.DataFrame, or dict, optional
+        link_mat : np.ndarray, pd.DataFrame, dict, or str, optional
             Linkage matrix of these molecules (as returned or stored by
             `MethPrintAnalysis.sort_by_linkage`). If given, the rows are
             put in its leaf order before `max_rows` downsampling, and its
@@ -214,7 +215,9 @@ class MethPlot:
             `mols`. With `data` or `data_name`, the whole array is
             loaded to reorder it. With several regions, a dict keyed by
             region, e.g. the result of `sort_by_linkage` (regions not in
-            it are not sorted; extra keys are ignored).
+            it are not sorted; extra keys are ignored). A str is the key
+            the linkage of each region is stored under in
+            `exp.analysis`; it requires `exp` and `regions`.
         sharex : bool, default False
             If True, all panels span the widest region, so they
             share one bp scale. If False, each panel spans its own.
@@ -250,7 +253,9 @@ class MethPlot:
             `raw_which`, if `regions` is empty, if `mols` or `link_mat`
             is not a dict with several regions, if `link_mat` is
             combined with `mols` or does not match the number of
-            molecules, or if `figsize` is not two positive numbers.
+            molecules, if a str `link_mat` is given with `data` or no
+            linkage is stored under it for a region, or if `figsize` is
+            not two positive numbers.
 
         Warns
         -----
@@ -325,6 +330,10 @@ class MethPlot:
                     "'exp'/'regions'/'raw_which'/'data_name'/'mols'/"
                     "'mask_name' cannot be combined with 'data'"
                 )
+            if isinstance(link_mat, str):
+                raise ValueError(
+                    "a str 'link_mat' requires 'exp' and 'regions'"
+                )
             if link_mat is not None:
                 link_mat, order = _leaf_order(link_mat, data.shape[0])
                 data = np.asarray(data)[order]
@@ -343,6 +352,8 @@ class MethPlot:
             raise ValueError("'mols' and 'mask_name' require 'raw_which'")
         regions = _region_list(regions)
         mols = _per_region(mols, regions, "mols")
+        if isinstance(link_mat, str):
+            link_mat = _stored_link_mat(exp.analysis, link_mat, regions)
         link_mat = _per_region(link_mat, regions, "link_mat")
         sources = []
         try:
@@ -513,7 +524,7 @@ class MethPlot:
         cmap: str | None = None,
         cbar_label: str = r"Energy [$k_BT$]",
         out_file: str | Path | None = None,
-        link_mat: np.ndarray | dict | None = None,
+        link_mat: np.ndarray | dict | str | None = None,
         sharex: bool = False,
         coords: bool | pd.DataFrame | None = None,
         figsize: tuple[float, float] | None = None,
@@ -564,10 +575,11 @@ class MethPlot:
             Label drawn next to the colorbar.
         out_file : str or pathlib.Path, optional
             Path to save the generated figure.
-        link_mat : np.ndarray, pd.DataFrame, or dict, optional
+        link_mat : np.ndarray, pd.DataFrame, dict, or str, optional
             Linkage matrix of these molecules; the rows are put in its
             leaf order and its dendrogram is drawn alongside. With
-            several regions, a dict keyed by region. See `plot_meth_prob`.
+            several regions, a dict keyed by region; a str is the key it
+            is stored under in `exp.analysis`. See `plot_meth_prob`.
         sharex : bool, default False
             If True, all panels span the widest region.
         coords : bool or pd.DataFrame, optional

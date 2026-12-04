@@ -13,6 +13,7 @@ from catella._plotting import (
     _MCS_UNITS,
     _panel_grid,
     _ShiftedLocator,
+    _stored_link_mat,
     _unit_axis,
     _UnitFormatter,
 )
@@ -22,6 +23,28 @@ def _labels(locs, start=0, units=_BP_UNITS):
     fmt = _UnitFormatter(units, start)
     fmt.set_locs(np.asarray(locs, dtype=float))
     return [fmt(x) for x in locs]
+
+
+class TestStoredLinkMat:
+    def test_reads_each_region(self):
+        analysis = {
+            "a": {"lm": np.zeros((1, 4))},
+            "b": {"lm": np.ones((2, 4))},
+            "c": {"lm": np.full((3, 4), 2.0)},
+        }
+        out = _stored_link_mat(analysis, "lm", ["b", "a"])
+        assert list(out) == ["b", "a"]
+        assert out["a"] is analysis["a"]["lm"]
+        assert out["b"] is analysis["b"]["lm"]
+
+    def test_missing_key_raises(self):
+        analysis = {"a": {"lm": np.zeros((1, 4))}, "b": {}}
+        with pytest.raises(ValueError, match="no linkage 'lm'.*'b'"):
+            _stored_link_mat(analysis, "lm", ["a", "b"])
+
+    def test_missing_region_raises(self):
+        with pytest.raises(ValueError, match="region 'a'"):
+            _stored_link_mat({}, "lm", ["a"])
 
 
 class TestTimeUnits:
