@@ -24,6 +24,7 @@ from catella.simulation._inputs import (
     _normalize_mols,
     _parse_out_types,
     _prepare_block,
+    _resolve_meth_prob,
     _resolve_settings,
     _set_energy,
 )
@@ -203,8 +204,12 @@ class SimManager:
         regions: str | Iterable[str],
         nsim: int,
         settings: str | Path | SimSettings,
-        meth_prob: np.ndarray | Mapping[str, np.ndarray | pd.DataFrame],
         out_dir: str | Path,
+        meth_prob: (
+            np.ndarray | Mapping[str, np.ndarray | pd.DataFrame] | None
+        ) = None,
+        exp: MethPrintExperiment | None = None,
+        prob_name: str = "meth_prob",
         dataset_name: str = "results",
         method: str = "mcmc",
         out_types: str | Iterable[str] = "all",
@@ -234,17 +239,27 @@ class SimManager:
             llink, mu) to apply to all runs in this batch. These can be
             read from a configuration file. `llink` can be a mapping of
             region to value, which must cover all of `regions`.
-        meth_prob : np.ndarray or dict
-            The probability of methylation. If multiple regions are
-            provided, this must be a mapping of {region_name: data}. Data can
-            be NumPy arrays or Pandas DataFrames. Molecules that span no
-            base pair (e.g., masked by `filter_dropout`) have no data and
-            are not simulated; see `SimDataset.no_data`. Nan beyond the
-            last start position (`nbp - lnuc`) is ignored.
         out_dir : str or Path
             Directory where the simulation dataset will be initialized. The
             raw simulation data will be stored with a sub-directory called
             `raw_data`.
+        meth_prob : np.ndarray or dict, optional
+            The probability of methylation, e.g. for data not stored in
+            an experiment (such as MNase-seq). If multiple regions are
+            provided, this must be a mapping of {region_name: data}. Data
+            can be NumPy arrays or Pandas DataFrames. Molecules that span
+            no base pair (e.g., masked by `filter_dropout`) have no data
+            and are not simulated; see `SimDataset.no_data`. Nan beyond
+            the last start position (`nbp - lnuc`) is ignored. Exactly
+            one of `meth_prob` and `exp` must be given.
+        exp : MethPrintExperiment, optional
+            Experiment to read the probability of methylation from, as
+            `exp.analysis[region][prob_name]` for each of `regions`. If
+            `exp.global_analysis[f"{prob_name}_params"]` stores an
+            `lnuc`, it must equal `settings.lnuc`.
+        prob_name : str, default "meth_prob"
+            The key to read from `exp.analysis[region]`. Only used with
+            `exp`.
         dataset_name : str, default = "results"
             Name of the dataset HDF5 file storing the metadata and analysis of
             the simulation results. The file directory of this HDF5 file is
@@ -295,14 +310,18 @@ class SimManager:
             If input types for `regions`, `meth_prob`, or `mols` are
             inconsistent.
         ValueError
-            If the requested `out_types` are not recognized, if an
+            If not exactly one of `meth_prob` and `exp` is given, if
+            `prob_name` is given without `exp`, if the `lnuc` stored with
+            `prob_name` in `exp` differs from `settings.lnuc`, if the
+            requested `out_types` are not recognized, if an
             `llink` value of a mapping is not a non-negative integer, if
             `fill_nan` is invalid, if `fill_nan` is None and a molecule
             of `meth_prob` is nan at some but not all nucleosome start
             positions, or if a region name is not safe as a directory
             name.
         KeyError
-            If a mapping `llink` lacks a region of `regions`.
+            If a mapping `llink` lacks a region of `regions`, or if
+            `prob_name` is missing for a region of `exp`.
         FileExistsError
             If the specified `out_dir` already contains an existing dataset.
         """
@@ -313,6 +332,9 @@ class SimManager:
         regions = _normalize_regions(regions)
         _check_region_names(regions)
         settings = _resolve_settings(settings)
+        meth_prob = _resolve_meth_prob(
+            meth_prob, exp, prob_name, regions, settings.lnuc
+        )
         meth_prob, no_data, spanned = _prepare_meth_prob(
             meth_prob, regions, settings.lnuc, fill_nan
         )
@@ -391,7 +413,11 @@ class SimManager:
         self,
         dataset: SimDataset,
         *,
-        meth_prob: np.ndarray | Mapping[str, np.ndarray | pd.DataFrame],
+        meth_prob: (
+            np.ndarray | Mapping[str, np.ndarray | pd.DataFrame] | None
+        ) = None,
+        exp: MethPrintExperiment | None = None,
+        prob_name: str = "meth_prob",
         only: Iterable[tuple[str, int, int]] | None = None,
         seed: int | None = None,
         out_type: Any | None = None,
@@ -403,13 +429,21 @@ class SimManager:
         ----------
         dataset : SimDataset
             The dataset to rerun simulations for. Modified in place.
-        meth_prob : np.ndarray or dict
+        meth_prob : np.ndarray or dict, optional
             The same methylation probability data originally passed to
             `run()`. This is never persisted in `dataset`, so it must be
-            re-supplied here; given the same data, reruns reproduce the
-            exact original simulation by default. Its molecules with no
-            data must match `dataset.no_data`, and partly-nan molecules
-            are filled as in the original run (`dataset.nan_fill`).
+            re-supplied here (as `meth_prob` or `exp`); given the same
+            data, reruns reproduce the exact original simulation by
+            default. Its molecules with no data must match
+            `dataset.no_data`, and partly-nan molecules are filled as in
+            the original run (`dataset.nan_fill`). Exactly one of
+            `meth_prob` and `exp` must be given.
+        exp : MethPrintExperiment, optional
+            Experiment to read the methylation probability from; see
+            `run`. The stored `lnuc` is compared to that of `dataset`.
+        prob_name : str, default "meth_prob"
+            The key to read from `exp.analysis[region]`. Only used with
+            `exp`.
         only : iterable of (str, int, int) or (str, int), optional
             For `dataset.method == 'mcmc'`: the specific `(region, mol,
             run)` triplets to rerun. For `'tm'`: `(region, mol)` pairs --
@@ -440,9 +474,21 @@ class SimManager:
             if `seed` is not given and `dataset.seed_table` is None --
             both indicate the dataset predates that being persisted. Also
             raised if `only` contains a 3-tuple for a `'tm'` dataset or
-            a molecule with no data, or if the molecules with no data of
-            `meth_prob` differ from `dataset.no_data`.
+            a molecule with no data, if the molecules with no data of
+            `meth_prob` differ from `dataset.no_data`, if not exactly one
+            of `meth_prob` and `exp` is given, if `prob_name` is given
+            without `exp`, or if the `lnuc` stored with `prob_name` in
+            `exp` differs from that of `dataset`.
+        KeyError
+            If `prob_name` is missing for a region of `exp`.
         """
+        meth_prob = _resolve_meth_prob(
+            meth_prob,
+            exp,
+            prob_name,
+            dataset.regions,
+            dataset.settings["lnuc"],
+        )
         if dataset.method == "tm":
             return self._rerun_tm(
                 dataset, meth_prob=meth_prob, only=only, seed=seed

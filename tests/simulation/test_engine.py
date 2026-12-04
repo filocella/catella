@@ -12,6 +12,7 @@ from catella.simulation.results import SimDataset, _read_tm_sample
 from catella_cpp import Dump, NucPosTM
 from scipy.special import logit
 
+from tests._helpers.exp import make_empirical_exp
 from tests._helpers.sim import (
     llink_exp,
     llink_settings,
@@ -1211,3 +1212,108 @@ class TestSimManagerEstimateStartTemp:
         exp = _prob_exp({"chr1": np.ones((5, 10))})
         got = SimManager().estimate_start_temp(exp)
         assert np.isfinite(got)
+
+
+def _run_tm_lnuc5(tmp_path, name, nsim=2, lnuc=5, **kwargs):
+    return SimManager(nworker=1, verbose=False).run(
+        regions="chr1",
+        nsim=nsim,
+        method="tm",
+        settings=make_tm_settings(lnuc=lnuc),
+        out_dir=tmp_path / name,
+        seed=3,
+        **kwargs,
+    )
+
+
+class TestRunFromExp:
+    def test_matches_meth_prob_run(self, tmp_path):
+        exp = make_empirical_exp(tmp_path)
+        prob = exp.analysis["chr1"]["meth_prob"]
+        from_exp = _run_tm_lnuc5(tmp_path, "exp", exp=exp)
+        from_prob = _run_tm_lnuc5(
+            tmp_path, "prob", meth_prob={"chr1": prob}
+        )
+        np.testing.assert_array_equal(
+            from_exp.edata["chr1"], from_prob.edata["chr1"]
+        )
+        for mol in range(3):
+            for run in range(2):
+                np.testing.assert_array_equal(
+                    from_exp.raw["chr1", mol, run].position,
+                    from_prob.raw["chr1", mol, run].position,
+                )
+
+    def test_custom_prob_name(self, tmp_path):
+        exp = make_empirical_exp(tmp_path)
+        exp.analysis["chr1"]["alt"] = exp.analysis["chr1"]["meth_prob"]
+        exp.global_analysis["alt_params"] = exp.global_analysis[
+            "meth_prob_params"
+        ]
+        from_alt = _run_tm_lnuc5(tmp_path, "alt", exp=exp, prob_name="alt")
+        from_default = _run_tm_lnuc5(tmp_path, "default", exp=exp)
+        np.testing.assert_array_equal(
+            from_alt.edata["chr1"], from_default.edata["chr1"]
+        )
+
+    def test_lnuc_of_prob_name_params_is_checked(self, tmp_path):
+        exp = make_empirical_exp(tmp_path)
+        exp.analysis["chr1"]["alt"] = exp.analysis["chr1"]["meth_prob"]
+        params = exp.global_analysis["meth_prob_params"].copy()
+        params["lnuc"] = 7
+        exp.global_analysis["alt_params"] = params
+        with pytest.raises(ValueError, match="lnuc"):
+            _run_tm_lnuc5(tmp_path, "alt", exp=exp, prob_name="alt")
+
+    @pytest.mark.parametrize("given", ["both", "neither"])
+    def test_requires_exactly_one_input(self, tmp_path, given):
+        exp = make_empirical_exp(tmp_path)
+        kwargs = {}
+        if given == "both":
+            kwargs = {
+                "exp": exp,
+                "meth_prob": {"chr1": exp.analysis["chr1"]["meth_prob"]},
+            }
+        with pytest.raises(ValueError, match="exactly one"):
+            _run_tm_lnuc5(tmp_path, "out", **kwargs)
+        assert not (tmp_path / "out").exists()
+
+    def test_prob_name_without_exp_raises(self, tmp_path):
+        prob = make_meth_prob(nmol=2, nbp=20)
+        with pytest.raises(ValueError, match="prob_name"):
+            _run_tm_lnuc5(tmp_path, "out", meth_prob=prob, prob_name="alt")
+
+    def test_missing_prob_name_raises(self, tmp_path):
+        exp = make_empirical_exp(tmp_path)
+        with pytest.raises(KeyError):
+            _run_tm_lnuc5(tmp_path, "out", exp=exp, prob_name="missing")
+
+    def test_lnuc_mismatch_raises_before_writing(self, tmp_path):
+        exp = make_empirical_exp(tmp_path)
+        with pytest.raises(ValueError, match="lnuc"):
+            _run_tm_lnuc5(tmp_path, "out", lnuc=7, exp=exp)
+        assert not (tmp_path / "out").exists()
+
+    def test_params_without_lnuc_are_not_checked(self, tmp_path):
+        exp = make_empirical_exp(tmp_path)
+        exp.global_analysis["meth_prob_params"] = exp.global_analysis[
+            "meth_prob_params"
+        ].drop(columns="lnuc")
+        dataset = _run_tm_lnuc5(tmp_path, "out", nsim=0, lnuc=7, exp=exp)
+        assert dataset.settings["lnuc"] == 7
+
+    def test_mcmc_rerun_from_exp_fixes_missing_run(self, tmp_path):
+        exp = make_empirical_exp(tmp_path)
+        manager = SimManager(nworker=1, verbose=False)
+        dataset = manager.run(
+            regions="chr1",
+            nsim=1,
+            settings=make_settings(lnuc=5, llink=2),
+            exp=exp,
+            out_dir=tmp_path / "mcmc",
+            seed=5,
+        )
+        dataset.mcmc_file("chr1", 1, 0).unlink()
+        manager.rerun(dataset, exp=exp)
+        incomplete = dataset.find_incomplete_runs()
+        assert incomplete == {"missing": [], "corrupted": [], "truncated": []}

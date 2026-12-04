@@ -64,6 +64,47 @@ def _check_exp_lnuc(exp, lnuc, prob_name="meth_prob"):
         )
 
 
+def _resolve_meth_prob(meth_prob, exp, prob_name, regions, lnuc):
+    """
+    Return the methylation probability from `meth_prob` or `exp`.
+
+    Parameters
+    ----------
+    meth_prob : np.ndarray or mapping of str to np.ndarray or pd.DataFrame
+        The probability as given, or None if `exp` is given.
+    exp : MethPrintExperiment or None
+        The experiment to read `prob_name` from, or None.
+    prob_name : str
+        The key to read from `exp.analysis[region]`.
+    regions : sequence of str
+        The regions to read from `exp`.
+    lnuc : int
+        The `lnuc` of the simulation settings.
+
+    Returns
+    -------
+    np.ndarray or mapping of str to np.ndarray or pd.DataFrame
+        `meth_prob`, or a mapping from region to `prob_name` of `exp`.
+
+    Raises
+    ------
+    ValueError
+        If not exactly one of `meth_prob` and `exp` is given, if
+        `prob_name` is not "meth_prob" without `exp`, or if the `lnuc`
+        stored with `prob_name` differs from `lnuc`.
+    KeyError
+        If `prob_name` is missing for a region of `exp`.
+    """
+    if (meth_prob is None) == (exp is None):
+        raise ValueError("exactly one of 'meth_prob' or 'exp' must be given")
+    if exp is None:
+        if prob_name != "meth_prob":
+            raise ValueError("'prob_name' requires 'exp'")
+        return meth_prob
+    _check_exp_lnuc(exp, lnuc, prob_name)
+    return {region: exp.analysis[region][prob_name] for region in regions}
+
+
 def _normalize_meth_prob(meth_prob, regions):
     """
     Return the methylation probability of each region as a 2D array.
