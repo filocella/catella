@@ -54,7 +54,7 @@ _Figsize = Annotated[
 _Dendro = Annotated[
     bool,
     typer.Option(
-        help="Draw the dendrogram of --link-mat-name; rows stay sorted "
+        help="Draw the dendrogram of --link-mat; rows stay sorted "
         "either way"
     ),
 ]
@@ -1148,7 +1148,7 @@ def sort_by_linkage(
     """
     Cluster molecules by similarity and store the linkage matrix.
 
-    Plots put their rows in its leaf order via --link-mat-name.
+    Plots put their rows in its leaf order via --link-mat.
     """
     obj = _load_source(source_file, kind)
     if kind == SourceKind.experiment:
@@ -1234,7 +1234,7 @@ def plot_config(
     plot_edata: Annotated[
         bool, typer.Option(help="Plot the mean data energy")
     ] = False,
-    link_mat_name: Annotated[
+    link_mat: Annotated[
         str | None,
         typer.Option(
             help="Key of a linkage matrix (from sort_by_linkage) to order "
@@ -1279,7 +1279,7 @@ def plot_config(
         cmap=cmap,
         plot_mean=plot_mean,
         plot_edata=plot_edata,
-        link_mat=link_mat_name,
+        link_mat=link_mat,
         dendro=dendro,
         out_file=out_file,
         sharex=sharex,
@@ -1337,12 +1337,11 @@ def plot_occup(
     plot_edata: Annotated[
         bool, typer.Option(help="Plot the data energy")
     ] = False,
-    link_mat_name: Annotated[
+    link_mat: Annotated[
         str | None,
         typer.Option(
-            help="Key of a linkage matrix (e.g. "
-            "from sort_by_linkage) to draw as a "
-            "dendrogram"
+            help="Key of a linkage matrix (from sort_by_linkage) to order "
+            "the rows by and draw as a dendrogram"
         ),
     ] = None,
     dendro: _Dendro = True,
@@ -1374,7 +1373,7 @@ def plot_occup(
         cmap=cmap,
         plot_mean=plot_mean,
         plot_edata=plot_edata,
-        link_mat=link_mat_name,
+        link_mat=link_mat,
         dendro=dendro,
         sharex=sharex,
         coords=_region_coords(coords_from),
@@ -1472,12 +1471,11 @@ def plot_meth(
             help="Path to save the figure", file_okay=True, dir_okay=False
         ),
     ] = None,
-    link_mat_name: Annotated[
+    link_mat: Annotated[
         str | None,
         typer.Option(
-            help="Key of a linkage matrix (e.g. "
-            "from sort_by_linkage) to draw as a "
-            "dendrogram"
+            help="Key of a linkage matrix (from sort_by_linkage) to order "
+            "the rows by and draw as a dendrogram"
         ),
     ] = None,
     dendro: _Dendro = True,
@@ -1522,7 +1520,7 @@ def plot_meth(
         cmap=cmap,
         cbar_label=cbar_label,
         out_file=out_file,
-        link_mat=link_mat_name,
+        link_mat=link_mat,
         dendro=dendro,
         sharex=sharex,
         coords=coords,
