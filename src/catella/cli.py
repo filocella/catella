@@ -1258,11 +1258,6 @@ def plot_config(
     if mols and len(regions) > 1:
         raise typer.BadParameter("--mols requires a single region")
     dataset = SimDataset.load(dataset_file)
-    link_mat = (
-        {r: dataset.analysis[r][link_mat_name] for r in regions}
-        if link_mat_name is not None
-        else None
-    )
     catella.plot_config(
         dataset,
         regions=regions,
@@ -1275,7 +1270,7 @@ def plot_config(
         cmap=cmap,
         plot_mean=plot_mean,
         plot_edata=plot_edata,
-        link_mat=link_mat,
+        link_mat=link_mat_name,
         out_file=out_file,
         sharex=sharex,
         coords=_region_coords(coords_from),
@@ -1358,14 +1353,6 @@ def plot_occup(
     if mols and len(regions) > 1:
         raise typer.BadParameter("--mols requires a single region")
     dataset = SimDataset.load(dataset_file)
-    link_mat = (
-        {
-            r: dataset.analysis[r][link_mat_name].to_numpy()
-            for r in regions
-        }
-        if link_mat_name is not None
-        else None
-    )
     catella.plot_occup(
         regions=regions,
         dataset=dataset,
@@ -1376,7 +1363,7 @@ def plot_occup(
         cmap=cmap,
         plot_mean=plot_mean,
         plot_edata=plot_edata,
-        link_mat=link_mat,
+        link_mat=link_mat_name,
         sharex=sharex,
         coords=_region_coords(coords_from),
         figsize=figsize,
@@ -1507,11 +1494,6 @@ def plot_meth(
     if value == "energy" and raw_which is not None:
         raise typer.BadParameter("--value energy requires --key")
     exp = MethPrintExperiment.load(exp_file)
-    link_mat = (
-        {r: exp.analysis[r][link_mat_name].to_numpy() for r in regions}
-        if link_mat_name is not None
-        else None
-    )
     catella.plot_meth(
         value=value,
         exp=exp,
@@ -1527,7 +1509,7 @@ def plot_meth(
         cmap=cmap,
         cbar_label=cbar_label,
         out_file=out_file,
-        link_mat=link_mat,
+        link_mat=link_mat_name,
         sharex=sharex,
         coords=coords,
         figsize=figsize,
