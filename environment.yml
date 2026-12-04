@@ -21,6 +21,7 @@ dependencies:
   - rich
   - pyarrow
   - pyfaidx
+  - biopython>=1.73
   # Documentation dependencies
   #- nbsphinx
   #- sphinx

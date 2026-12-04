@@ -29,6 +29,7 @@ dependencies = [
     "rich",
     "matplotlib",
     "pyfaidx",
+    "biopython>=1.73",
     "pyarrow",
     "pyyaml",
 ]
