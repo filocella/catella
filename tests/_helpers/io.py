@@ -1,6 +1,18 @@
 # io.py
 
+import numpy as np
+
 TSV_HEADER = "read_id\tref_position\tchrom\tref_strand\tmod_qual\tmod_code\n"
+
+
+def make_test_rows(nmol, nbp, seed=0, step=5, code="a"):
+    """Return chr1 "+" call rows every `step` bp with random quality."""
+    rng = np.random.default_rng(seed)
+    return [
+        (f"m{m}", pos, "chr1", "+", round(float(rng.random()), 3), code)
+        for m in range(nmol)
+        for pos in range(0, nbp, step)
+    ]
 
 
 def write_tsv(path, rows, header=TSV_HEADER):
