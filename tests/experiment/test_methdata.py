@@ -585,6 +585,15 @@ class TestSourceData:
         with pytest.raises(TypeError, match="built by MethPrintData"):
             SourceData(mol_id=_ids(1), data=_calls(1))
 
+    def test_repr_lists_names_only(self):
+        src = SourceData._create(mol_id=_ids(2), data=_calls(2))
+        out = repr(src)
+        assert out.startswith("SourceData(")
+        for name in ("mol_id", "data", "gaps", "nmol"):
+            assert name in out
+        assert "_frozen" not in out
+        assert "m0" not in out
+
 
 class TestMethPrintDataSources:
     def _raw(self, **controls):

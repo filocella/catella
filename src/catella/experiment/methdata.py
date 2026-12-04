@@ -78,6 +78,18 @@ _DENSE_WARN_BYTES = 10**9
 _SOURCE_NAMES = ("test", "unmeth", "meth")
 
 
+def _names_repr(obj):
+    # List public slots and properties by name, not by value
+    cls = obj.__class__
+    names = [attr for attr in cls.__slots__ if not attr.startswith("_")]
+    names += [
+        attr
+        for attr, value in cls.__dict__.items()
+        if isinstance(value, property) and not attr.startswith("_")
+    ]
+    return f"{cls.__name__}({', '.join(names)})"
+
+
 @_add_frozen_properties
 @dataclass(frozen=True, slots=True, init=False, eq=False)
 class SourceData:
@@ -139,6 +151,9 @@ class SourceData:
         _init_frozen_fields(
             self, kwargs, "SourceData is built by MethPrintData"
         )
+
+    def __repr__(self):
+        return _names_repr(self)
 
     @property
     def nmol(self) -> int:
@@ -336,18 +351,7 @@ class MethPrintData:
         return cls(**kwargs, _internal=True)
 
     def __repr__(self):
-        # Get all public attributes by filtering out private attributes
-        # (those starting with '_')
-        public_attrs = [
-            attr for attr in self.__slots__ if not attr.startswith("_")
-        ]
-        # Add public properties explicitly (we check for them in __dict__)
-        for attr, value in self.__class__.__dict__.items():
-            if isinstance(value, property) and not attr.startswith("_"):
-                public_attrs.append(attr)
-        # Create a string of the public attribute names (not values)
-        repr_str = f"{self.__class__.__name__}({', '.join(public_attrs)})"
-        return repr_str
+        return _names_repr(self)
 
 
 class LazyRawDataMap(ABCMapping):
@@ -1826,15 +1830,4 @@ class MethPrintExperiment:
         return table
 
     def __repr__(self):
-        # Get all public attributes by filtering out private attributes
-        # (those starting with '_')
-        public_attrs = [
-            attr for attr in self.__slots__ if not attr.startswith("_")
-        ]
-        # Add public properties explicitly (we check for them in __dict__)
-        for attr, value in self.__class__.__dict__.items():
-            if isinstance(value, property) and not attr.startswith("_"):
-                public_attrs.append(attr)
-        # Create a string of the public attribute names (not values)
-        repr_str = f"{self.__class__.__name__}({', '.join(public_attrs)})"
-        return repr_str
+        return _names_repr(self)
