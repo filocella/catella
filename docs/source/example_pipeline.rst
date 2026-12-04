@@ -96,9 +96,6 @@ commentary. See :doc:`tutorials/tut01_meth_prob` and
 			  print_freq=100,
 			  emax=25.0)
 
-   # Extract methylation probabilities needed for running the simulations
-   meth_prob = {"601": exp_data.analysis["601"]["meth_prob_model"]}
-
    # Set up the simulation directory - which must not exist before
    sim_dir = Path("example/tut02_run_sim/simulation/result/")
 
@@ -106,7 +103,8 @@ commentary. See :doc:`tutorials/tut01_meth_prob` and
    sim_data = catella.run(regions="601",
                           nsim=5,
                           seed=2346,
-                          meth_prob=meth_prob,
+                          exp=exp_data,
+                          prob_name="meth_prob_model",
                           settings=settings,
                           out_dir=sim_dir,
                           nworker=20)
