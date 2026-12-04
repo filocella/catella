@@ -1406,6 +1406,7 @@ def plot_config(
     plot_mean: bool = False,
     plot_edata: bool = False,
     link_mat: np.ndarray | pd.DataFrame | dict | str | None = None,
+    dendro: bool = True,
     sharex: bool = False,
     coords: pd.DataFrame | None = None,
     figsize: tuple[float, float] | None = None,
@@ -1480,6 +1481,9 @@ def plot_config(
         not in it are not sorted; extra keys are ignored). A str is the
         key the linkage of each region is stored under in
         `dataset.analysis`.
+    dendro : bool, default True
+        Whether to draw the dendrogram of `link_mat`. If False, the rows
+        are still put in its leaf order.
     sharex : bool, default False
         If True, all panels span the length of the longest region, so they
         share one bp scale. If False, each panel spans its own region.
@@ -1561,6 +1565,7 @@ def plot_config(
         plot_mean=plot_mean,
         plot_edata=plot_edata,
         link_mat=link_mat,
+        dendro=dendro,
         sharex=sharex,
         coords=coords,
         figsize=figsize,
@@ -1584,7 +1589,8 @@ def plot_occup(
     cmap: str | None = None,
     plot_mean: bool = False,
     plot_edata: bool = False,
-    link_mat: np.ndarray | dict | None = None,
+    link_mat: np.ndarray | pd.DataFrame | dict | str | None = None,
+    dendro: bool = True,
     sharex: bool = False,
     coords: pd.DataFrame | None = None,
     figsize: tuple[float, float] | None = None,
@@ -1644,6 +1650,9 @@ def plot_occup(
         `sort_by_linkage` (regions not in it are not sorted; extra keys
         are ignored). A str is the key the linkage of each region is
         stored under in `dataset.analysis`.
+    dendro : bool, default True
+        Whether to draw the dendrogram of `link_mat`. If False, the rows
+        are still put in its leaf order.
     sharex : bool, default False
         If True, all panels span the length of the longest region, so
         they share one bp scale. If False, each panel spans its own
@@ -1717,6 +1726,7 @@ def plot_occup(
         plot_mean=plot_mean,
         plot_edata=plot_edata,
         link_mat=link_mat,
+        dendro=dendro,
         sharex=sharex,
         coords=coords,
         figsize=figsize,
@@ -1849,7 +1859,8 @@ def plot_meth(
     cmap: str | None = None,
     cbar_label: str | None = None,
     out_file: str | Path | None = None,
-    link_mat: np.ndarray | dict | None = None,
+    link_mat: np.ndarray | pd.DataFrame | dict | str | None = None,
+    dendro: bool = True,
     sharex: bool = False,
     coords: bool | pd.DataFrame | None = None,
     figsize: tuple[float, float] | None = None,
@@ -1939,6 +1950,9 @@ def plot_meth(
         not in it are not sorted; extra keys are ignored). A str is the
         key the linkage of each region is stored under in `exp.analysis`;
         it requires `exp` and `regions`.
+    dendro : bool, default True
+        Whether to draw the dendrogram of `link_mat`. If False, the rows
+        are still put in its leaf order.
     sharex : bool, default False
         If True, all panels span the widest region, so they share
         one bp scale. If False, each panel spans its own.
@@ -1999,6 +2013,7 @@ def plot_meth(
         "cmap": cmap,
         "out_file": out_file,
         "link_mat": link_mat,
+        "dendro": dendro,
         "sharex": sharex,
         "coords": coords,
         "figsize": figsize,

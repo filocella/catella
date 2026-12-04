@@ -973,6 +973,26 @@ class TestPlotConfig:
         for exp_arr, arr in zip(expected, _image_arrays(), strict=True):
             np.testing.assert_array_equal(arr, exp_arr)
 
+    def test_dendro_false_keeps_order_drops_dendrogram(self, tmp_path):
+        dataset = _make_tm_dataset(tmp_path)
+        catella.compute_config(dataset)
+        catella.sort_by_linkage(dataset=dataset, config_name="best_match")
+        kwargs = {"regions": "chr1", "name": "best_match", "show": False}
+        catella.plot_config(dataset, **kwargs)
+        naxes_unsorted = len(plt.gcf().axes)
+        plt.close("all")
+        catella.plot_config(
+            dataset, link_mat="best_match_linkage", **kwargs
+        )
+        sorted_arrays = _image_arrays()
+        plt.close("all")
+        catella.plot_config(
+            dataset, link_mat="best_match_linkage", dendro=False, **kwargs
+        )
+        assert len(plt.gcf().axes) == naxes_unsorted
+        for exp_arr, arr in zip(sorted_arrays, _image_arrays(), strict=True):
+            np.testing.assert_array_equal(arr, exp_arr)
+
 
 def _image_arrays():
     return [
@@ -1023,6 +1043,33 @@ class TestPlotOccup:
             show=False,
         )
         for exp_arr, arr in zip(expected, _image_arrays(), strict=True):
+            np.testing.assert_allclose(arr, exp_arr)
+
+    @pytest.mark.filterwarnings(
+        "ignore:__array__ implementation doesn't accept a copy keyword"
+        ":DeprecationWarning"
+    )
+    def test_dendro_false_keeps_order_drops_dendrogram(self, tmp_path):
+        dataset = _make_dataset(tmp_path)
+        catella.compute_occup(dataset)
+        catella.sort_by_linkage(dataset=dataset, data_name="occup")
+        catella.plot_occup(dataset, regions="chr1", show=False)
+        naxes_unsorted = len(plt.gcf().axes)
+        plt.close("all")
+        catella.plot_occup(
+            dataset, regions="chr1", link_mat="occup_linkage", show=False
+        )
+        sorted_arrays = _image_arrays()
+        plt.close("all")
+        catella.plot_occup(
+            dataset,
+            regions="chr1",
+            link_mat="occup_linkage",
+            dendro=False,
+            show=False,
+        )
+        assert len(plt.gcf().axes) == naxes_unsorted
+        for exp_arr, arr in zip(sorted_arrays, _image_arrays(), strict=True):
             np.testing.assert_allclose(arr, exp_arr)
 
     def test_link_mat_str_missing_raises(self, tmp_path):
@@ -1203,6 +1250,23 @@ class TestPlotMeth:
         catella.plot_meth(link_mat="prob_linkage", **kwargs)
         for exp_arr, im in zip(expected, self._images(), strict=True):
             np.testing.assert_allclose(np.ma.getdata(im.get_array()), exp_arr)
+
+    @pytest.mark.parametrize("value", ["prob", "energy"])
+    def test_dendro_false_keeps_order_drops_dendrogram(self, value):
+        exp = self._two_region_exp()
+        kwargs = {"exp": exp, "regions": ["chr1", "chr2"],
+                  "data_name": "prob", "value": value, "show": False}
+        catella.sort_by_linkage(exp=exp, data_name="prob")
+        catella.plot_meth(**kwargs)
+        naxes_unsorted = len(plt.gcf().axes)
+        plt.close("all")
+        catella.plot_meth(link_mat="prob_linkage", **kwargs)
+        sorted_arrays = _image_arrays()
+        plt.close("all")
+        catella.plot_meth(link_mat="prob_linkage", dendro=False, **kwargs)
+        assert len(plt.gcf().axes) == naxes_unsorted
+        for exp_arr, arr in zip(sorted_arrays, _image_arrays(), strict=True):
+            np.testing.assert_allclose(arr, exp_arr)
 
     def test_link_mat_str_missing_raises(self):
         exp = self._two_region_exp()

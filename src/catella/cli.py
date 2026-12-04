@@ -51,6 +51,14 @@ _Figsize = Annotated[
     ),
 ]
 
+_Dendro = Annotated[
+    bool,
+    typer.Option(
+        help="Draw the dendrogram of --link-mat-name; rows stay sorted "
+        "either way"
+    ),
+]
+
 
 # Option of the simulation plots: an experiment file for genomic labels
 _CoordsFrom = Annotated[
@@ -1233,6 +1241,7 @@ def plot_config(
             "the rows by and draw as a dendrogram"
         ),
     ] = None,
+    dendro: _Dendro = True,
     out_file: Annotated[
         Path | None,
         typer.Option(
@@ -1271,6 +1280,7 @@ def plot_config(
         plot_mean=plot_mean,
         plot_edata=plot_edata,
         link_mat=link_mat_name,
+        dendro=dendro,
         out_file=out_file,
         sharex=sharex,
         coords=_region_coords(coords_from),
@@ -1335,6 +1345,7 @@ def plot_occup(
             "dendrogram"
         ),
     ] = None,
+    dendro: _Dendro = True,
     sharex: Annotated[
         bool,
         typer.Option(help="Put all panels on the longest region's scale"),
@@ -1364,6 +1375,7 @@ def plot_occup(
         plot_mean=plot_mean,
         plot_edata=plot_edata,
         link_mat=link_mat_name,
+        dendro=dendro,
         sharex=sharex,
         coords=_region_coords(coords_from),
         figsize=figsize,
@@ -1468,6 +1480,7 @@ def plot_meth(
             "dendrogram"
         ),
     ] = None,
+    dendro: _Dendro = True,
     sharex: Annotated[
         bool,
         typer.Option(help="Put all panels on the widest region's scale"),
@@ -1510,6 +1523,7 @@ def plot_meth(
         cbar_label=cbar_label,
         out_file=out_file,
         link_mat=link_mat_name,
+        dendro=dendro,
         sharex=sharex,
         coords=coords,
         figsize=figsize,

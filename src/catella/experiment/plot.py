@@ -142,6 +142,7 @@ class MethPlot:
         cbar_label: str = "Methylation prob.",
         out_file: str | Path | None = None,
         link_mat: np.ndarray | dict | str | None = None,
+        dendro: bool = True,
         sharex: bool = False,
         coords: bool | pd.DataFrame | None = None,
         figsize: tuple[float, float] | None = None,
@@ -218,6 +219,9 @@ class MethPlot:
             it are not sorted; extra keys are ignored). A str is the key
             the linkage of each region is stored under in
             `exp.analysis`; it requires `exp` and `regions`.
+        dendro : bool, default True
+            Whether to draw the dendrogram of `link_mat`. If False, the
+            rows are still put in its leaf order.
         sharex : bool, default False
             If True, all panels span the widest region, so they
             share one bp scale. If False, each panel spans its own.
@@ -294,6 +298,7 @@ class MethPlot:
                 sharex=sharex,
                 starts=starts,
                 figsize=figsize,
+                dendro=dendro,
                 show=show,
                 out_file=out_file,
             )
@@ -400,12 +405,14 @@ class MethPlot:
         out_file,
         starts=None,
         figsize=None,
+        dendro=True,
     ):
         """
         Downsample, draw and lay out the panels from `_meth_sources`,
         with one colorbar on a common color scale; `starts` gives each
         panel's `(ref_chrom, ref_start)` (from `_coord_starts`), or is
-        None for 0-based positions; `figsize` is the whole figure's size.
+        None for 0-based positions; `figsize` is the whole figure's size;
+        `dendro` is whether to draw the dendrograms of sorted panels.
         """
         if starts is None:
             starts = [None] * len(sources)
@@ -430,11 +437,13 @@ class MethPlot:
                 vmin = finite.min() if vmin is None else vmin
                 vmax = finite.max() if vmax is None else vmax
 
-        sorted_rows = any(s["link_mat"] is not None for s in sources)
+        show_dendro = dendro and any(
+            s["link_mat"] is not None for s in sources
+        )
         fig, panels = _panel_grid(
             len(sources),
-            [5, 1, 0.125] if sorted_rows else [40, 1],
-            dendrogram=sorted_rows,
+            [5, 1, 0.125] if show_dendro else [40, 1],
+            dendrogram=show_dendro,
             figsize=figsize,
         )
         for source, matrix, panel, start in zip(
@@ -463,7 +472,8 @@ class MethPlot:
         """
         Draw a methylation heatmap into the axes of `panel` (from
         `_panel_grid`), with a dendrogram if `link_mat` is given (rows
-        already in its leaf order); `start` is `(ref_chrom, ref_start)`
+        already in its leaf order) and `panel` has a dendrogram column;
+        `start` is `(ref_chrom, ref_start)`
         for genomic position labels, or None.
 
         Returns
@@ -496,7 +506,7 @@ class MethPlot:
         )
 
         dend_ax = panel["dend_ax"]
-        if sorted_rows:
+        if sorted_rows and dend_ax is not None:
             sch.dendrogram(
                 link_mat,
                 orientation="right",
@@ -525,6 +535,7 @@ class MethPlot:
         cbar_label: str = r"Energy [$k_BT$]",
         out_file: str | Path | None = None,
         link_mat: np.ndarray | dict | str | None = None,
+        dendro: bool = True,
         sharex: bool = False,
         coords: bool | pd.DataFrame | None = None,
         figsize: tuple[float, float] | None = None,
@@ -580,6 +591,9 @@ class MethPlot:
             leaf order and its dendrogram is drawn alongside. With
             several regions, a dict keyed by region; a str is the key it
             is stored under in `exp.analysis`. See `plot_meth_prob`.
+        dendro : bool, default True
+            Whether to draw the dendrogram of `link_mat`; see
+            `plot_meth_prob`.
         sharex : bool, default False
             If True, all panels span the widest region.
         coords : bool or pd.DataFrame, optional
@@ -648,6 +662,7 @@ class MethPlot:
             sharex=sharex,
             starts=starts,
             figsize=figsize,
+            dendro=dendro,
             show=show,
             out_file=out_file,
         )

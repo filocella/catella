@@ -716,6 +716,7 @@ class SimPlot:
         plot_mean: bool = False,
         plot_edata: bool = False,
         link_mat: np.ndarray | dict | str | None = None,
+        dendro: bool = True,
         sharex: bool = False,
         coords: pd.DataFrame | None = None,
         figsize: tuple[float, float] | None = None,
@@ -791,6 +792,9 @@ class SimPlot:
             `sort_by_linkage` (regions not in it are not sorted; extra
             keys are ignored). A str is the key the linkage of each
             region is stored under in `dataset.analysis`.
+        dendro : bool, default True
+            Whether to draw the dendrogram of `link_mat`. If False, the
+            rows are still put in its leaf order.
         sharex : bool, default False
             If True, all panels span the length of the longest region,
             so they share one bp scale. If False, each panel spans its
@@ -917,7 +921,8 @@ class SimPlot:
         fig, panels = self._footprint_grid(
             len(regions),
             binary=all(m.dtype == np.int8 for m in matrices),
-            dendrogram=any(d["link_mat"] is not None for d in data),
+            dendrogram=dendro
+            and any(d["link_mat"] is not None for d in data),
             extra_rows=[
                 name
                 for name, on in (("mean", plot_mean), ("edata", plot_edata))
@@ -1116,7 +1121,8 @@ class SimPlot:
 
         If `extent_y` is None, the y-axis counts rows: row i is centered
         on y = i, with integer ticks. `link_mat` (rows already in its
-        leaf order) is drawn as a dendrogram next to the heatmap.
+        leaf order) is drawn as a dendrogram next to the heatmap if
+        `panel` has a dendrogram column.
         `start` is `(ref_chrom, ref_start)` for genomic position labels,
         or None. If `meth` (call categories from `_meth_layer`, rows as
         in `matrix`) is given, it is drawn instead, with the nucleosomes
@@ -1130,7 +1136,7 @@ class SimPlot:
         nbp = matrix.shape[1]
         hm_ax = panel["hm_ax"]
         edata_ax = panel["edata_ax"]
-        if link_mat is not None:
+        if link_mat is not None and panel["dend_ax"] is not None:
             sch.dendrogram(
                 link_mat,
                 orientation="right",
@@ -1262,6 +1268,7 @@ class SimPlot:
         plot_mean: bool = False,
         plot_edata: bool = False,
         link_mat: np.ndarray | dict | str | None = None,
+        dendro: bool = True,
         sharex: bool = False,
         coords: pd.DataFrame | None = None,
         figsize: tuple[float, float] | None = None,
@@ -1322,6 +1329,9 @@ class SimPlot:
             region, e.g. the result of `sort_by_linkage` (regions not in it
             are not sorted; extra keys are ignored). A str is the key the
             linkage of each region is stored under in `dataset.analysis`.
+        dendro : bool, default True
+            Whether to draw the dendrogram of `link_mat`. If False, the
+            rows are still put in its leaf order.
         sharex : bool, default False
             If True, all panels span the length of the longest region,
             so they share one bp scale. If False, each panel spans its
@@ -1405,7 +1415,7 @@ class SimPlot:
             max(dataset.nbp[r] for r in regions),
             "consider passing 'mols' to plot a subset",
         )
-        sort_data = any(link_mat[r] is not None for r in regions)
+        show_dendro = dendro and any(link_mat[r] is not None for r in regions)
         extra_rows = [
             name
             for name, on in (("mean", plot_mean), ("edata", plot_edata))
@@ -1414,15 +1424,15 @@ class SimPlot:
         # The rightmost column is a dedicated slot for the colorbar (and
         # the call legend with `exp`), right of the dendrogram if shown.
         if meth is None:
-            width_ratios = [5, 1, 0.125] if sort_data else [40, 1]
+            width_ratios = [5, 1, 0.125] if show_dendro else [40, 1]
             scale_w = 1.25 if extra_rows else 1.0
         else:
-            width_ratios = [4, 0.8, 1] if sort_data else [4, 1]
+            width_ratios = [4, 0.8, 1] if show_dendro else [4, 1]
             scale_w = 1.2
         fig, panels = _panel_grid(
             len(regions),
             width_ratios,
-            dendrogram=sort_data,
+            dendrogram=show_dendro,
             extra_rows=extra_rows,
             scale_w=scale_w,
             scale_h=1 + 0.25 * len(extra_rows),
@@ -1566,7 +1576,7 @@ class SimPlot:
         hm_ax.set_ylabel("Row (leaf order)" if sort_data else "Molecule index")
 
         # Plot dendrogram on the right panel
-        if sort_data:
+        if sort_data and dend_ax is not None:
             sch.dendrogram(
                 link_mat,
                 orientation="right",
