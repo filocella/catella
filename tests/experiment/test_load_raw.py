@@ -1184,9 +1184,41 @@ class TestModCodes:
             ("m0", 2, "chr1", "+", 0.5, "m"),
             ("m0", 3, "chr1", "+", 0.5, "a"),
         ]
-        with pytest.warns(UserWarning, match=r"dropped 2 call\(s\)"):
+        with pytest.warns(UserWarning) as record:
             exp = self._load(tmp_path, rows, seq="AGCA", mtase=["A", "GC"])
         assert self._calls(exp) == [(2, "m"), (3, "a")]
+        messages = [str(w.message) for w in record]
+        assert any(
+            "dropped 2 call(s) (50% of all calls) not at a site of their "
+            "mtase in the reference (1 'a' not at 'A' sites; 1 'm' not at "
+            "'GC' sites)"
+            in m
+            for m in messages
+        )
+        exp.close()
+
+    def test_off_site_and_unused_codes_warned_apart(self, tmp_path):
+        rows = [
+            ("m0", 0, "chr1", "+", 0.5, "m"),
+            ("m0", 1, "chr1", "+", 0.5, "h"),
+            ("m0", 3, "chr1", "+", 0.5, "m"),
+        ]
+        with pytest.warns(UserWarning) as record:
+            exp = self._load(
+                tmp_path, rows, seq="ACGCA", mtase=["A", "CG", "GC"]
+            )
+        assert self._calls(exp) == [(3, "m")]
+        messages = [str(w.message) for w in record]
+        assert any(
+            "dropped 1 call(s) (33.3% of all calls) not at a site of their "
+            "mtase in the reference (1 'm' not at 'CG' or 'GC' sites)" in m
+            for m in messages
+        )
+        assert any(
+            "dropped 1 call(s) (33.3% of all calls) with mod_code(s) "
+            "['h'], which mtase ['A', 'CG', 'GC'] does not use" in m
+            for m in messages
+        )
         exp.close()
 
     def test_calls_at_non_target_bases_not_warned(self, tmp_path):

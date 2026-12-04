@@ -878,14 +878,14 @@ def _kept_call_rows(rows, labels_for, stats):
         upos = rows["upos"].to_numpy()
         strand = rows["strand"].to_numpy()
         for region, idx in rows.groupby("chrom", sort=False).indices.items():
+            labels = labels_for(region)
             known, site, both = _call_mask(
-                code[idx],
-                upos[idx],
-                strand[idx],
-                labels_for(region),
+                code[idx], upos[idx], strand[idx], labels
             )
             sub = call[idx]
-            stats.update(code[idx], sub, sub & known, sub & site & ~both)
+            stats.update(
+                code[idx], sub, sub & known, sub & site & ~both, labels
+            )
             keep[idx] &= both
     return rows[keep]
 
@@ -1260,9 +1260,14 @@ class _CodeStats:
         Of those, calls whose mod code some label accepts.
     codes : set of str
         Mod codes of the calls seen.
-    dropped : dict of str to int
-        Per mod code, calls at a position methylatable by some label
-        but dropped for their mod code.
+    off_site : dict of str to int
+        Per mod code some label accepts, calls dropped for not being
+        at a site of such a label, though at a site of another.
+    unused : dict of str to int
+        Per mod code no label accepts, calls dropped at a position
+        methylatable by some label.
+    accepted_by : dict of str to tuple of int
+        Per mod code in `off_site`, indices of the labels accepting it.
     nrepeat : int
         Kept calls repeating the mod code of another call at the same
         read and position.
@@ -1272,17 +1277,23 @@ class _CodeStats:
         self.nseen = 0
         self.nknown = 0
         self.codes = set()
-        self.dropped = {}
+        self.off_site = {}
+        self.unused = {}
+        self.accepted_by = {}
         self.nrepeat = 0
 
-    def update(self, code, seen, known, dropped):
+    def update(self, code, seen, known, dropped, labels):
         """Add the counts of one batch of rows (bool masks)."""
         self.nseen += int(seen.sum())
         self.nknown += int(known.sum())
         self.codes.update(np.unique(code[seen]).tolist())
-        names, counts = np.unique(code[dropped], return_counts=True)
-        for name, n in zip(names.tolist(), counts.tolist()):
-            self.dropped[name] = self.dropped.get(name, 0) + n
+        _add_counts(self.off_site, code[dropped & known])
+        _add_counts(self.unused, code[dropped & ~known])
+        for name in self.off_site:
+            if name not in self.accepted_by:
+                self.accepted_by[name] = tuple(
+                    i for i, (codes, _) in enumerate(labels) if name in codes
+                )
 
     def report_repeats(self, data_file):
         """Raise on calls repeating a mod code at one read and base."""
@@ -1301,13 +1312,37 @@ class _CodeStats:
                 f"no call in {data_file} has a mod_code of mtase "
                 f"{list(mtase)}; found mod_code(s) {sorted(self.codes)}"
             )
-        if self.dropped:
-            n = sum(self.dropped.values())
-            _warn(
-                f"dropped {n} call(s) with mod_code(s) "
-                f"{sorted(self.dropped)} not used by mtase {list(mtase)} "
-                f"in {data_file}"
+        if self.off_site:
+            n = sum(self.off_site.values())
+            parts = "; ".join(
+                f"{k} {name!r} not at "
+                + " or ".join(repr(mtase[i]) for i in self.accepted_by[name])
+                + " sites"
+                for name, k in sorted(self.off_site.items())
             )
+            _warn(
+                f"dropped {n} call(s) ({self._pct(n)} of all calls) not "
+                f"at a site of their mtase in the reference ({parts}) in "
+                f"{data_file}"
+            )
+        if self.unused:
+            n = sum(self.unused.values())
+            _warn(
+                f"dropped {n} call(s) ({self._pct(n)} of all calls) with "
+                f"mod_code(s) {sorted(self.unused)}, which mtase "
+                f"{list(mtase)} does not use, in {data_file}"
+            )
+
+    def _pct(self, n):
+        """Percentage of the calls seen, with three significant digits."""
+        return f"{100 * n / self.nseen:.3g}%"
+
+
+def _add_counts(counts, values):
+    """Add the count of each distinct value of `values` to `counts`."""
+    names, ns = np.unique(values, return_counts=True)
+    for name, n in zip(names.tolist(), ns.tolist()):
+        counts[name] = counts.get(name, 0) + n
 
 
 def _call_mask(code, upos, strand, labels):
