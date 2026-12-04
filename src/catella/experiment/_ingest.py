@@ -15,7 +15,7 @@ import pyfaidx
 
 from catella import h5_utils
 from catella._regions import Region, _RegionMap
-from catella._warnings import _warn
+from catella._warnings import _deferred_warnings, _warn
 
 # Column names as they appear in raw Modkit output, and their internal
 # canonical equivalents (positionally parallel).
@@ -2154,13 +2154,21 @@ def _ingest_sources(files, *, nworker, seed, **kwargs):
 
     def ingest(task):
         name, data_file, rng = task
-        return _ingest_file(name, data_file, rng=rng, **kwargs)
+        with _deferred_warnings() as pending:
+            result = _ingest_file(name, data_file, rng=rng, **kwargs)
+        return result, pending
 
     if nworker > 1:
         workers = min(nworker, len(tasks))
         with ThreadPoolExecutor(max_workers=workers) as executor:
-            return list(executor.map(ingest, tasks))
-    return [ingest(task) for task in tasks]
+            done = list(executor.map(ingest, tasks))
+    else:
+        done = [ingest(task) for task in tasks]
+    # Re-issued in file order, attributed to the caller
+    for _, pending in done:
+        for message, category in pending:
+            _warn(message, category)
+    return [result for result, _ in done]
 
 
 def _keep_regions(found, requested):

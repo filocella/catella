@@ -1763,6 +1763,41 @@ def _assert_snapshots_equal(a, b):
 
 
 class TestParallelReading:
+    @pytest.mark.parametrize("nworker", [1, 3])
+    def test_warnings_attributed_to_caller_in_file_order(
+        self, tmp_path, nworker
+    ):
+        files = {}
+        for name in ("test", "unmeth", "meth"):
+            files[name] = tmp_path / f"{name}.tsv"
+            write_tsv(
+                files[name],
+                [
+                    (f"{name}0", 0, "chr1", "+", 0.5, "a"),
+                    (f"{name}0", 1, "chr1", "+", 0.5, "m"),
+                ],
+            )
+        chromsize = tmp_path / "sizes.tsv"
+        write_chromsize(chromsize, {"chr1": 4})
+        fasta_file = tmp_path / "ref.fa"
+        write_fasta(fasta_file, {"chr1": "AAAA"})
+        with pytest.warns(UserWarning) as record:
+            exp = MethPrintExperiment.load_raw(
+                chromsize=chromsize,
+                test_file=files["test"],
+                unmeth_file=files["unmeth"],
+                meth_file=files["meth"],
+                fasta_file=fasta_file,
+                mtase="A",
+                nworker=nworker,
+            )
+        dropped = [w for w in record if "mod_code" in str(w.message)]
+        assert [str(w.message).rsplit(" ", 1)[-1] for w in dropped] == [
+            str(files[name]) for name in ("test", "unmeth", "meth")
+        ]
+        assert all(w.filename == __file__ for w in dropped)
+        exp.close()
+
     def test_nworker_matches_sequential(self, tmp_path):
         test_rows = _make_rows(
             "chr1", [f"t{i}" for i in range(6)], [1, 2, 3], seed=0

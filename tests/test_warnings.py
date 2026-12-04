@@ -1,10 +1,12 @@
 # test_warnings.py
 
+import warnings
+
 import catella
 import numpy as np
 import pytest
 from catella import utils
-from catella._warnings import _warn
+from catella._warnings import _deferred_warnings, _warn
 from catella.simulation.engine import SimManager
 
 from tests._helpers.sim import llink_exp, llink_settings
@@ -22,6 +24,23 @@ class TestWarn:
 
     def test_attributed_to_caller(self):
         with pytest.warns(UserWarning) as rec:
+            _warn("hello")
+        assert rec[0].filename == __file__
+
+
+class TestDeferredWarnings:
+    def test_collected_not_issued(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with _deferred_warnings() as pending:
+                _warn("first")
+                _warn("second", RuntimeWarning)
+        assert pending == [("first", UserWarning), ("second", RuntimeWarning)]
+
+    def test_issued_after_exit(self):
+        with _deferred_warnings():
+            pass
+        with pytest.warns(UserWarning, match="hello") as rec:
             _warn("hello")
         assert rec[0].filename == __file__
 
