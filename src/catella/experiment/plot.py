@@ -422,7 +422,7 @@ class MethPlot:
         sorted_rows = any(s["link_mat"] is not None for s in sources)
         fig, panels = _panel_grid(
             len(sources),
-            [5, 1, 0.25] if sorted_rows else [20, 1],
+            [5, 1, 0.125] if sorted_rows else [40, 1],
             dendrogram=sorted_rows,
             figsize=figsize,
         )

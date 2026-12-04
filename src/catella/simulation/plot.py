@@ -1072,9 +1072,9 @@ class SimPlot:
         Columns: heatmap, [dendrogram], legend (`binary`) or colorbar.
         """
         if not dendrogram:
-            width_ratios = [4, 1] if binary else [20, 1]
+            width_ratios = [4, 1] if binary else [40, 1]
         else:
-            width_ratios = [4, 0.8, 1] if binary else [5, 1, 0.25]
+            width_ratios = [4, 0.8, 1] if binary else [5, 1, 0.125]
         return _panel_grid(
             nregion,
             width_ratios,
@@ -1405,7 +1405,7 @@ class SimPlot:
         # The rightmost column is a dedicated slot for the colorbar (and
         # the call legend with `exp`), right of the dendrogram if shown.
         if meth is None:
-            width_ratios = [5, 1, 0.25] if sort_data else [20, 1]
+            width_ratios = [5, 1, 0.125] if sort_data else [40, 1]
             scale_w = 1.25 if extra_rows else 1.0
         else:
             width_ratios = [4, 0.8, 1] if sort_data else [4, 1]
@@ -1615,7 +1615,7 @@ class SimPlot:
             norm=Normalize(vmin=0, vmax=1),
             cmap=_alpha_cmap(cmap_obj(_OVERLAY_CMAP_POINT), overlay_alpha),
         )
-        cax = side_ax.inset_axes([0.05, 0.0, 0.1, 0.45])
+        cax = side_ax.inset_axes([0.05, 0.0, 0.05, 0.45])
         cbar = fig.colorbar(mappable, cax=cax)
         cbar.set_label("Occupancy", rotation=270, labelpad=15)
 
