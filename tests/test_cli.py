@@ -1375,7 +1375,7 @@ class TestRun:
         assert result.exit_code == 0, result.output
         assert SimDataset.load(out_dir / "results.h5").nan_fill == expected
 
-    def _run_tm(self, tmp_path, exp_file, settings_lnuc):
+    def _run_tm(self, tmp_path, exp_file, settings_lnuc, extra=()):
         settings_file = tmp_path / "settings.json"
         _write_settings_json(settings_file, lnuc=settings_lnuc)
         return runner.invoke(
@@ -1395,6 +1395,7 @@ class TestRun:
                 "--method",
                 "tm",
                 "--no-verbose",
+                *extra,
             ],
         )
 
@@ -1453,6 +1454,27 @@ class TestRun:
         exp.save(exp_file)
         result = self._run_tm(tmp_path, exp_file, settings_lnuc=7)
         assert result.exit_code == 0, result.output
+
+    def test_custom_prob_name_runs(self, tmp_path):
+        exp_file = tmp_path / "exp.h5"
+        exp = make_empirical_exp(tmp_path)
+        exp.analysis["chr1"]["alt"] = exp.analysis["chr1"]["meth_prob"]
+        exp.save(exp_file)
+        result = self._run_tm(
+            tmp_path, exp_file, settings_lnuc=5, extra=("--prob-name", "alt")
+        )
+        assert result.exit_code == 0, result.output
+
+    def test_missing_prob_name_fails(self, tmp_path):
+        exp_file = tmp_path / "exp.h5"
+        make_empirical_exp(tmp_path).save(exp_file)
+        result = self._run_tm(
+            tmp_path,
+            exp_file,
+            settings_lnuc=5,
+            extra=("--prob-name", "missing"),
+        )
+        assert isinstance(result.exception, KeyError)
 
 
 class TestComputeOccup:

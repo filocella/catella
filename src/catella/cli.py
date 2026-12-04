@@ -785,6 +785,9 @@ def run(
             readable=True,
         ),
     ],
+    prob_name: Annotated[
+        str, typer.Option(help="Methylation probability name in exp_file")
+    ] = "meth_prob",
     dataset_name: Annotated[
         str, typer.Option(help="Dataset file name (no extension)")
     ] = "results",
@@ -839,6 +842,7 @@ def run(
         nsim=nsim,
         settings=settings,
         exp=exp_data,
+        prob_name=prob_name,
         out_dir=out_dir,
         dataset_name=dataset_name,
         method=method,
