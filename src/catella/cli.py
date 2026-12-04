@@ -11,8 +11,6 @@ import typer
 
 import catella
 from catella.experiment.methdata import MethPrintExperiment
-from catella.simulation._inputs import _check_exp_lnuc
-from catella.simulation.config import SimSettings
 from catella.simulation.results import SimDataset
 
 app = typer.Typer(help="Nucleosome Positioning from Methylation Footprinting")
@@ -836,16 +834,11 @@ def run(
     Execute a parallelized methylation simulation.
     """
     exp_data = MethPrintExperiment.load(exp_file)
-    _check_exp_lnuc(exp_data, SimSettings.load(settings).lnuc)
-    meth_prob = {
-        region: exp_data.analysis[region]["meth_prob"]
-        for region in exp_data.regions
-    }
     return catella.run(
         regions=regions,
         nsim=nsim,
         settings=settings,
-        meth_prob=meth_prob,
+        exp=exp_data,
         out_dir=out_dir,
         dataset_name=dataset_name,
         method=method,
