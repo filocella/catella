@@ -33,6 +33,37 @@ def _is_valid_llink(value) -> bool:
     )
 
 
+def _check_exp_lnuc(exp, lnuc, prob_name="meth_prob"):
+    """
+    Check that `lnuc` equals the `lnuc` stored with `prob_name` in `exp`.
+
+    Parameters
+    ----------
+    exp : MethPrintExperiment
+        The experiment holding `prob_name`.
+    lnuc : int
+        The `lnuc` of the simulation settings.
+    prob_name : str, default "meth_prob"
+        The probability name; its parameters are read from
+        `exp.global_analysis[f"{prob_name}_params"]`.
+
+    Raises
+    ------
+    ValueError
+        If the stored `lnuc` differs from `lnuc`. Nothing is checked if
+        no parameters or no stored `lnuc` are found.
+    """
+    params = exp.global_analysis.get(f"{prob_name}_params")
+    if params is None or "lnuc" not in params:
+        return
+    stored = int(params["lnuc"].iloc[0])
+    if stored != lnuc:
+        raise ValueError(
+            f"settings lnuc ({lnuc}) differs from the lnuc of "
+            f"{prob_name} ({stored}); they must be equal"
+        )
+
+
 def _normalize_meth_prob(meth_prob, regions):
     """
     Return the methylation probability of each region as a 2D array.
