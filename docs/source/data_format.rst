@@ -105,15 +105,14 @@ are used instead of ModKit's column names. Point the strand index at
 the column holding each call's strand (``ref_mod_strand``) if the
 reads have calls on both strands.
 
-.. warning::
+.. note::
 
-   ModKit emits both 5mC (``m``) and 5hmC (``h``) rows for the same
-   cytosine by default. catella only allows one probability per base,
-   so filter one out before passing the file to catella, e.g.:
-
-   .. code-block:: bash
-
-      awk '$14 != "h"'
+   ModKit can emit both 5mC (``m``) and 5hmC (``h``) rows for the same
+   cytosine (e.g., with 5mC_5hmC models). With ``mtase`` given,
+   ``load_raw`` drops the 5hmC calls with a warning, or, with
+   ``count_5hmc=True``, adds them to the 5mC probability of the same
+   base. Without ``mtase``, no call is dropped for its mod code, so
+   filter one of them out beforehand, e.g., with ``awk '$14 != "h"'``.
 
 ``unmeth_file`` and ``meth_file`` (when given) must cover exactly the
 same set of chromosomes as ``test_file``, or ``load_raw`` raises
