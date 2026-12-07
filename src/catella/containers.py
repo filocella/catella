@@ -1,9 +1,10 @@
 # containers.py
 
-from collections.abc import Iterator, Mapping, MutableMapping
+from collections.abc import Callable, Iterator, Mapping, MutableMapping
 from dataclasses import fields, is_dataclass
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from catella.h5_array import H5Array
@@ -41,6 +42,114 @@ class DataFrameMap(MutableMapping):
     def __repr__(self) -> str:
         # Clean repr showing keys only (since DataFrames are huge)
         return f"{self.__class__.__name__}(keys={list(self._data.keys())})"
+
+
+_MASK_SOURCES = ("test", "unmeth", "meth")
+
+
+class MaskMap(MutableMapping):
+    """
+    Per-molecule keep flags of one region, keyed by `f"{source}_{name}"`.
+
+    Each value is a 1-D bool array with one entry per molecule of
+    `source` (one of "test", "unmeth", "meth"); True keeps the
+    molecule. Values are checked when set and returned as read-only
+    views.
+
+    Parameters
+    ----------
+    nmol_of : callable
+        Maps a source name to its number of molecules, or None if the
+        region has no such source. Called only when a mask is set.
+
+    Notes
+    -----
+    A value may be bool, or numeric: non-zero is True; 0 and NaN are
+    False.
+    """
+
+    def __init__(self, nmol_of: Callable[[str], int | None]):
+        self._nmol_of = nmol_of
+        self._data: dict[str, np.ndarray] = {}
+
+    def __getitem__(self, key: str) -> np.ndarray:
+        view = self._data[key].view()
+        view.flags.writeable = False
+        return view
+
+    def __setitem__(self, key: str, value: Any) -> None:
+        src = _mask_source(key)
+        nmol = self._nmol_of(src)
+        if nmol is None:
+            raise ValueError(
+                f"source '{src}' of mask '{key}' is not present in this "
+                "region"
+            )
+        self._data[key] = _to_keep(value, nmol, key)
+
+    def __delitem__(self, key: str) -> None:
+        del self._data[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._data)
+
+    def __len__(self) -> int:
+        return len(self._data)
+
+    def __repr__(self) -> str:
+        return f"{self.__class__.__name__}(keys={list(self._data)})"
+
+    def _load(self, key: str, value: np.ndarray) -> None:
+        # Trusted values read from file: no check, no raw data load
+        self._data[key] = np.asarray(value, dtype=bool)
+
+
+def _mask_source(key):
+    """
+    Return the source of a mask key `f"{source}_{name}"`.
+
+    Raises
+    ------
+    ValueError
+        If `key` is not a str of that form, with `source` among
+        `_MASK_SOURCES` and a non-empty `name`.
+    """
+    src, sep, name = key.partition("_") if isinstance(key, str) else ("",) * 3
+    if src not in _MASK_SOURCES or not sep or not name:
+        raise ValueError(
+            "mask key must be '<source>_<name>' with source in "
+            f"{list(_MASK_SOURCES)}, got {key!r}"
+        )
+    return src
+
+
+def _to_keep(value, nmol, key):
+    """
+    Return `value` as a new bool array of keep flags.
+
+    Raises
+    ------
+    TypeError
+        If `value` is neither bool nor real numeric.
+    ValueError
+        If `value` is not 1-D of length `nmol`.
+    """
+    arr = np.asarray(value)
+    if arr.dtype.kind not in "biuf":
+        raise TypeError(
+            f"mask '{key}' must be bool or numeric, got dtype {arr.dtype}"
+        )
+    if arr.ndim != 1 or len(arr) != nmol:
+        raise ValueError(
+            f"mask '{key}' must be 1-D of length {nmol}, got shape "
+            f"{arr.shape}"
+        )
+    if arr.dtype.kind == "b":
+        return arr.copy()
+    keep = arr != 0
+    if arr.dtype.kind == "f":
+        keep &= ~np.isnan(arr)
+    return keep
 
 
 class FixedKeyMap(MutableMapping):
