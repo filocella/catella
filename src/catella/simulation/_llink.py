@@ -170,7 +170,7 @@ def _llink_evidence(
     max_nmol=None,
     seed=None,
     batch_size=20000,
-    mask_name=None,
+    mask=None,
     nworker=1,
     fill_nan=None,
     occupy_read_ends=True,
@@ -202,9 +202,9 @@ def _llink_evidence(
         Seed for the random sample of `max_nmol`.
     batch_size : int, default 20000
         Number of molecules read (and held in memory) per batch.
-    mask_name : str, optional
+    mask : str, optional
         If given, excludes molecules dropped by
-        `filter_dropout(mask_name=mask_name)` on the "test" source.
+        `filter_dropout(mask=mask)` on the "test" source.
     nworker : int, default 1
         Number of parallel processes to spawn. The result does not
         depend on it.
@@ -232,7 +232,7 @@ def _llink_evidence(
     TypeError
         If `settings` is neither a path nor a SimSettings object.
     KeyError
-        If `prob_name` or the mask of `mask_name` is missing.
+        If `prob_name` or the mask named `mask` is missing.
     """
     settings = _resolve_settings(settings)
     candidates = _resolve_llinks(llinks)
@@ -257,8 +257,8 @@ def _llink_evidence(
     for region in regions:
         arr = _region_array(exp, region, prob_name)
         keep = None
-        if mask_name is not None:
-            keep = exp.is_kept(region, mask_name=mask_name)
+        if mask is not None:
+            keep = exp.is_kept(region, mask=mask)
         rows = _region_rows(
             arr,
             keep,

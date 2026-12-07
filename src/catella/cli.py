@@ -338,9 +338,9 @@ def filter_dropout(
     method: Annotated[
         str, typer.Option(help="separate or aggregate")
     ] = "separate",
-    mask_name: Annotated[
+    mask: Annotated[
         str, typer.Option(help="Key for the stored mask")
-    ] = "dropout_mask",
+    ] = "kept",
     out_file: Annotated[
         Path | None,
         typer.Option(
@@ -367,7 +367,7 @@ def filter_dropout(
         thres_max=thres_max,
         unmapped_strand=unmapped_strand,
         method=method,
-        mask_name=mask_name,
+        mask=mask,
         span=span,
     )
     exp.save(out_file)
@@ -405,7 +405,7 @@ def qc(
             help="Dropout percentiles, e.g. 25,50,75",
         ),
     ] = "50",
-    mask_name: Annotated[
+    mask: Annotated[
         str | None,
         typer.Option(help="Dropout mask from filter_dropout"),
     ] = None,
@@ -449,7 +449,7 @@ def qc(
         channels=channels,
         regions=regions,
         percentiles=percentiles,
-        mask_name=mask_name,
+        mask=mask,
         batch_size=batch_size,
         overwrite=overwrite,
         span=span,
@@ -575,7 +575,7 @@ def compute_empirical_prob(
     seed: Annotated[
         int | None, typer.Option(help="Seed for percentile subsampling")
     ] = None,
-    mask_name: Annotated[
+    mask: Annotated[
         str | None,
         typer.Option(help="Key of a prior filter_dropout mask to apply"),
     ] = None,
@@ -607,7 +607,7 @@ def compute_empirical_prob(
         batch_size=batch_size,
         percentile_sample_size=percentile_sample_size,
         seed=seed,
-        mask_name=mask_name,
+        mask=mask,
         span=span,
     )
     exp.save(out_file)
@@ -716,7 +716,7 @@ def compute_model_prob(
     batch_size: Annotated[
         int, typer.Option(min=1, help="Molecules processed per batch")
     ] = 20000,
-    mask_name: Annotated[
+    mask: Annotated[
         str | None,
         typer.Option(help="Key of a prior filter_dropout mask to apply"),
     ] = None,
@@ -752,7 +752,7 @@ def compute_model_prob(
         norm_by_strand=norm_by_strand,
         span=span,
         batch_size=batch_size,
-        mask_name=mask_name,
+        mask=mask,
     )
     exp.save(out_file)
 
@@ -1107,7 +1107,7 @@ def sort_by_linkage(
         str | None,
         typer.Option(help="test, meth, or unmeth; 'experiment' kind only"),
     ] = None,
-    mask_name: Annotated[
+    mask: Annotated[
         str | None,
         typer.Option(
             help="Dropout mask key from "
@@ -1158,7 +1158,7 @@ def sort_by_linkage(
             data_name=data_name,
             config_name=config_name,
             raw_which=raw_which,
-            mask_name=mask_name,
+            mask=mask,
             store_link_mat=store_link_mat,
             link_mat_name=link_mat_name,
             metric=metric,
@@ -1424,7 +1424,7 @@ def plot_meth(
             "exclusive with --key"
         ),
     ] = None,
-    mask_name: Annotated[
+    mask: Annotated[
         str | None,
         typer.Option(
             help="Dropout mask name to apply "
@@ -1511,7 +1511,7 @@ def plot_meth(
         regions=regions,
         raw_which=raw_which,
         data_name=key,
-        mask_name=mask_name if raw_which is not None else None,
+        mask=mask if raw_which is not None else None,
         emax=emax,
         max_rows=max_rows,
         downsample_how=downsample_how,

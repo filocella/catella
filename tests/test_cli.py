@@ -360,11 +360,11 @@ class TestFilterDropout:
 
         got = MethPrintExperiment.load(cli_out)
         np.testing.assert_array_equal(
-            got.analysis["chr1"]["test_dropout_mask"]["keep"].to_numpy(),
-            expected.analysis["chr1"]["test_dropout_mask"]["keep"].to_numpy(),
+            got.analysis["chr1"]["test_kept"]["keep"].to_numpy(),
+            expected.analysis["chr1"]["test_kept"]["keep"].to_numpy(),
         )
 
-    def test_mask_name_option(self, tmp_path):
+    def test_mask_option(self, tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
 
         result = runner.invoke(
@@ -374,7 +374,7 @@ class TestFilterDropout:
                 str(raw_file),
                 "--thres-max",
                 "0.5",
-                "--mask-name",
+                "--mask",
                 "qc_mask",
             ],
         )

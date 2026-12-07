@@ -59,7 +59,7 @@ def _ratio(num, den):
 
 
 def _source_stats(
-    exp, region, src, site_masks, percentiles, mask_name, span="full"
+    exp, region, src, site_masks, percentiles, mask, span="full"
 ):
     """
     Molecule, strand, dropout and read-length statistics of one source.
@@ -76,7 +76,7 @@ def _source_stats(
         From `_channel_site_masks` (`_contexts.py`).
     percentiles : tuple of float
         Dropout percentiles to report.
-    mask_name : str or None
+    mask : str or None
         Dropout mask; masked molecules are left out.
     span : {"full", "calls", "read"}, default "full"
         As in `filter_dropout`.
@@ -93,7 +93,7 @@ def _source_stats(
     raw = exp.raw[region]
     source = raw.sources[src]
     nmol_all = source.nmol
-    keep = exp.is_kept(region, which=src, mask_name=mask_name)
+    keep = exp.is_kept(region, which=src, mask=mask)
     strand = _source_mol_strand(source)
     kept = strand[keep]
 
@@ -146,7 +146,7 @@ def _frac_read(source, keep, nbp):
 
 
 def _channel_rates(
-    exp, region, codes, sources, mask_name, batch_size, span="full"
+    exp, region, codes, sources, mask, batch_size, span="full"
 ):
     """
     Pooled methylation rate per channel and source.
@@ -161,7 +161,7 @@ def _channel_rates(
         Channel codes, as from `_resolve_channels`.
     sources : list of str
         Sources present for `region`.
-    mask_name : str or None
+    mask : str or None
         Dropout mask; masked molecules are left out.
     batch_size : int
         Molecules per streamed batch.
@@ -178,7 +178,7 @@ def _channel_rates(
     rates = {}
     for src in sources:
         k, n = _streamed_call_count(
-            exp, region, src, ctx, assay, batch_size, mask_name, span=span
+            exp, region, src, ctx, assay, batch_size, mask, span=span
         )
         rates[src] = {
             CONTEXT_NAMES[c]: _ratio(k[ctx == c].sum(), n[ctx == c].sum())
@@ -214,7 +214,7 @@ def _site_cols(site_masks, parts):
 
 
 def _region_qc_rows(
-    exp, region, codes, percentiles, mask_name, batch_size, span="full"
+    exp, region, codes, percentiles, mask, batch_size, span="full"
 ):
     """
     QC table rows of one region.
@@ -229,7 +229,7 @@ def _region_qc_rows(
         Channel codes, as from `_resolve_channels`.
     percentiles : tuple of float
         Dropout percentiles to report.
-    mask_name : str or None
+    mask : str or None
         Dropout mask; masked molecules are left out.
     batch_size : int
         Molecules per streamed batch.
@@ -264,12 +264,12 @@ def _region_qc_rows(
     )
     stats = {
         s: _source_stats(
-            exp, region, s, site_masks, percentiles, mask_name, span
+            exp, region, s, site_masks, percentiles, mask, span
         )
         for s in sources
     }
     rates = _channel_rates(
-        exp, region, codes, sources, mask_name, batch_size, span
+        exp, region, codes, sources, mask, batch_size, span
     )
 
     names = list(site_masks)

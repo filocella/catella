@@ -179,7 +179,7 @@ def compute_empirical_prob(
     batch_size: int = 20000,
     percentile_sample_size: int = 100000,
     seed: int | None = None,
-    mask_name: str | None = None,
+    mask: str | None = None,
     span: str = "full",
 ) -> MethPrintExperiment:
     """
@@ -232,9 +232,9 @@ def compute_empirical_prob(
     seed : int, optional
         Seed for the random number generator used for percentile
         subsampling.
-    mask_name : str, optional
+    mask : str, optional
         If given, molecules flagged as dropout by a prior
-        `filter_dropout(mask_name=mask_name)` call are excluded from
+        `filter_dropout(mask=mask)` call are excluded from
         both the smoothing step and the probability calculation, per
         source: set to all-NaN in the smoothed signal, and excluded
         (set to NaN) from the test signal, control-based normalization
@@ -262,7 +262,7 @@ def compute_empirical_prob(
         batch_size=batch_size,
         percentile_sample_size=percentile_sample_size,
         seed=seed,
-        mask_name=mask_name,
+        mask=mask,
         span=span,
     )
 
@@ -294,7 +294,7 @@ def compute_model_prob(
     norm_by_strand: bool = False,
     span: str = "full",
     batch_size: int = 20000,
-    mask_name: str | None = None,
+    mask: str | None = None,
 ) -> MethPrintExperiment:
     """
     Compute methylation probabilities via a calibrated log-odds model.
@@ -401,9 +401,9 @@ def compute_model_prob(
     batch_size : int, default 20000
         Number of molecules processed (and held in memory) per
         batch.
-    mask_name : str, optional
+    mask : str, optional
         If given, molecules flagged as dropout by a prior
-        `filter_dropout(mask_name=mask_name)` call are excluded from
+        `filter_dropout(mask=mask)` call are excluded from
         rate calibration, eta estimation, and the output, per source.
 
     Returns
@@ -462,7 +462,7 @@ def compute_model_prob(
         norm_by_strand=norm_by_strand,
         span=span,
         batch_size=batch_size,
-        mask_name=mask_name,
+        mask=mask,
     )
 
     # Save the results
@@ -481,7 +481,7 @@ def estimate_start_temp(
     batch_size: int = 20000,
     percentile_sample_size: int = 100000,
     seed: int | None = None,
-    mask_name: str | None = None,
+    mask: str | None = None,
 ) -> float:
     """
     Estimate a data-driven `SimSettings.start_temp` value.
@@ -513,9 +513,9 @@ def estimate_start_temp(
         `regions`, used to estimate the percentile.
     seed : int, optional
         Seed for the random number generator used for subsampling.
-    mask_name : str, optional
+    mask : str, optional
         If given, excludes molecules dropped by
-        `filter_dropout(mask_name=mask_name)` on the "test" source,
+        `filter_dropout(mask=mask)` on the "test" source,
         without modifying `exp`.
 
     Returns
@@ -526,7 +526,7 @@ def estimate_start_temp(
     Raises
     ------
     KeyError
-        If `mask_name` is given but no matching mask is found for a
+        If `mask` is given but no matching mask is found for a
         region's "test" source.
     """
     manager = SimManager(verbose=False)
@@ -538,7 +538,7 @@ def estimate_start_temp(
         batch_size=batch_size,
         percentile_sample_size=percentile_sample_size,
         seed=seed,
-        mask_name=mask_name,
+        mask=mask,
     )
 
 
@@ -552,7 +552,7 @@ def estimate_llink(
     max_nmol: int | None = None,
     seed: int | None = None,
     batch_size: int = 20000,
-    mask_name: str | None = None,
+    mask: str | None = None,
     nworker: int = 1,
     llink_evid_name: str | None = None,
     fill_nan: str | float | None = None,
@@ -596,9 +596,9 @@ def estimate_llink(
         Seed for the random sample of `max_nmol`.
     batch_size : int, default 20000
         Number of molecules read (and held in memory) per batch.
-    mask_name : str, optional
+    mask : str, optional
         If given, excludes molecules dropped by
-        `filter_dropout(mask_name=mask_name)` on the "test" source,
+        `filter_dropout(mask=mask)` on the "test" source,
         without modifying `exp`.
     nworker : int, default 1
         Number of parallel processes to spawn. The estimate does not
@@ -631,7 +631,7 @@ def estimate_llink(
     TypeError
         If `settings` is neither a path nor a SimSettings object.
     KeyError
-        If `prob_name` or the mask of `mask_name` is missing for a
+        If `prob_name` or the mask named `mask` is missing for a
         region.
 
     Warns
@@ -656,7 +656,7 @@ def estimate_llink(
         max_nmol=max_nmol,
         seed=seed,
         batch_size=batch_size,
-        mask_name=mask_name,
+        mask=mask,
         llink_evid_name=llink_evid_name,
         fill_nan=fill_nan,
         occupy_read_ends=occupy_read_ends,
@@ -673,7 +673,7 @@ def filter_dropout(
     thres_max: float = 1.0,
     unmapped_strand: str = "union",
     method: str = "separate",
-    mask_name: str = "dropout_mask",
+    mask: str = "kept",
     span: str = "full",
 ) -> None:
     """
@@ -710,9 +710,9 @@ def filter_dropout(
         clear `thres_min`/`thres_max` per channel. "aggregate": site
         counts pooled across channels into one fraction first.
         Irrelevant for a single channel.
-    mask_name : str, default "dropout_mask"
+    mask : str, default "kept"
         Key for the mask in `exp.analysis[region]`, as
-        `f"{source}_{mask_name}"`.
+        `f"{source}_{mask}"`.
     span : {"full", "calls", "read"}, default "full"
         As in `compute_model_prob`; pass the same value.
 
@@ -729,7 +729,7 @@ def filter_dropout(
         thres_max=thres_max,
         unmapped_strand=unmapped_strand,
         method=method,
-        mask_name=mask_name,
+        mask=mask,
         span=span,
     )
 
@@ -740,7 +740,7 @@ def qc(
     channels: str | list | None = None,
     regions: list | None = None,
     percentiles: float | list = (50,),
-    mask_name: str | None = None,
+    mask: str | None = None,
     batch_size: int = 20000,
     overwrite: bool = False,
     span: str = "full",
@@ -763,8 +763,8 @@ def qc(
         Subset of `exp.regions`. None (default) uses all.
     percentiles : float or list of float, default (50,)
         Dropout percentiles to report, each in [0, 100].
-    mask_name : str, optional
-        Mask from `filter_dropout(mask_name=...)`. Masked molecules
+    mask : str, optional
+        Mask from `filter_dropout(mask=...)`. Masked molecules
         are left out of every column except `frac_masked_<src>`.
     batch_size : int, default 20000
         Molecules per batch when counting calls.
@@ -784,13 +784,13 @@ def qc(
     ValueError
         As in `MethPrintExperiment.qc`.
     KeyError
-        If `mask_name` is not found for some source.
+        If `mask` is not found for some source.
     """
     return exp.qc(
         channels=channels,
         regions=regions,
         percentiles=percentiles,
-        mask_name=mask_name,
+        mask=mask,
         batch_size=batch_size,
         overwrite=overwrite,
         span=span,
@@ -1850,7 +1850,7 @@ def plot_meth(
     raw_which: str | None = None,
     data_name: str | None = None,
     mols: int | Sequence[int] | dict | None = None,
-    mask_name: str | None = None,
+    mask: str | None = None,
     emax: float | None = None,
     max_rows: int | None = None,
     downsample_how: str = "mean",
@@ -1890,7 +1890,7 @@ def plot_meth(
         the same quantity `catella.simulation.engine` treats as physical
         energy, on a color scale centered at zero. "energy" requires
         probabilities in [0, 1] (`data` or `data_name`) and cannot be
-        combined with `raw_which`/`mols`/`mask_name`.
+        combined with `raw_which`/`mols`/`mask`.
     exp : MethPrintExperiment, optional
         Experiment to read from, together with `regions` and exactly one
         of `raw_which`/`data_name`. Not combined with `data`.
@@ -1900,7 +1900,7 @@ def plot_meth(
     raw_which : {"test", "unmeth", "meth"}, optional
         Which raw table to plot per region. Calls
         `exp.to_dense(region, which=raw_which, mols=mols,
-        mask_name=mask_name)` internally.
+        mask=mask)` internally.
     data_name : str, optional
         Key of a dense array to plot per region, read from
         `exp.analysis[region][data_name]` (e.g., "meth_prob").
@@ -1908,7 +1908,7 @@ def plot_meth(
         Molecule index/indices to include; only with `raw_which`. See
         `MethPrintExperiment.to_dense`. With several regions, a dict keyed
         by region (regions not in it show all molecules).
-    mask_name : str, optional
+    mask : str, optional
         Dropout mask name to apply; only with `raw_which`. See
         `MethPrintExperiment.to_dense`.
     emax : float, optional
@@ -1984,9 +1984,9 @@ def plot_meth(
         If `value` is not "prob" or "energy"; if neither `data` nor
         `exp` and `regions` with exactly one of `raw_which`/`data_name`
         are given; if `data` is combined with any of `exp`/`regions`/
-        `raw_which`/`data_name`/`mols`/`mask_name`; if `mols` or
-        `mask_name` is given without `raw_which`; if "energy" is
-        combined with `raw_which`/`mols`/`mask_name`; if `emax` is given
+        `raw_which`/`data_name`/`mols`/`mask`; if `mols` or
+        `mask` is given without `raw_which`; if "energy" is
+        combined with `raw_which`/`mols`/`mask`; if `emax` is given
         with "prob"; if `mols` or `link_mat` is not a dict with
         several regions; if a str `link_mat` is given with `data` or no
         linkage is stored under it for a region; or if `coords` is given
@@ -2029,12 +2029,12 @@ def plot_meth(
             data,
             raw_which=raw_which,
             mols=mols,
-            mask_name=mask_name,
+            mask=mask,
             **kwargs,
         )
-    if any(v is not None for v in (raw_which, mols, mask_name)):
+    if any(v is not None for v in (raw_which, mols, mask)):
         raise ValueError(
-            'value="energy" does not support raw_which, mols or mask_name'
+            'value="energy" does not support raw_which, mols or mask'
         )
     return methplot.plot_meth_energy(data, emax=emax, **kwargs)
 
@@ -2090,7 +2090,7 @@ def sort_by_linkage(
     data_name: str | None = None,
     config_name: str | None = None,
     raw_which: str | None = None,
-    mask_name: str | None = None,
+    mask: str | None = None,
     store_link_mat: bool = True,
     link_mat_name: str | None = None,
     metric: str = "euclidean",
@@ -2138,10 +2138,10 @@ def sort_by_linkage(
     raw_which : {"test", "meth", "unmeth"}, optional
         Only used with `exp`. If given, clusters raw long-form data
         instead of an `exp.analysis` entry.
-    mask_name : str, optional
+    mask : str, optional
         Only used with `exp` and `raw_which`. If given, molecules
-        flagged as dropout by a prior `filter_dropout(mask_name=
-        mask_name)` call are all-nan rows.
+        flagged as dropout by a prior `filter_dropout(mask=
+        mask)` call are all-nan rows.
     store_link_mat : bool, default True
         Whether to also persist each region's linkage matrix into
         `.analysis[region][link_mat_name]`.
@@ -2168,7 +2168,7 @@ def sort_by_linkage(
     Raises
     ------
     ValueError
-        If neither or both of `dataset`/`exp` are given, if `mask_name`
+        If neither or both of `dataset`/`exp` are given, if `mask`
         is given with `dataset` or `config_name` with `exp`, or if both
         `data_name` and `config_name` are given.
     """
@@ -2189,13 +2189,13 @@ def sort_by_linkage(
     if regions is not None:
         kwargs["regions"] = regions
     if dataset is not None:
-        if mask_name is not None:
-            raise ValueError("'mask_name' is only used with 'exp'")
+        if mask is not None:
+            raise ValueError("'mask' is only used with 'exp'")
         return SimAnalysis().sort_by_linkage(
             dataset=dataset, config_name=config_name, **kwargs
         )
     if raw_which is not None:
         kwargs["raw_which"] = raw_which
-    if mask_name is not None:
-        kwargs["mask_name"] = mask_name
+    if mask is not None:
+        kwargs["mask"] = mask
     return MethPrintAnalysis().sort_by_linkage(exp=exp, **kwargs)

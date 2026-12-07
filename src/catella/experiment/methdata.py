@@ -1196,7 +1196,7 @@ class MethPrintExperiment:
         as_h5array=True,
         dtype=np.float64,
         batch_size=20000,
-        mask_name=None,
+        mask=None,
     ):
         """
         Convert a raw long-format methylation table to a dense
@@ -1223,11 +1223,11 @@ class MethPrintExperiment:
         batch_size : int, default 20000
             Number of molecules processed (and held in memory) per
             batch. Only used when `as_h5array` is True.
-        mask_name : str, optional
+        mask : str, optional
             If given, molecules flagged as dropout by a prior
-            `filter_dropout(mask_name=mask_name)` call for this
+            `filter_dropout(mask=mask)` call for this
             source are returned as all-NaN rows. Looked up as
-            `analysis[region][f"{which}_{mask_name}"]`.
+            `analysis[region][f"{which}_{mask}"]`.
 
         Returns
         -------
@@ -1274,8 +1274,8 @@ class MethPrintExperiment:
         all_pos = pd.Index(range(nbp))
 
         keep = None
-        if mask_name is not None:
-            keep = self._analysis[region][f"{which}_{mask_name}"][
+        if mask is not None:
+            keep = self._analysis[region][f"{which}_{mask}"][
                 "keep"
             ].to_numpy()
 
@@ -1424,7 +1424,7 @@ class MethPrintExperiment:
         thres_max: float = 1.0,
         unmapped_strand: str = "union",
         method: str = "separate",
-        mask_name: str = "dropout_mask",
+        mask: str = "kept",
         span: str = "full",
     ) -> None:
         """
@@ -1434,7 +1434,7 @@ class MethPrintExperiment:
         (per channel, on that molecule's own strand, within `span`,
         outside internal gaps) with no signal, and stores a keep/drop
         mask in `analysis`. Raw data is
-        never modified -- pass `mask_name` to `to_dense`/
+        never modified -- pass `mask` to `to_dense`/
         `MethPrintAnalysis.smooth`/`.meth_prob` to apply it downstream.
         A molecule with calls on both strands is measured on the sites
         of both strands.
@@ -1468,9 +1468,9 @@ class MethPrintExperiment:
             must clear `thres_min`/`thres_max` per channel.
             "aggregate": site counts pooled across channels into one
             fraction first. Irrelevant for a single channel.
-        mask_name : str, default "dropout_mask"
+        mask : str, default "kept"
             Key for the mask in `analysis[region]`, as
-            `f"{source}_{mask_name}"` -- a single-column DataFrame
+            `f"{source}_{mask}"` -- a single-column DataFrame
             with a boolean `keep` column, indexed by `mol_index`.
             A channel without positions to measure is skipped; a
             molecule without any is dropped.
@@ -1568,7 +1568,7 @@ class MethPrintExperiment:
                 # through the string block as literal "True"/"False"
                 # text -- and casting that back to bool makes every
                 # non-empty string truthy, silently breaking the mask.
-                self._analysis[region][f"{src}_{mask_name}"] = pd.DataFrame(
+                self._analysis[region][f"{src}_{mask}"] = pd.DataFrame(
                     {"keep": keep.astype(np.int8)}
                 )
 
@@ -1577,13 +1577,13 @@ class MethPrintExperiment:
         region: str,
         *,
         which: str = "test",
-        mask_name: str | None = "dropout_mask",
+        mask: str | None = "kept",
     ) -> np.ndarray:
         """
         Return whether each molecule is kept by a molecule filter.
 
         Reads the per-molecule flags that a filter stored in
-        `analysis[region]` under `f"{which}_{mask_name}"`, with a "keep"
+        `analysis[region]` under `f"{which}_{mask}"`, with a "keep"
         column; `filter_dropout` stores them this way.
 
         Parameters
@@ -1592,7 +1592,7 @@ class MethPrintExperiment:
             The region.
         which : {"test", "meth", "unmeth"}, default "test"
             The source of the molecules.
-        mask_name : str or None, default "dropout_mask"
+        mask : str or None, default "kept"
             The name under which the filter stored its flags, as passed
             to `filter_dropout`. If None, every molecule is kept.
 
@@ -1604,18 +1604,18 @@ class MethPrintExperiment:
         Raises
         ------
         KeyError
-            If no flags are stored under `mask_name` for `which` and
+            If no flags are stored under `mask` for `which` and
             `region`.
         """
-        if mask_name is None:
+        if mask is None:
             nmol = self.raw[region].sources[which].nmol
             return np.ones(nmol, dtype=bool)
-        key = f"{which}_{mask_name}"
+        key = f"{which}_{mask}"
         if key not in self.analysis[region]:
             raise KeyError(
                 f"'{key}' not found in analysis['{region}']; run "
                 "filter_dropout() for this source first, matching "
-                "mask_name"
+                "mask"
             )
         return self.analysis[region][key]["keep"].to_numpy().astype(bool)
 
@@ -1713,7 +1713,7 @@ class MethPrintExperiment:
         channels: str | list | None = None,
         regions: list | None = None,
         percentiles: float | list = (50,),
-        mask_name: str | None = None,
+        mask: str | None = None,
         batch_size: int = 20000,
         overwrite: bool = False,
         span: str = "full",
@@ -1735,8 +1735,8 @@ class MethPrintExperiment:
             Subset of `self.regions`. None (default) uses all.
         percentiles : float or list of float, default (50,)
             Dropout percentiles to report, each in [0, 100].
-        mask_name : str, optional
-            Mask from `filter_dropout(mask_name=...)`. Masked
+        mask : str, optional
+            Mask from `filter_dropout(mask=...)`. Masked
             molecules are left out of every column except
             `frac_masked_<src>`.
         batch_size : int, default 20000
@@ -1762,7 +1762,7 @@ class MethPrintExperiment:
               `frac_unmapped_<src>`: strand balance of kept molecules
               (`both`: calls on both strands).
             - `frac_masked_<src>`: share of molecules removed by
-              `mask_name` (0 without a mask).
+              `mask` (0 without a mask).
             - `frac_read_<src>`: mean share of the region read by kept
               molecules (read extent minus gaps). Not included without
               read extents (e.g. `wrap`).
@@ -1809,7 +1809,7 @@ class MethPrintExperiment:
             `refseq` or no test data, `span` is invalid, or `span` is
             "read" without read extents.
         KeyError
-            If `mask_name` is not found for some source.
+            If `mask` is not found for some source.
         """
         if "qc" in self._global_analysis and not overwrite:
             raise ValueError(
@@ -1823,7 +1823,7 @@ class MethPrintExperiment:
         rows = []
         for region in regions:
             rows += _region_qc_rows(
-                self, region, codes, qs, mask_name, batch_size, span
+                self, region, codes, qs, mask, batch_size, span
             )
         table = pd.DataFrame(rows)
         self._global_analysis["qc"] = table

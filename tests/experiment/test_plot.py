@@ -108,19 +108,19 @@ def test_plot_meth_prob_raises_when_data_and_exp_combined(methplot):
         )
 
 
-def test_plot_meth_prob_mask_name_forwarded(tmp_path):
+def test_plot_meth_prob_mask_forwarded(tmp_path):
     nbp, nmol = 5, 6
     exp = _raw_test_exp(nbp=nbp, nmol=nmol)
     keep = np.ones(nmol, dtype=bool)
     keep[0] = False
     exp.analysis["chr1"]["test_qc"] = pd.DataFrame({"keep": keep})
 
-    out_file = tmp_path / "methmap_mask_name.png"
+    out_file = tmp_path / "methmap_mask.png"
     MethPlot().plot_meth_prob(
         exp=exp,
         regions="chr1",
         raw_which="test",
-        mask_name="qc",
+        mask="qc",
         out_file=out_file,
         show=False,
     )

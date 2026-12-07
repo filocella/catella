@@ -220,7 +220,7 @@ class TestMask:
         )
         e = _load(tmp_path, test)
         e.filter_dropout(thres_max=0.5)
-        row = e.qc(mask_name="dropout_mask", percentiles=[100]).iloc[0]
+        row = e.qc(mask="kept", percentiles=[100]).iloc[0]
         assert row["nmol"] == 1
         assert row["frac_masked_test"] == pytest.approx(0.5)
         assert row["frac_plus_test"] == 0.0
@@ -229,7 +229,7 @@ class TestMask:
 
     def test_unknown_mask_raises(self, exp):
         with pytest.raises(KeyError):
-            exp.qc(mask_name="bogus")
+            exp.qc(mask="bogus")
 
 
 class TestStorage:

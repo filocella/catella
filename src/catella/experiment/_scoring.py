@@ -75,7 +75,7 @@ def _score_test_reads(
     fill_edge,
     norm_by_strand,
     batch_size,
-    mask_name,
+    mask,
     span,
     tmp_dir,
     q_thres=None,
@@ -96,7 +96,7 @@ def _score_test_reads(
         Eta per channel code; positions outside `channels` use 1.0.
     channels : iterable of int
         Channel codes actually assayed.
-    lnuc, fill_edge, norm_by_strand, batch_size, mask_name, span
+    lnuc, fill_edge, norm_by_strand, batch_size, mask, span
         As in `MethPrintAnalysis.model_prob`.
     tmp_dir : str or pathlib.Path
         Directory for the scratch file backing the result.
@@ -130,7 +130,7 @@ def _score_test_reads(
         ctx,
         assay,
         batch_size=batch_size,
-        mask_name=mask_name,
+        mask=mask,
         span=span,
         q_thres=q_thres,
     )

@@ -127,7 +127,7 @@ class TestIterReadSitesGaps:
         ctx, assay = _read_args()
         batches = _iter_read_sites(
             exp, "chr1", "test", ctx, assay,
-            batch_size=2, mask_name=None, span=span,
+            batch_size=2, mask=None, span=span,
         )
         return np.concatenate([b.read for b in batches], axis=0)
 
@@ -142,7 +142,7 @@ class TestIterReadSitesGaps:
 
 class TestIterReadSites:
     def _batches(
-        self, exp, *, batch_size=2, mask_name=None, span="full", q_thres=None
+        self, exp, *, batch_size=2, mask=None, span="full", q_thres=None
     ):
         ctx, assay = _read_args()
         return list(
@@ -153,7 +153,7 @@ class TestIterReadSites:
                 ctx,
                 assay,
                 batch_size=batch_size,
-                mask_name=mask_name,
+                mask=mask,
                 span=span,
                 q_thres=q_thres,
             )
@@ -180,7 +180,7 @@ class TestIterReadSites:
 
     def test_q_thres_keeps_unread_sites_nan(self):
         exp, keep = self._masked_experiment()
-        batches = self._batches(exp, mask_name="dm", q_thres=0.5)
+        batches = self._batches(exp, mask="dm", q_thres=0.5)
         q = np.concatenate([b.q for b in batches], axis=0)
         assert np.isnan(q[~keep]).all()
 
@@ -209,7 +209,7 @@ class TestIterReadSites:
     @pytest.mark.parametrize("span", ["full", "calls"])
     def test_masked_molecules_read_no_site(self, span):
         exp, keep = self._masked_experiment()
-        batches = self._batches(exp, mask_name="dm", span=span)
+        batches = self._batches(exp, mask="dm", span=span)
         q = np.concatenate([b.q for b in batches], axis=0)
         read = np.concatenate([b.read for b in batches], axis=0)
         called = np.concatenate([b.called for b in batches], axis=0)
@@ -220,7 +220,7 @@ class TestIterReadSites:
     @pytest.mark.parametrize("span", ["full", "calls"])
     def test_kept_molecules_ignore_mask(self, span):
         exp, keep = self._masked_experiment()
-        masked = self._batches(exp, mask_name="dm", span=span)
+        masked = self._batches(exp, mask="dm", span=span)
         plain = self._batches(exp, span=span)
         q_masked = np.concatenate([b.q for b in masked], axis=0)
         q_plain = np.concatenate([b.q for b in plain], axis=0)
@@ -228,13 +228,13 @@ class TestIterReadSites:
 
     def test_masked_molecules_are_not_blank(self):
         exp, keep = self._masked_experiment()
-        batches = self._batches(exp, mask_name="dm")
+        batches = self._batches(exp, mask="dm")
         blank = np.concatenate([b.blank for b in batches])
         assert not blank[~keep].any()
 
     def test_missing_mask_raises(self):
         with pytest.raises(KeyError):
-            self._batches(_experiment(), mask_name="nonexistent")
+            self._batches(_experiment(), mask="nonexistent")
 
     def test_duplicate_rows_raise(self):
         exp = _experiment(rows=_ROWS + [(0, 0, 0.99)])

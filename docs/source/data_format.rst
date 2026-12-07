@@ -316,7 +316,7 @@ Common ``analysis[region]`` keys produced by the processing pipeline:
        The rates are ``NaN`` at positions without an assayable
        context; ``theta[theta.channel != "none"]`` or
        ``theta.dropna()`` gives the compact table.
-   * - ``<source>_<mask_name>`` (default ``dropout_mask``)
+   * - ``<source>_<mask>`` (default ``kept``)
      - DataFrame with an ``int8`` ``keep`` column (0/1), one row per
        molecule, from ``filter_dropout``.
    * - ``<data_name>_linkage``
@@ -334,7 +334,7 @@ Common ``global_analysis`` keys:
    * - ``<smoothed_name>_params``
      - DataFrame (1 row): ``lwin`` (``lnuc`` in older files),
        ``nan_method``, ``fill_edge``,
-       ``mask_name``.
+       ``mask``.
    * - ``<prob_name>_eta``
      - DataFrame (1 row): ``eta_<channel>`` per selected channel
        (e.g. ``eta_A``, ``eta_GCH``, ``eta_HCG``, ``eta_GCG``, or
@@ -349,7 +349,7 @@ Common ``global_analysis`` keys:
        selected channel names), ``eta_max_lag``, ``nu`` and
        ``rho_leak`` (nan when fitted), ``min_rel_contrast``,
        ``lnuc``, ``lbin``, ``max_iters``, ``tol``, ``fill_edge``, ``norm_by_strand``,
-       ``mask_name``).
+       ``mask``).
    * - ``<prob_name>_calib``
      - DataFrame, one row per region (and, if ``norm_by_strand``,
        per strand, adding a ``strand`` column): ``region``,

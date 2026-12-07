@@ -129,14 +129,14 @@ class TestSortByLinkage:
 
         assert "test_linkage" in exp.analysis["chr1"]
 
-    def test_experiment_dispatch_with_mask_name(self):
+    def test_experiment_dispatch_with_mask(self):
         exp = _make_experiment()
         keep = np.zeros(6, dtype=bool)
         keep[0] = True
         exp.analysis["chr1"]["test_drop"] = pd.DataFrame({"keep": keep})
 
         link_mats = catella.sort_by_linkage(
-            exp=exp, raw_which="test", mask_name="drop", fill_nan="mean"
+            exp=exp, raw_which="test", mask="drop", fill_nan="mean"
         )
 
         assert len(link_mats["chr1"]) == 5
@@ -156,10 +156,10 @@ class TestSortByLinkage:
                 exp=_make_experiment(), config_name="best_match"
             )
 
-    def test_mask_name_with_dataset_raises(self, tmp_path):
+    def test_mask_with_dataset_raises(self, tmp_path):
         dataset = _make_dataset(tmp_path)
         with pytest.raises(ValueError):
-            catella.sort_by_linkage(dataset=dataset, mask_name="drop")
+            catella.sort_by_linkage(dataset=dataset, mask="drop")
 
     def test_store_link_mat_false_skips_persistence(self, tmp_path):
         dataset = _make_dataset(tmp_path)
@@ -268,8 +268,8 @@ class TestFilterDropout:
         expected.filter_dropout(thres_max=0.5)
 
         np.testing.assert_array_equal(
-            exp.analysis["chr1"]["test_dropout_mask"]["keep"].to_numpy(),
-            expected.analysis["chr1"]["test_dropout_mask"]["keep"].to_numpy(),
+            exp.analysis["chr1"]["test_kept"]["keep"].to_numpy(),
+            expected.analysis["chr1"]["test_kept"]["keep"].to_numpy(),
         )
 
     def test_regions_forwarded(self):
@@ -294,7 +294,7 @@ class TestFilterDropout:
             nmol=6, nbp=nbp, seed=3, refseq="A" * nbp, mtase=("A",)
         )
         catella.filter_dropout(exp, thres_max=0.5)
-        assert "test_dropout_mask" in exp.analysis["chr1"]
+        assert "test_kept" in exp.analysis["chr1"]
 
 
 class TestPlotDropoutEcdf:
@@ -368,15 +368,15 @@ class TestComputeEmpiricalProb:
         catella.compute_empirical_prob(exp, lnuc=3)
         assert "meth_prob" in exp.analysis["chr1"]
 
-    def test_mask_name_excludes_dropped_molecules(self):
+    def test_mask_excludes_dropped_molecules(self):
         exp = _make_experiment(nmol=6, nbp=10, seed=3)
         keep = np.array([1, 0, 1, 0, 1, 0], dtype=np.int8)
-        exp.analysis["chr1"]["test_dropout_mask"] = pd.DataFrame(
+        exp.analysis["chr1"]["test_kept"] = pd.DataFrame(
             {"keep": keep}
         )
 
         catella.compute_empirical_prob(
-            exp=exp, lnuc=3, mask_name="dropout_mask"
+            exp=exp, lnuc=3, mask="kept"
         )
 
         # Last lnuc-1 columns have no full window to summarize and
@@ -569,14 +569,14 @@ class TestEstimateStartTemp:
         )
         assert a == pytest.approx(b)
 
-    def test_mask_name_excludes_dropped_molecules(self):
+    def test_mask_excludes_dropped_molecules(self):
         exp = _make_experiment(nmol=6, nbp=4, seed=5)
         rng = np.random.default_rng(3)
         known = rng.uniform(0.4, 0.6, size=(6, 4))
         known[0] = 0.001  # extreme outlier molecule
         exp.analysis["chr1"]["meth_prob"] = pd.DataFrame(known)
         keep = np.array([0, 1, 1, 1, 1, 1], dtype=np.int8)
-        exp.analysis["chr1"]["test_dropout_mask"] = pd.DataFrame(
+        exp.analysis["chr1"]["test_kept"] = pd.DataFrame(
             {"keep": keep}
         )
 
@@ -585,7 +585,7 @@ class TestEstimateStartTemp:
             percentile=90.0,
             percentile_sample_size=100,
             seed=0,
-            mask_name="dropout_mask",
+            mask="kept",
         )
         unmasked = catella.estimate_start_temp(
             exp, percentile=90.0, percentile_sample_size=100, seed=0
@@ -599,7 +599,7 @@ class TestEstimateStartTemp:
         exp = _make_experiment(nmol=6, nbp=4, seed=5)
         exp.analysis["chr1"]["meth_prob"] = pd.DataFrame(np.full((6, 4), 0.5))
         with pytest.raises(KeyError):
-            catella.estimate_start_temp(exp, mask_name="missing")
+            catella.estimate_start_temp(exp, mask="missing")
 
     def test_nan_and_inf_logit_values_do_not_raise(self):
         exp = _make_experiment(nmol=4, nbp=3, seed=5)

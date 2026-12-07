@@ -512,7 +512,7 @@ class SimManager:
         max_nmol: int | None = None,
         seed: int | None = None,
         batch_size: int = 20000,
-        mask_name: str | None = None,
+        mask: str | None = None,
         llink_evid_name: str | None = None,
         fill_nan: str | float | None = None,
         occupy_read_ends: bool = True,
@@ -556,9 +556,9 @@ class SimManager:
             Seed for the random sample of `max_nmol`.
         batch_size : int, default 20000
             Number of molecules read (and held in memory) per batch.
-        mask_name : str, optional
+        mask : str, optional
             If given, excludes molecules dropped by
-            `filter_dropout(mask_name=mask_name)` on the "test" source,
+            `filter_dropout(mask=mask)` on the "test" source,
             without modifying `exp`.
         llink_evid_name : str, optional
             If given, stores the evidence of each candidate in
@@ -588,7 +588,7 @@ class SimManager:
         TypeError
             If `settings` is neither a path nor a SimSettings object.
         KeyError
-            If `prob_name` or the mask of `mask_name` is missing for a
+            If `prob_name` or the mask named `mask` is missing for a
             region.
 
         Warns
@@ -613,7 +613,7 @@ class SimManager:
             max_nmol=max_nmol,
             seed=seed,
             batch_size=batch_size,
-            mask_name=mask_name,
+            mask=mask,
             nworker=self.nworker,
             llink_evid_name=llink_evid_name,
             fill_nan=fill_nan,
@@ -630,7 +630,7 @@ class SimManager:
         batch_size: int = 20000,
         percentile_sample_size: int = 100000,
         seed: int | None = None,
-        mask_name: str | None = None,
+        mask: str | None = None,
     ) -> float:
         """
         Estimate a data-driven `SimSettings.start_temp` value.
@@ -662,9 +662,9 @@ class SimManager:
             `regions`, used to estimate the percentile.
         seed : int, optional
             Seed for the random number generator used for subsampling.
-        mask_name : str, optional
+        mask : str, optional
             If given, excludes molecules dropped by
-            `filter_dropout(mask_name=mask_name)` on the "test" source,
+            `filter_dropout(mask=mask)` on the "test" source,
             without modifying `exp`.
 
         Returns
@@ -675,7 +675,7 @@ class SimManager:
         Raises
         ------
         KeyError
-            If `mask_name` is given but no matching mask is found for a
+            If `mask` is given but no matching mask is found for a
             region's "test" source.
         """
         if isinstance(regions, str):
@@ -695,8 +695,8 @@ class SimManager:
             if isinstance(arr, pd.DataFrame):
                 arr = arr.to_numpy()
             keep = None
-            if mask_name is not None:
-                keep = exp.is_kept(region, mask_name=mask_name)
+            if mask is not None:
+                keep = exp.is_kept(region, mask=mask)
             n_total = arr.shape[0]
             if n_total == 0:
                 continue

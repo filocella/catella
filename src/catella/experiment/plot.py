@@ -133,7 +133,7 @@ class MethPlot:
         raw_which: str | None = None,
         data_name: str | None = None,
         mols=None,
-        mask_name: str | None = None,
+        mask: str | None = None,
         max_rows: int | None = None,
         downsample_how: str = "mean",
         vmin: float | None = None,
@@ -175,7 +175,7 @@ class MethPlot:
         raw_which : {"test", "unmeth", "meth"}, optional
             Which raw table to plot per region. Calls
             `exp.to_dense(region, which=raw_which, mols=mols,
-            mask_name=mask_name)` internally.
+            mask=mask)` internally.
         data_name : str, optional
             Key of a dense array to plot per region, read from
             `exp.analysis[region][data_name]` (e.g., "meth_prob").
@@ -183,7 +183,7 @@ class MethPlot:
             Molecule index/indices to include; only with `raw_which`.
             See `MethPrintExperiment.to_dense`. With several regions, a
             dict keyed by region (regions not in it show all molecules).
-        mask_name : str, optional
+        mask : str, optional
             Dropout mask name to apply; only with `raw_which`. See
             `MethPrintExperiment.to_dense`.
         max_rows : int, optional
@@ -253,7 +253,7 @@ class MethPlot:
             with exactly one of `raw_which`/`data_name` are given, if
             `data` is combined
             with any of `exp`/`regions`/`raw_which`/`data_name`/`mols`/
-            `mask_name`, if `mols` or `mask_name` is given without
+            `mask`, if `mols` or `mask` is given without
             `raw_which`, if `regions` is empty, if `mols` or `link_mat`
             is not a dict with several regions, if `link_mat` is
             combined with `mols` or does not match the number of
@@ -283,7 +283,7 @@ class MethPlot:
             raw_which=raw_which,
             data_name=data_name,
             mols=mols,
-            mask_name=mask_name,
+            mask=mask,
             link_mat=link_mat,
         )
         try:
@@ -314,7 +314,7 @@ class MethPlot:
         raw_which,
         data_name,
         mols,
-        mask_name,
+        mask,
         link_mat,
     ):
         """
@@ -329,11 +329,11 @@ class MethPlot:
             (True if "data" is a `to_dense` result to close).
         """
         if data is not None:
-            given = (exp, regions, raw_which, data_name, mols, mask_name)
+            given = (exp, regions, raw_which, data_name, mols, mask)
             if any(v is not None for v in given):
                 raise ValueError(
                     "'exp'/'regions'/'raw_which'/'data_name'/'mols'/"
-                    "'mask_name' cannot be combined with 'data'"
+                    "'mask' cannot be combined with 'data'"
                 )
             if isinstance(link_mat, str):
                 raise ValueError(
@@ -353,8 +353,8 @@ class MethPlot:
                 "provide either 'data', or 'exp' and 'regions' with "
                 "exactly one of 'raw_which' and 'data_name'"
             )
-        if raw_which is None and (mols is not None or mask_name is not None):
-            raise ValueError("'mols' and 'mask_name' require 'raw_which'")
+        if raw_which is None and (mols is not None or mask is not None):
+            raise ValueError("'mols' and 'mask' require 'raw_which'")
         regions = _region_list(regions)
         mols = _per_region(mols, regions, "mols")
         if isinstance(link_mat, str):
@@ -370,7 +370,7 @@ class MethPlot:
                         nmol = 0 if source is None else source.nmol
                         link, sel = _leaf_order(link, nmol, sel)
                     matrix = exp.to_dense(
-                        region, which=raw_which, mols=sel, mask_name=mask_name
+                        region, which=raw_which, mols=sel, mask=mask
                     )
                 else:
                     matrix = exp.analysis[region][data_name]
@@ -629,7 +629,7 @@ class MethPlot:
             raw_which=None,
             data_name=data_name,
             mols=None,
-            mask_name=None,
+            mask=None,
             link_mat=link_mat,
         )
         for source in sources:

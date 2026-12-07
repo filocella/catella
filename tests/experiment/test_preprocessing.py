@@ -640,23 +640,23 @@ class TestEmpiricalProbResmooth:
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert prob.shape == (6, 10)
 
-    def test_mask_name_not_required_to_match_smooth(self):
-        # mask_name is reapplied fresh every call, independent of what
+    def test_mask_not_required_to_match_smooth(self):
+        # mask is reapplied fresh every call, independent of what
         # smooth() itself used -- not a "stale smoothing" mismatch.
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
-        exp.analysis["chr1"]["test_dropout_mask"] = pd.DataFrame(
+        exp.analysis["chr1"]["test_kept"] = pd.DataFrame(
             {"keep": [True, False, True, True]}
         )
         ana = MethPrintAnalysis()
         ana.smooth(
             lwin=2, exp=exp, nan_method="none", batch_size=100
-        )  # no mask_name
+        )  # no mask
         ana.empirical_prob(
             exp=exp,
             lnuc=2,
             batch_size=100,
             percentile_sample_size=1000,
-            mask_name="dropout_mask",
+            mask="kept",
         )
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert np.isnan(prob[1]).all()
@@ -665,20 +665,20 @@ class TestEmpiricalProbResmooth:
 class TestMaskName:
     def test_smooth_nans_masked_rows(self):
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
-        exp.analysis["chr1"]["test_dropout_mask"] = pd.DataFrame(
+        exp.analysis["chr1"]["test_kept"] = pd.DataFrame(
             {"keep": [True, False, True, False]}
         )
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=2, exp=exp, batch_size=100, mask_name="dropout_mask")
+        ana.smooth(lwin=2, exp=exp, batch_size=100, mask="kept")
         arr = exp.analysis["chr1"]["test_smoothed"].to_numpy()
         assert np.isnan(arr[1]).all()
         assert np.isnan(arr[3]).all()
         assert not np.isnan(arr[0]).all()
         assert not np.isnan(arr[2]).all()
 
-    def test_smooth_no_mask_name_unaffected(self):
+    def test_smooth_no_mask_unaffected(self):
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
-        exp.analysis["chr1"]["test_dropout_mask"] = pd.DataFrame(
+        exp.analysis["chr1"]["test_kept"] = pd.DataFrame(
             {"keep": [True, False, True, False]}
         )
         ana = MethPrintAnalysis()
@@ -691,12 +691,12 @@ class TestMaskName:
         ana = MethPrintAnalysis()
         with pytest.raises(KeyError):
             ana.smooth(
-                lwin=2, exp=exp, batch_size=100, mask_name="nonexistent"
+                lwin=2, exp=exp, batch_size=100, mask="nonexistent"
             )
 
     def test_meth_prob_masks_test_output(self):
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
-        exp.analysis["chr1"]["test_dropout_mask"] = pd.DataFrame(
+        exp.analysis["chr1"]["test_kept"] = pd.DataFrame(
             {"keep": [True, False, True, False]}
         )
         ana = MethPrintAnalysis()
@@ -705,7 +705,7 @@ class TestMaskName:
             lnuc=2,
             batch_size=100,
             percentile_sample_size=1000,
-            mask_name="dropout_mask",
+            mask="kept",
         )
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert np.isnan(prob[1]).all()
@@ -714,16 +714,16 @@ class TestMaskName:
     def test_meth_prob_masks_even_when_smooth_ran_unmasked_first(self):
         # Regression test: meth_prob only triggers smooth() itself when
         # no smoothed array exists yet. If smooth() already ran without
-        # a mask, meth_prob(mask_name=...) must still mask its output
+        # a mask, meth_prob(mask=...) must still mask its output
         # by applying the mask directly, not just by forwarding.
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
-        exp.analysis["chr1"]["test_dropout_mask"] = pd.DataFrame(
+        exp.analysis["chr1"]["test_kept"] = pd.DataFrame(
             {"keep": [True, False, True, True]}
         )
         ana = MethPrintAnalysis()
         ana.smooth(
             lwin=2, exp=exp, nan_method="none", batch_size=100
-        )  # no mask_name
+        )  # no mask
         smoothed_before = exp.analysis["chr1"]["test_smoothed"].to_numpy()
         assert not np.isnan(smoothed_before[1]).all()
 
@@ -732,7 +732,7 @@ class TestMaskName:
             lnuc=2,
             batch_size=100,
             percentile_sample_size=1000,
-            mask_name="dropout_mask",
+            mask="kept",
         )
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert np.isnan(prob[1]).all()
@@ -782,13 +782,13 @@ class TestMaskName:
         exp_masked = MethPrintExperiment._create(
             _raw_data={"chr1": raw_masked}
         )
-        exp_masked.analysis["chr1"]["test_dropout_mask"] = pd.DataFrame(
+        exp_masked.analysis["chr1"]["test_kept"] = pd.DataFrame(
             {"keep": [True]}
         )
-        exp_masked.analysis["chr1"]["meth_dropout_mask"] = pd.DataFrame(
+        exp_masked.analysis["chr1"]["meth_kept"] = pd.DataFrame(
             {"keep": [False, True]}
         )
-        exp_masked.analysis["chr1"]["unmeth_dropout_mask"] = pd.DataFrame(
+        exp_masked.analysis["chr1"]["unmeth_kept"] = pd.DataFrame(
             {"keep": [True]}
         )
 
@@ -819,7 +819,7 @@ class TestMaskName:
             lnuc=1,
             batch_size=100,
             percentile_sample_size=1000,
-            mask_name="dropout_mask",
+            mask="kept",
         )
         ana.empirical_prob(
             exp=exp_reference,
@@ -972,30 +972,30 @@ class TestSortByLinkage:
         _, want = utils.compute_linkage(smoothed)
         np.testing.assert_allclose(link_mats["chr1"], want)
 
-    def test_mask_name_works_with_and_without_fill_nan(self):
+    def test_mask_works_with_and_without_fill_nan(self):
         exp = _make_experiment(nmol=6, nbp=10)
         keep = np.array([i not in (1, 3) for i in range(6)])
         exp.analysis["chr1"]["meth_drop"] = pd.DataFrame({"keep": keep})
         ana = MethPrintAnalysis()
 
         link_mats = ana.sort_by_linkage(
-            exp=exp, raw_which="meth", mask_name="drop", batch_size=2
+            exp=exp, raw_which="meth", mask="drop", batch_size=2
         )
         assert np.isfinite(link_mats["chr1"]).all()
         link_mats = ana.sort_by_linkage(
             exp=exp,
             raw_which="meth",
-            mask_name="drop",
+            mask="drop",
             batch_size=2,
             fill_nan="mean",
         )
         assert len(link_mats["chr1"]) == 5
 
-    def test_mask_name_without_raw_which_raises(self):
+    def test_mask_without_raw_which_raises(self):
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
         with pytest.raises(ValueError):
-            ana.sort_by_linkage(exp=exp, mask_name="drop", batch_size=2)
+            ana.sort_by_linkage(exp=exp, mask="drop", batch_size=2)
 
     def test_fill_nan_avoids_crash_on_all_nan_row(self):
         exp = _make_experiment(nmol=5, nbp=6)
@@ -1285,7 +1285,7 @@ class TestModelProb:
         background = np.nanmean(prob[:, 0])
         assert planted < background
 
-    def test_mask_name_excludes_dropped_molecules(self):
+    def test_mask_excludes_dropped_molecules(self):
         exp = _make_footprint_experiment(
             with_controls=True,
             nmol=20,
@@ -1301,7 +1301,7 @@ class TestModelProb:
         exp.analysis["chr1"]["unmeth_drop"] = pd.DataFrame({"keep": keep_ctrl})
 
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7, mask_name="drop")
+        ana.model_prob(exp=exp, lnuc=30, batch_size=7, mask="drop")
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert np.isnan(prob[1]).all()
         assert np.isnan(prob[3]).all()
@@ -1313,7 +1313,7 @@ class TestModelProb:
         )
         ana = MethPrintAnalysis()
         with pytest.raises(KeyError):
-            ana.model_prob(exp=exp, lnuc=30, mask_name="nonexistent")
+            ana.model_prob(exp=exp, lnuc=30, mask="nonexistent")
 
     def test_closes_transient_scratch_files(self):
         # with_controls=False also exercises the no-control EM

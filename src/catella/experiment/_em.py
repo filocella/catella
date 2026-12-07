@@ -20,7 +20,7 @@ def _streamed_window_count(
     assay,
     lbin,
     batch_size,
-    mask_name,
+    mask,
     by_strand=False,
     channels=None,
     span="full",
@@ -53,7 +53,7 @@ def _streamed_window_count(
         Bin width (bp) of the non-overlapping windows.
     batch_size : int
         Number of molecules processed per batch.
-    mask_name : str or None
+    mask : str or None
         Forwarded to `_iter_read_sites`.
     by_strand : bool, default False
         If True, `K`/`N`/`codes` are accumulated separately per strand
@@ -65,9 +65,9 @@ def _streamed_window_count(
     span : {"full", "calls", "read"}, default "full"
         Forwarded to `_iter_read_sites`.
     profiles : dict, optional
-        Stratum (None, or "+"/"-" if `by_strand`) -> `(F, D, mask)`,
+        Stratum (None, or "+"/"-" if `by_strand`) -> `(F, D, sites)`,
         length-L rate profiles from the controls and the sites to
-        count. If given, only sites in `mask` are counted, and the
+        count. If given, only sites in `sites` are counted, and the
         per-window sums of `F` and `D` over the read sites are
         accumulated as well.
     q_thres : float, optional
@@ -117,7 +117,7 @@ def _streamed_window_count(
         ctx,
         assay,
         batch_size=batch_size,
-        mask_name=mask_name,
+        mask=mask,
         span=span,
         q_thres=q_thres,
     )
@@ -133,10 +133,10 @@ def _streamed_window_count(
                 q_k = np.nan_to_num(b.q[sel, :width], nan=0.0)[None]
                 w_k = _read_weights(b, assay, key)[sel, :width][None]
                 if profiles:
-                    F, D, mask = (
+                    F, D, sites = (
                         np.nan_to_num(a[:width]) for a in profiles[key]
                     )
-                    q_k, w_k = q_k * mask, w_k * mask
+                    q_k, w_k = q_k * sites, w_k * sites
                 sums = {"K": q_k, "N": w_k}
                 if profiles:
                     sums.update(SF=w_k * F, SD=w_k * D)

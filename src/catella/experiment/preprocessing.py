@@ -75,7 +75,7 @@ class MethPrintAnalysis:
         nan_method: str = "mean",
         fill_edge: float | str = np.nan,
         batch_size: int = 20000,
-        mask_name: str | None = None,
+        mask: str | None = None,
     ):
         """
         Smooth methylation signals across an experiment using a rolling
@@ -106,12 +106,12 @@ class MethPrintAnalysis:
             See `catella.mapping.CoordsTransform.fill_edge`.
         batch_size : int, default 20000
             Number of molecules processed (and held in memory) per batch.
-        mask_name : str, optional
+        mask : str, optional
             If given, molecules flagged as dropout by a prior
-            `MethPrintExperiment.filter_dropout(mask_name=mask_name)`
+            `MethPrintExperiment.filter_dropout(mask=mask)`
             call are set to all-NaN in the smoothed output, per
             source. Looked up as `exp.analysis[region][f"{source}_
-            {mask_name}"]`.
+            {mask}"]`.
 
         Raises
         ------
@@ -119,7 +119,7 @@ class MethPrintAnalysis:
             If `nan_method` is not "mean", "interpolate", or "none".
             If `fill_edge` is a literal float outside the data range.
         KeyError
-            If `mask_name` is given but no matching mask is found for
+            If `mask` is given but no matching mask is found for
             some source/region.
 
         Notes
@@ -143,7 +143,7 @@ class MethPrintAnalysis:
                     "lwin": lwin,
                     "nan_method": nan_method,
                     "fill_edge": fill_edge,
-                    "mask_name": mask_name or "",
+                    "mask": mask or "",
                 }
             ]
         )
@@ -161,8 +161,8 @@ class MethPrintAnalysis:
                     continue
                 source = raw.sources[src]
                 keep = (
-                    exp.is_kept(region, which=src, mask_name=mask_name)
-                    if mask_name is not None
+                    exp.is_kept(region, which=src, mask=mask)
+                    if mask is not None
                     else None
                 )
                 exp.analysis[region][f"{src}_{name}"] = _smooth_source(
@@ -188,7 +188,7 @@ class MethPrintAnalysis:
         batch_size: int = 20000,
         percentile_sample_size: int = 100000,
         seed: int | None = None,
-        mask_name: str | None = None,
+        mask: str | None = None,
         span: str = "full",
     ):
         """
@@ -257,13 +257,13 @@ class MethPrintAnalysis:
         seed : int, optional
             Seed for the random number generator used for percentile
             subsampling.
-        mask_name : str, optional
+        mask : str, optional
             If given, molecules flagged as dropout by a prior
-            `MethPrintExperiment.filter_dropout(mask_name=mask_name)`
+            `MethPrintExperiment.filter_dropout(mask=mask)`
             call are excluded (set to NaN) from the test signal and
             from control-based normalization statistics, per source --
             applied fresh on every call, regardless of whether this
-            call's `mask_name` matches what `smooth` itself last used.
+            call's `mask` matches what `smooth` itself last used.
             Also passed through to `smooth` if smoothing is triggered
             lazily.
         span : {"full", "calls", "read"}, default "full"
@@ -282,7 +282,7 @@ class MethPrintAnalysis:
             If `norm_by_strand` is True but molecules with unmapped strands
             ('.') or with calls on both strands exist.
         KeyError
-            If `mask_name` is given but no matching mask is found for
+            If `mask` is given but no matching mask is found for
             some source/region.
 
         Notes
@@ -301,7 +301,7 @@ class MethPrintAnalysis:
         }
         tmp_dir = exp.resolve_tmp_dir()
         lnuc = self._ensure_smoothed(
-            exp, lnuc, smoothed_name, resmooth, batch_size, mask_name
+            exp, lnuc, smoothed_name, resmooth, batch_size, mask
         )
         end_idx = -(lnuc - 1) if lnuc > 1 else None
         sample_kw = {
@@ -318,7 +318,7 @@ class MethPrintAnalysis:
             srcs = ("test", "meth", "unmeth") if has_controls else ("test",)
             arrs = {
                 src: _masked_smoothed(
-                    exp, region, src, smoothed_name, mask_name, batch_size
+                    exp, region, src, smoothed_name, mask, batch_size
                 )
                 for src in srcs
             }
@@ -368,13 +368,13 @@ class MethPrintAnalysis:
                     "norm_by_strand": norm_by_strand,
                     "fill_edge": fill_edge,
                     "span": span,
-                    "mask_name": mask_name or "",
+                    "mask": mask or "",
                 }
             ]
         )
 
     def _ensure_smoothed(
-        self, exp, lnuc, smoothed_name, resmooth, batch_size, mask_name
+        self, exp, lnuc, smoothed_name, resmooth, batch_size, mask
     ):
         """
         Smooth with `nan_method="none"` unless a matching cached result
@@ -386,7 +386,7 @@ class MethPrintAnalysis:
             The experiment object containing raw data and analysis maps.
         lnuc : int or None
             Requested window size; None uses the cached one.
-        smoothed_name, resmooth, batch_size, mask_name
+        smoothed_name, resmooth, batch_size, mask
             As in `empirical_prob`.
 
         Returns
@@ -425,7 +425,7 @@ class MethPrintAnalysis:
                 name=smoothed_name,
                 nan_method="none",
                 batch_size=batch_size,
-                mask_name=mask_name,
+                mask=mask,
             )
             return lnuc
 
@@ -437,7 +437,7 @@ class MethPrintAnalysis:
                 )
             if cached_params["nan_method"].iloc[0] != "none":
                 mismatched.append("nan_method")
-            # mask_name is not compared: it is reapplied to the output
+            # mask is not compared: it is reapplied to the output
             # on every call.
             if mismatched:
                 raise ValueError(
@@ -470,7 +470,7 @@ class MethPrintAnalysis:
         norm_by_strand: bool = False,
         span: str = "full",
         batch_size: int = 20000,
-        mask_name: str | None = None,
+        mask: str | None = None,
     ):
         """
         Convert multi-channel methylation footprinting calls into a
@@ -603,7 +603,7 @@ class MethPrintAnalysis:
             "calls" restricts each molecule to its first to last call;
             with base callers that omit confident canonical calls,
             this trims protected ends of the molecule. Pass the same
-            `span` to `filter_dropout` for a `mask_name`, or it may
+            `span` to `filter_dropout` for a `mask`, or it may
             drop partial reads. Under every span, sites
             inside internal gaps recorded by `load_raw` (see
             `min_gap`) are not read. Windows with no position inside
@@ -612,9 +612,9 @@ class MethPrintAnalysis:
         batch_size : int, default 20000
             Number of molecules processed (and held in memory) per
             batch.
-        mask_name : str, optional
+        mask : str, optional
             If given, molecules flagged as dropout by a prior
-            `MethPrintExperiment.filter_dropout(mask_name=mask_name)`
+            `MethPrintExperiment.filter_dropout(mask=mask)`
             call are excluded from rate calibration, eta estimation,
             and the output, per source.
 
@@ -632,7 +632,7 @@ class MethPrintAnalysis:
             True but molecules with unmapped strands ('.') or with calls
             on both strands exist.
         KeyError
-            If `mask_name` is given but no matching mask is found for
+            If `mask` is given but no matching mask is found for
             some source/region.
 
         Warns
@@ -699,7 +699,7 @@ class MethPrintAnalysis:
             "max_iters": max_iters,
             "tol": tol,
             "batch_size": batch_size,
-            "mask_name": mask_name,
+            "mask": mask,
             "norm_by_strand": norm_by_strand,
             "channels": channels,
             "span": span,
@@ -748,7 +748,7 @@ class MethPrintAnalysis:
                     "fill_edge": fill_edge,
                     "norm_by_strand": norm_by_strand,
                     "span": span,
-                    "mask_name": mask_name or "",
+                    "mask": mask or "",
                 }
             ]
         )
@@ -776,7 +776,7 @@ class MethPrintAnalysis:
                 fill_edge=fill_edge,
                 norm_by_strand=norm_by_strand,
                 batch_size=batch_size,
-                mask_name=mask_name,
+                mask=mask,
                 span=span,
                 tmp_dir=tmp_dir,
                 q_thres=q_thres,
@@ -799,7 +799,7 @@ class MethPrintAnalysis:
         regions: str | Iterable[str] | None = None,
         data_name: str = "test_smoothed",
         raw_which: str | None = None,
-        mask_name: str | None = None,
+        mask: str | None = None,
         store_link_mat: bool = True,
         link_mat_name: str | None = None,
         metric: str = "euclidean",
@@ -836,11 +836,11 @@ class MethPrintAnalysis:
             table instead of `exp.analysis`, via
             `exp.to_dense(region, which=raw_which)`. Takes priority
             over `data_name`.
-        mask_name : str, optional
+        mask : str, optional
             Only used with `raw_which`. If given, forwarded to
-            `exp.to_dense(region, which=raw_which, mask_name=mask_name)`
+            `exp.to_dense(region, which=raw_which, mask=mask)`
             so molecules flagged as dropout by a prior
-            `filter_dropout(mask_name=mask_name)` call are excluded
+            `filter_dropout(mask=mask)` call are excluded
             (returned as all-NaN rows).
         store_link_mat : bool, default True
             Whether to also persist each region's linkage matrix
@@ -874,14 +874,14 @@ class MethPrintAnalysis:
         Raises
         ------
         ValueError
-            If `mask_name` is given but `raw_which` is None.
+            If `mask` is given but `raw_which` is None.
         KeyError
             If `raw_which` is None, `data_name` is not `"test_smoothed"`
             (its default), and not found in `exp.analysis[region]` for
             some region.
         """
-        if mask_name is not None and raw_which is None:
-            raise ValueError("'mask_name' requires 'raw_which' to be given")
+        if mask is not None and raw_which is None:
+            raise ValueError("'mask' requires 'raw_which' to be given")
         regions = _normalize_regions(regions, default_regions=exp.regions)
         tmp_dir = exp.resolve_tmp_dir()
         link_mats = {}
@@ -894,7 +894,7 @@ class MethPrintAnalysis:
                     which=raw_which,
                     as_h5array=True,
                     batch_size=batch_size,
-                    mask_name=mask_name,
+                    mask=mask,
                 )
                 base_name = raw_which
                 owns_data = True

@@ -183,7 +183,7 @@ class TestEvidence:
         exp = _exp({"c": probs})
         keep = np.array([True, False] * 4)
         exp.analysis["c"]["test_dm"] = pd.DataFrame({"keep": keep})
-        got = _llink_evidence(exp, _settings(), llinks=[5], mask_name="dm")
+        got = _llink_evidence(exp, _settings(), llinks=[5], mask="dm")
         want = _llink_evidence(
             _exp({"c": probs[keep]}), _settings(), llinks=[5]
         )
@@ -195,7 +195,7 @@ class TestEvidence:
     def test_missing_mask_raises(self):
         with pytest.raises(KeyError):
             _llink_evidence(
-                _exp({"c": _random_probs()}), _settings(), mask_name="dm"
+                _exp({"c": _random_probs()}), _settings(), mask="dm"
             )
 
     def test_missing_prob_name_raises(self):
