@@ -825,6 +825,7 @@ def plot_dropout_ecdf(
     fontsize: float | None = None,
     show: bool = True,
     span: str = "full",
+    mask: str | None = None,
 ):
     """
     Plot the empirical CDF of dropout rate per group.
@@ -865,6 +866,10 @@ def plot_dropout_ecdf(
         Whether to display the plot using `plt.show()`.
     span : {"full", "calls", "read"}, default "full"
         As in `filter_dropout`.
+    mask : str, optional
+        If given, only the molecules this mask keeps are plotted. A
+        region whose mask keeps no test molecule is left out with a
+        warning.
 
     Returns
     -------
@@ -878,14 +883,19 @@ def plot_dropout_ecdf(
         As in `exp.dropout_fractions`; or if `regions` holds an
         unknown region or one with no matching entries in the result,
         or `split_by` is invalid.
+    KeyError
+        If `mask` is given but not found for some region.
     """
     regions = [regions] if isinstance(regions, str) else list(regions)
+    if mask is not None:
+        regions = list(exp._mask_regions(regions, mask))
     fractions = exp.dropout_fractions(
         which=which,
         channels=channels,
         regions=regions,
         unmapped_strand=unmapped_strand,
         span=span,
+        mask=mask,
     )
     methplot = _plotter(MethPlot, fontsize)
     return methplot.plot_dropout_ecdf(

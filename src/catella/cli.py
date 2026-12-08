@@ -534,6 +534,10 @@ def plot_dropout_ecdf(
         str,
         typer.Option(help="Molecule stretch counted: full, calls or read"),
     ] = "full",
+    mask: Annotated[
+        str | None,
+        typer.Option(help="Plot only the molecules this mask keeps"),
+    ] = None,
 ):
     """
     Plot the empirical CDF of dropout rate per group.
@@ -552,6 +556,7 @@ def plot_dropout_ecdf(
         fontsize=fontsize,
         show=show,
         span=span,
+        mask=mask,
     )
 
 

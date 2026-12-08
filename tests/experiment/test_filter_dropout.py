@@ -224,6 +224,22 @@ class TestThresholdRange:
         )
         return _load(tmp_path, refseq, rows, mtase="A")
 
+    def test_dropout_fractions_mask(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_dropout(thres_max=0.2)
+        full = exp.dropout_fractions()[("chr1", "test", "A")]
+        got = exp.dropout_fractions(mask="kept")[("chr1", "test", "A")]
+        keep = exp.masks["chr1"]["test_kept"]
+        assert len(got) == keep.sum() == 2
+        np.testing.assert_array_equal(got, full[keep])
+        exp.close()
+
+    def test_dropout_fractions_missing_mask_raises(self, tmp_path):
+        exp = self._make(tmp_path)
+        with pytest.raises(KeyError, match="mask 'kept' not found"):
+            exp.dropout_fractions(mask="kept")
+        exp.close()
+
     def test_range_keeps_only_middle_dropout(self, tmp_path):
         exp = self._make(tmp_path)
         # dropout fractions: mol_mid=0.5, mol_high=0.125, mol_full=0.0

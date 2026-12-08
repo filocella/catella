@@ -1977,6 +1977,7 @@ class MethPrintExperiment:
         regions: list | None = None,
         unmapped_strand: str = "union",
         span: str = "full",
+        mask: str | None = None,
     ) -> dict:
         """
         Return each molecule's dropout fraction (QC check).
@@ -2002,6 +2003,10 @@ class MethPrintExperiment:
             How to evaluate unmapped ('.') strand molecules.
         span : {"full", "calls", "read"}, default "full"
             As in `filter_dropout`.
+        mask : str, optional
+            If given, only the molecules this mask keeps (see `masks`)
+            are returned. A region whose mask keeps no test molecule
+            is skipped with a warning.
 
         Returns
         -------
@@ -2015,7 +2020,11 @@ class MethPrintExperiment:
         Raises
         ------
         ValueError
-            As in `filter_dropout`.
+            As in `filter_dropout`, or if `mask` keeps no test molecule
+            in any region.
+        KeyError
+            If `mask` is given but not found for some region; checked
+            before any work.
         """
         codes = self._resolve_dropout_channels(channels)
         regions = self._resolve_regions_subset(regions)
@@ -2026,6 +2035,7 @@ class MethPrintExperiment:
                 f"{unmapped_strand!r}"
             )
         _check_span(span)
+        regions = self._mask_regions(regions, mask)
 
         result = {}
         for region in regions:
@@ -2049,6 +2059,9 @@ class MethPrintExperiment:
                     span,
                 )
                 frac, pooled = _dropout_fracs(cov, names)
+                if mask is not None:
+                    keep = self.is_kept(region, which=src, mask=mask)
+                    frac, pooled = frac[:, keep], pooled[keep]
 
                 for i, name in enumerate(names):
                     result[(region, src, name)] = frac[i]

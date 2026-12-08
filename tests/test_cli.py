@@ -570,6 +570,28 @@ class TestPlotDropoutEcdf:
         assert result.exit_code == 0, result.output
         assert out_file.exists()
 
+    def test_mask_option(self, tmp_path):
+        raw_file, *_ = _load_raw_a_mtase(tmp_path)
+        filtered = runner.invoke(app, ["filter_dropout", str(raw_file)])
+        assert filtered.exit_code == 0, filtered.output
+
+        out_file = tmp_path / "dropout.png"
+        result = runner.invoke(
+            app,
+            [
+                "plot_dropout_ecdf",
+                str(raw_file),
+                "chr1",
+                "--mask",
+                "kept",
+                "--out-file",
+                str(out_file),
+                "--no-show",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        assert out_file.exists()
+
     def test_skips_regions_missing_refseq(self, tmp_path):
         # chr2 has no refseq; plotting chr1 must not touch it (before
         # the regions= restriction, dropout_fractions() always looped

@@ -318,6 +318,22 @@ class TestPlotDropoutEcdf:
                 self._make(), regions="chr1", which="meth", show=False
             )
 
+    def test_mask_writes_figure(self, tmp_path):
+        exp = self._make()
+        exp.masks["chr1"]["test_kept"] = [True, False] * 3
+        out_file = tmp_path / "ecdf.png"
+        catella.plot_dropout_ecdf(
+            exp, regions="chr1", mask="kept", out_file=out_file,
+            show=False,
+        )
+        assert out_file.exists()
+
+    def test_missing_mask_raises(self):
+        with pytest.raises(KeyError, match="mask 'kept' not found"):
+            catella.plot_dropout_ecdf(
+                self._make(), regions="chr1", mask="kept", show=False
+            )
+
 
 class TestQC:
     def _make(self):
