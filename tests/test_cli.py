@@ -422,6 +422,56 @@ class TestFilterDropout:
         assert reloaded.masks["chr1"]["test_kept"].all()
         assert not reloaded.masks["chr2"]["test_kept"].any()
 
+    def test_remove_writes_filtered_file(self, tmp_path):
+        rows = [
+            (f"m{m}", p, "chr1", "+", 0.5, "a")
+            for m in range(5)
+            for p in (range(10) if m < 2 else [0])
+        ]
+        test_file = tmp_path / "test.tsv"
+        write_tsv(test_file, rows)
+        chromsize = tmp_path / "sizes.tsv"
+        write_chromsize(chromsize, {"chr1": 10})
+        fasta_file = tmp_path / "ref.fa"
+        write_fasta(fasta_file, {"chr1": "A" * 10})
+        raw_file = tmp_path / "raw.h5"
+        exp = catella.load_raw(
+            chromsize=chromsize,
+            test_file=test_file,
+            fasta_file=fasta_file,
+            mtase="A",
+        )
+        exp.save(raw_file)
+        exp.close()
+
+        out = tmp_path / "filtered.h5"
+        result = runner.invoke(
+            app,
+            [
+                "filter_dropout",
+                str(raw_file),
+                "--thres-max",
+                "0.5",
+                "--remove",
+                "--out-file",
+                str(out),
+            ],
+        )
+        assert result.exit_code == 0, result.output
+
+        got = MethPrintExperiment.load(out)
+        assert list(got.raw["chr1"].test.mol_id) == ["m0", "m1"]
+        assert len(got.masks["chr1"]) == 0
+        assert len(MethPrintExperiment.load(raw_file).masks["chr1"]) == 0
+
+    def test_remove_requires_out_file(self, tmp_path):
+        raw_file, *_ = _load_raw_a_mtase(tmp_path)
+        result = runner.invoke(
+            app, ["filter_dropout", str(raw_file), "--remove"]
+        )
+        assert result.exit_code != 0
+        assert "--remove requires --out-file" in result.output
+
     def test_channels_option(self, tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
 

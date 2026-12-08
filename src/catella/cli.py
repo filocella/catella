@@ -359,10 +359,22 @@ def filter_dropout(
             help="Drop every molecule of regions not in --regions"
         ),
     ] = False,
+    remove: Annotated[
+        bool,
+        typer.Option(
+            help="Write only the kept molecules to --out-file (a new "
+            "file, without analysis or masks)"
+        ),
+    ] = False,
 ):
     """
     Flag molecules with poor coverage at methylatable positions.
     """
+    if remove and out_file is None:
+        raise typer.BadParameter(
+            "--remove requires --out-file; the source file is never "
+            "overwritten"
+        )
     exp = MethPrintExperiment.load(source_file)
     catella.filter_dropout(
         exp=exp,
@@ -377,7 +389,7 @@ def filter_dropout(
         span=span,
         drop_others=drop_others,
     )
-    exp.save(out_file)
+    exp.save(out_file, mask=mask if remove else None)
 
 
 @app.command(name="qc")

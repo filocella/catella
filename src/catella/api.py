@@ -687,7 +687,9 @@ def filter_dropout(
     """
     Flag molecules with poor coverage at methylatable positions.
 
-    Thin wrapper around `MethPrintExperiment.filter_dropout`.
+    Thin wrapper around `MethPrintExperiment.filter_dropout`. To write
+    a file without the dropped molecules, call
+    `exp.save(exp_file, mask=mask)` afterwards.
 
     Parameters
     ----------

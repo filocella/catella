@@ -1709,7 +1709,9 @@ class MethPrintExperiment:
         outside internal gaps) with no signal, and stores a keep/drop
         mask in `masks`. Raw data is
         never modified -- pass `mask` to `to_dense`/
-        `MethPrintAnalysis.smooth`/`.meth_prob` to apply it downstream.
+        `MethPrintAnalysis.smooth`/`.meth_prob` to apply it downstream,
+        or to `save(exp_file, mask=mask)` to write a file without the
+        dropped molecules.
         A molecule with calls on both strands is measured on the sites
         of both strands.
 
