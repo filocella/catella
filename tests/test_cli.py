@@ -2293,7 +2293,8 @@ class TestPlotOccup:
 
     @pytest.mark.parametrize("command", ["plot_occup", "plot_config"])
     @pytest.mark.parametrize(
-        ("flags", "dendro"), [([], True), (["--no-dendro"], False)]
+        ("flags", "dendro"),
+        [([], None), (["--dendro"], True), (["--no-dendro"], False)],
     )
     def test_dendro_option(
         self, tmp_path, monkeypatch, command, flags, dendro
@@ -2310,6 +2311,21 @@ class TestPlotOccup:
         )
         assert result.exit_code == 0, result.output
         assert seen["dendro"] is dendro
+
+    @pytest.mark.parametrize("command", ["plot_occup", "plot_config"])
+    def test_mask_option(self, tmp_path, monkeypatch, command):
+        dataset = _make_dataset(tmp_path, nmol=2, nbp=10)
+        seen = {}
+        monkeypatch.setattr(
+            catella, command, lambda *args, **kwargs: seen.update(kwargs)
+        )
+        result = runner.invoke(
+            app,
+            [command, "chr1", str(dataset._dataset_file), "--no-show",
+             "--mask", "kept"],
+        )
+        assert result.exit_code == 0, result.output
+        assert seen["mask"] == "kept"
 
     @pytest.mark.filterwarnings(
         "ignore:__array__ implementation doesn't accept a copy keyword"

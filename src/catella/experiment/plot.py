@@ -18,11 +18,13 @@ from catella._plotting import (
     _colorbar,
     _figsize,
     _finish,
+    _kept_ids,
     _leaf_order,
     _left_ylabels,
     _panel_grid,
     _position_xaxis,
     _region_starts,
+    _resolve_dendro,
     _share_xlim,
     _stored_link_mat,
     _warn_if_large,
@@ -76,46 +78,6 @@ def _coord_starts(coords, exp, regions):
     return [starts[r] for r in regions]
 
 
-def _kept_ids(exp, region, which, mask, ids, nmol):
-    """
-    Molecule ids of `ids` (all `nmol` if None) that `mask` keeps.
-
-    Parameters
-    ----------
-    exp : MethPrintExperiment
-        The plotted experiment.
-    region : str
-        Region identifier.
-    which : {"test", "meth", "unmeth"}
-        Source of the molecules.
-    mask : str
-        The mask name.
-    ids : int, sequence of int, or None
-        Molecule ids in display order (e.g. leaf order).
-    nmol : int
-        Number of molecules of `which`.
-
-    Returns
-    -------
-    np.ndarray
-        The kept ids, in the order of `ids`.
-
-    Raises
-    ------
-    ValueError
-        If no molecule is left.
-    """
-    ids = np.arange(nmol) if ids is None else np.atleast_1d(ids)
-    keep = exp.is_kept(region, which=which, mask=mask)
-    ids = ids[keep[ids]]
-    if not len(ids):
-        raise ValueError(
-            f"no molecules left to plot in region '{region}' after "
-            f"mask '{mask}'"
-        )
-    return ids
-
-
 def _check_test_rows(exp, region, data_name, matrix):
     """
     Check that `matrix` has one row per test molecule of `region`.
@@ -132,26 +94,6 @@ def _check_test_rows(exp, region, data_name, matrix):
             f"rows, but 'test' has {nmol} molecules; mask needs one row "
             "per test molecule"
         )
-
-
-def _resolve_dendro(dendro, mask, link_mat):
-    """
-    Resolve `dendro`: None draws the dendrogram unless `mask` is given.
-
-    Raises
-    ------
-    ValueError
-        If `dendro` is True with both `mask` and `link_mat`.
-    """
-    if dendro is None:
-        return mask is None
-    if dendro and mask is not None and link_mat is not None:
-        raise ValueError(
-            "dendro cannot be combined with mask, as the dendrogram "
-            "would include the molecules the mask removes; pass "
-            "dendro=False"
-        )
-    return dendro
 
 
 @dataclass(slots=True, kw_only=True)
@@ -466,9 +408,8 @@ class MethPlot:
                     if link is not None:
                         link, sel = _leaf_order(link, nmol, sel)
                     if mask is not None and source is not None:
-                        sel = _kept_ids(
-                            exp, region, raw_which, mask, sel, nmol
-                        )
+                        keep = exp.is_kept(region, which=raw_which, mask=mask)
+                        sel = _kept_ids(keep, sel, region, mask)
                     matrix = exp.to_dense(region, which=raw_which, mols=sel)
                 else:
                     matrix = exp.analysis[region][data_name]
@@ -477,9 +418,8 @@ class MethPlot:
                         link, order = _leaf_order(link, matrix.shape[0])
                     if mask is not None:
                         _check_test_rows(exp, region, data_name, matrix)
-                        order = _kept_ids(
-                            exp, region, "test", mask, order, matrix.shape[0]
-                        )
+                        keep = exp.is_kept(region, mask=mask)
+                        order = _kept_ids(keep, order, region, mask)
                     if order is not None:
                         matrix = np.asarray(matrix)[order]
                 sources.append(

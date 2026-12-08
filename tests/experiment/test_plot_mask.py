@@ -4,8 +4,8 @@ import catella
 import numpy as np
 import pandas as pd
 import pytest
-from catella._plotting import _leaf_order
-from catella.experiment.plot import MethPlot, _resolve_dendro
+from catella._plotting import _leaf_order, _resolve_dendro
+from catella.experiment.plot import MethPlot
 from scipy.cluster.hierarchy import linkage
 
 from tests._helpers.io import write_chromsize, write_fasta, write_tsv

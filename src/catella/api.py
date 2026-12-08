@@ -1423,6 +1423,7 @@ def plot_config(
     regions: str | Iterable[str],
     name: str | None = None,
     mols: Iterable[int] | dict | None = None,
+    mask: str | None = None,
     run: int | None = None,
     time: int | None = None,
     max_rows: int | None = None,
@@ -1432,7 +1433,7 @@ def plot_config(
     plot_mean: bool = False,
     plot_edata: bool = False,
     link_mat: np.ndarray | pd.DataFrame | dict | str | None = None,
-    dendro: bool = True,
+    dendro: bool | None = None,
     sharex: bool = False,
     coords: pd.DataFrame | None = None,
     figsize: tuple[float, float] | None = None,
@@ -1470,6 +1471,12 @@ def plot_config(
         Molecules to show, in this order (all if None). The y-axis counts
         rows, not molecule indices. With several regions, a dict keyed by
         region (regions not in it show all molecules).
+    mask : str, optional
+        Name of a mask in `dataset.masks` (stored as `f"test_{mask}"`,
+        e.g. copied from `exp.masks`); molecules it drops are left out,
+        after any `link_mat` ordering and before `max_rows`, so the
+        mean, energy and `exp` overlay cover the kept molecules only. A
+        region whose mask keeps no molecule is skipped with a warning.
     run : int, optional
         MCMC run or TM sample to show; 0 if None. Only used if `name` is
         None.
@@ -1507,9 +1514,10 @@ def plot_config(
         not in it are not sorted; extra keys are ignored). A str is the
         key the linkage of each region is stored under in
         `dataset.analysis`.
-    dendro : bool, default True
+    dendro : bool, optional
         Whether to draw the dendrogram of `link_mat`. If False, the rows
-        are still put in its leaf order.
+        are still put in its leaf order. None (default) draws it unless
+        `mask` is given; True with `mask` and `link_mat` raises.
     sharex : bool, default False
         If True, all panels span the length of the longest region, so they
         share one bp scale. If False, each panel spans its own region.
@@ -1559,14 +1567,17 @@ def plot_config(
         regions, if `link_mat` is combined with `mols` or does not match
         the number of molecules, if no linkage is stored under a str
         `link_mat` for a region, if `coords` does not match a region
-        (missing, other `nbp`, no coordinates, or folded with `wrap`), or
-        for invalid arguments of `extract_config`. With `exp`, also if
-        `meth_thres` or `overlay_alpha` is not in [0, 1], if rows would
-        be merged with "mean" or "max", or for invalid arguments of
+        (missing, other `nbp`, no coordinates, or folded with `wrap`),
+        for invalid arguments of `extract_config`, if `dendro` is True
+        with `mask` and `link_mat`, or if `mask` keeps no molecule in
+        any region or none of `mols`. With `exp`, also if `meth_thres`
+        or `overlay_alpha` is not in [0, 1], if rows would be merged
+        with "mean" or "max", or for invalid arguments of
         `SimAnalysis.extract_meth_occup`.
     KeyError
-        If no calls are stored under `name` for a region, or, with
-        `exp`, as in `SimAnalysis.extract_meth_occup`.
+        If no calls are stored under `name` for a region, if `mask` is
+        not found for a region, or, with `exp`, as in
+        `SimAnalysis.extract_meth_occup`.
     IndexError
         If a molecule or `run` is out of range.
 
@@ -1574,14 +1585,16 @@ def plot_config(
     -----
     UserWarning
         If rendering the plot is estimated to need more than 1 GB of
-        memory (pass `max_rows` or `mols` to reduce it), or if more than
-        10 regions are plotted in one figure.
+        memory (pass `max_rows` or `mols` to reduce it), if more than
+        10 regions are plotted in one figure, or if `mask` skips
+        regions.
     """
     return _plotter(SimPlot, fontsize).plot_config(
         dataset,
         regions=regions,
         name=name,
         mols=mols,
+        mask=mask,
         run=run,
         time=time,
         max_rows=max_rows,
@@ -1612,11 +1625,12 @@ def plot_occup(
     out_file: str | Path | None = None,
     occup_name: str = "occup",
     mols: Iterable[int] | dict | None = None,
+    mask: str | None = None,
     cmap: str | None = None,
     plot_mean: bool = False,
     plot_edata: bool = False,
     link_mat: np.ndarray | pd.DataFrame | dict | str | None = None,
-    dendro: bool = True,
+    dendro: bool | None = None,
     sharex: bool = False,
     coords: pd.DataFrame | None = None,
     figsize: tuple[float, float] | None = None,
@@ -1657,6 +1671,12 @@ def plot_occup(
         subset. If None (default), all molecules are shown. With several
         regions, a dict keyed by region (regions not in it show all
         molecules).
+    mask : str, optional
+        Name of a mask in `dataset.masks` (stored as `f"test_{mask}"`,
+        e.g. copied from `exp.masks`); molecules it drops are left out,
+        after any `link_mat` ordering, so the mean, energy and `exp`
+        overlay cover the kept molecules only. A region whose mask keeps
+        no molecule is skipped with a warning.
     cmap : str, optional
         Matplotlib colormap name to use for this plot. If None, the
         `SimPlot` default is used.
@@ -1664,7 +1684,7 @@ def plot_occup(
         Whether to plot the mean occupancy across the shown molecules
         (one value per bp, on a 0 to 1 scale) below the heatmap.
     plot_edata : bool, default False
-        Whether to plot the data energy, averaged across all
+        Whether to plot the data energy, averaged across the shown
         molecules, below the heatmap (and
         below the mean, if both are plotted).
     link_mat : np.ndarray, pd.DataFrame, dict, or str, optional
@@ -1676,9 +1696,10 @@ def plot_occup(
         `sort_by_linkage` (regions not in it are not sorted; extra keys
         are ignored). A str is the key the linkage of each region is
         stored under in `dataset.analysis`.
-    dendro : bool, default True
+    dendro : bool, optional
         Whether to draw the dendrogram of `link_mat`. If False, the rows
-        are still put in its leaf order.
+        are still put in its leaf order. None (default) draws it unless
+        `mask` is given; True with `mask` and `link_mat` raises.
     sharex : bool, default False
         If True, all panels span the length of the longest region, so
         they share one bp scale. If False, each panel spans its own
@@ -1722,18 +1743,22 @@ def plot_occup(
         If `regions` is empty, if the occupancy is missing and no `time`
         is provided for computation, if `mols` or `link_mat` is not a
         dict with several regions, if no linkage is stored under a str
-        `link_mat` for a region, or if `coords` does not match a
-        region (see `plot_config`). With `exp`, also if `meth_thres` or
-        `overlay_alpha` is not in [0, 1], or for invalid arguments of
+        `link_mat` for a region, if `coords` does not match a region
+        (see `plot_config`), if `dendro` is True with `mask` and
+        `link_mat`, or if `mask` keeps no molecule in any region or none
+        of `mols`. With `exp`, also if `meth_thres` or `overlay_alpha`
+        is not in [0, 1], or for invalid arguments of
         `SimAnalysis.extract_meth_occup`.
     KeyError
-        With `exp`, as in `SimAnalysis.extract_meth_occup`.
+        If `mask` is not found for a region, or, with `exp`, as in
+        `SimAnalysis.extract_meth_occup`.
 
     Warns
     -----
     UserWarning
-        If more than 10 regions are plotted in one figure, or if
-        rendering is estimated to need more than 1 GB of memory.
+        If more than 10 regions are plotted in one figure, if rendering
+        is estimated to need more than 1 GB of memory, or if `mask`
+        skips regions.
 
     Notes
     -----
@@ -1747,6 +1772,7 @@ def plot_occup(
         time=time,
         occup_name=occup_name,
         mols=mols,
+        mask=mask,
         cmap=cmap,
         out_file=out_file,
         plot_mean=plot_mean,

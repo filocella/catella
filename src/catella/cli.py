@@ -52,10 +52,19 @@ _Figsize = Annotated[
 ]
 
 _Dendro = Annotated[
-    bool,
+    bool | None,
     typer.Option(
         help="Draw the dendrogram of --link-mat; rows stay sorted "
-        "either way"
+        "either way (default: draw unless --mask)"
+    ),
+]
+
+# Option of the simulation plots: a mask of the dataset
+_SimMask = Annotated[
+    str | None,
+    typer.Option(
+        help="Mask name in the dataset's masks; leave out the molecules "
+        "it drops"
     ),
 ]
 
@@ -1239,6 +1248,7 @@ def plot_config(
         list[int] | None,
         typer.Option(help="Molecule index to display (repeatable)"),
     ] = None,
+    mask: _SimMask = None,
     run: Annotated[
         int | None, typer.Option(help="MCMC run or TM sample (default 0)")
     ] = None,
@@ -1269,7 +1279,7 @@ def plot_config(
             "the rows by and draw as a dendrogram"
         ),
     ] = None,
-    dendro: _Dendro = True,
+    dendro: _Dendro = None,
     out_file: Annotated[
         Path | None,
         typer.Option(
@@ -1300,6 +1310,7 @@ def plot_config(
         regions=regions,
         name=name,
         mols=mols,
+        mask=mask,
         run=run,
         time=time,
         max_rows=max_rows,
@@ -1356,6 +1367,7 @@ def plot_occup(
         list[int] | None,
         typer.Option(help="Molecule index to display (repeatable)"),
     ] = None,
+    mask: _SimMask = None,
     cmap: Annotated[
         str | None, typer.Option(help="Matplotlib colormap name")
     ] = None,
@@ -1372,7 +1384,7 @@ def plot_occup(
             "the rows by and draw as a dendrogram"
         ),
     ] = None,
-    dendro: _Dendro = True,
+    dendro: _Dendro = None,
     sharex: Annotated[
         bool,
         typer.Option(help="Put all panels on the longest region's scale"),
@@ -1398,6 +1410,7 @@ def plot_occup(
         out_file=out_file,
         occup_name=occup_name,
         mols=mols,
+        mask=mask,
         cmap=cmap,
         plot_mean=plot_mean,
         plot_edata=plot_edata,
@@ -1505,13 +1518,7 @@ def plot_meth(
             "the rows by and draw as a dendrogram"
         ),
     ] = None,
-    dendro: Annotated[
-        bool | None,
-        typer.Option(
-            help="Draw the dendrogram of --link-mat; rows stay sorted "
-            "either way (default: draw unless --mask)"
-        ),
-    ] = None,
+    dendro: _Dendro = None,
     sharex: Annotated[
         bool,
         typer.Option(help="Put all panels on the widest region's scale"),

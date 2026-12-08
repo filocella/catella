@@ -116,6 +116,62 @@ def _leaf_order(link_mat, nrow, mols=None):
     return link_mat, order
 
 
+def _kept_ids(keep, ids, region, mask):
+    """
+    Molecule ids of `ids` (all if None) that `keep` flags, in order.
+
+    Parameters
+    ----------
+    keep : np.ndarray
+        Bool keep flags, one per molecule.
+    ids : int, sequence of int, or None
+        Molecule ids in display order (e.g. leaf order).
+    region : str
+        Region identifier, for the error message.
+    mask : str
+        The mask name, for the error message.
+
+    Returns
+    -------
+    np.ndarray
+        The kept ids, in the order of `ids`.
+
+    Raises
+    ------
+    ValueError
+        If no molecule is left.
+    """
+    keep = np.asarray(keep, dtype=bool)
+    ids = np.arange(len(keep)) if ids is None else np.atleast_1d(ids)
+    ids = ids[keep[ids]]
+    if not len(ids):
+        raise ValueError(
+            f"no molecules left to plot in region '{region}' after "
+            f"mask '{mask}'"
+        )
+    return ids
+
+
+def _resolve_dendro(dendro, mask, link_mat):
+    """
+    Resolve `dendro`: None draws the dendrogram unless `mask` is given.
+
+    Raises
+    ------
+    ValueError
+        If `dendro` is True with both `mask` and `link_mat`.
+    """
+    if dendro is None:
+        return mask is None
+    if dendro and mask is not None and link_mat is not None:
+        raise ValueError(
+            "dendro cannot be combined with mask, as the dendrogram "
+            "would include the molecules the mask removes; pass "
+            "dendro=False"
+        )
+    return dendro
+
+
 def _stored_link_mat(analysis, name, regions):
     """
     Read the linkage matrix stored under `name` for each region.
