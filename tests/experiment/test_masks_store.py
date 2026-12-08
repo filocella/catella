@@ -11,7 +11,6 @@ from catella.experiment.methdata import MethPrintExperiment
 
 from tests._helpers.exp import make_meth_exp
 from tests._helpers.io import make_test_rows, write_chromsize, write_tsv
-from tests._helpers.sim import make_dataset
 
 NMOL = {("chr1", "test"): 4, ("chr2", "test"): 3}
 NMOL.update({("chr1", "unmeth"): 2, ("chr2", "unmeth"): 2})
@@ -151,11 +150,6 @@ class TestSaveLoad:
             assert "masks" in f
             assert "masks.new" not in f
 
-    def test_simulation_save_has_no_masks_group(self, tmp_path):
-        dataset = make_dataset(tmp_path)
-        dataset.save()
-        with h5py.File(dataset._dataset_file, "r") as f:
-            assert "masks" not in f
 
 
 class TestIsKeptFallback:

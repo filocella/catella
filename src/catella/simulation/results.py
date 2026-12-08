@@ -5,7 +5,7 @@ import weakref
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 from threading import Semaphore
 from types import MappingProxyType
@@ -18,11 +18,17 @@ from catella import h5_utils
 from catella._analysis_io import (
     _analysis_group,
     _read_entries,
+    _read_masks,
     _save_analysis,
 )
 from catella._dataclasses import _add_frozen_properties, _init_frozen_fields
 from catella._regions import _normalize_regions
-from catella.containers import DataclassPublicProxy, DataFrameMap, FixedKeyMap
+from catella.containers import (
+    DataclassPublicProxy,
+    DataFrameMap,
+    FixedKeyMap,
+    MaskMap,
+)
 from catella.simulation._inputs import _check_fill_nan
 from catella.simulation._io import (
     SimFileMapper,
@@ -401,6 +407,11 @@ def _read_tm_sample(combined_file: str | Path, run: int) -> SimTMData:
     return SimTMData._create(**_tm_sample_fields(arrays, run))
 
 
+def _test_nmol(nmol, source):
+    """Number of molecules of `source`; a dataset only has "test"."""
+    return nmol if source == "test" else None
+
+
 def _checked_spanned(value, nmol, region):
     """
     Check one region's spanned intervals and make them read-only.
@@ -535,6 +546,7 @@ class SimDataset:
     _file_map: SimFileMapper
     _analysis: Mapping[str, DataFrameMap]
     _global_analysis: DataFrameMap
+    _masks: Mapping[str, MaskMap]
     _raw_accessor: SimDataAccessor
     _tmp_dir: str | None
     _finalizer: Any | None
@@ -599,6 +611,10 @@ class SimDataset:
         obj._file_map = file_map
         obj._analysis = {region: DataFrameMap() for region in obj._regions}
         obj._global_analysis = DataFrameMap()
+        obj._masks = {
+            region: MaskMap(partial(_test_nmol, obj._nmol[region]))
+            for region in obj._regions
+        }
         obj._raw_accessor = cls.SimDataAccessor(obj)
         obj._edata = edata
         if obj._edata is None:
@@ -839,14 +855,19 @@ class SimDataset:
             entries = _read_entries(gglobal, dataset_file)
             for name, entry in entries.items():
                 obj._global_analysis[name] = entry
+            for region, data in _read_masks(h5stream, obj._regions).items():
+                for name, arr in data.items():
+                    obj._masks[region]._load(name, arr)
             return obj
 
     def save(self, dataset_file: str | Path | None = None):
         """
-        Save the dataset metadata and analysis results to an HDF5 file.
+        Save the dataset metadata, analysis results and masks to an HDF5
+        file.
 
         Serialize the current state of all region-specific and global
-        analysis :class:`DataFrameMap` objects into a persistent HDF5 format.
+        analysis :class:`DataFrameMap` objects, and of `masks`, into a
+        persistent HDF5 format.
         Saving to an existing file updates it in place. Analysis arrays
         already stored in the file are relinked rather than copied, so
         re-saving needs no extra disk space for them, and loaded arrays
@@ -899,6 +920,7 @@ class SimDataset:
             self._analysis,
             self._global_analysis,
             write_extra=write_metadata,
+            masks=self._masks,
         )
 
     @staticmethod
@@ -1538,6 +1560,27 @@ class SimDataset:
             map remains mutable.
         """
         return FixedKeyMap(self._analysis)
+
+    @property
+    def masks(self) -> Mapping[str, MaskMap]:
+        """
+        Access the per-molecule keep flags of each region.
+
+        Each region's `MaskMap` holds bool arrays keyed by
+        `f"test_{name}"`, one entry per simulated molecule; True keeps
+        the molecule. Masks are not carried over from the experiment;
+        copy the ones wanted, e.g.
+
+        >>> for r in dataset.regions:
+        ...     dataset.masks[r]["test_kept"] = exp.masks[r]["test_kept"]
+
+        Returns
+        -------
+        FixedKeyMap
+            A mapping where region keys are fixed, but each region's
+            masks remain mutable.
+        """
+        return FixedKeyMap(self._masks)
 
     @property
     def global_analysis(self) -> DataFrameMap:

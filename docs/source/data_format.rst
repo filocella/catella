@@ -447,6 +447,12 @@ The dataset-level file (``<dataset_name>.h5``, default
                             offset[i + 1] of spanned/<region>
    /analysis/<region>/<key>  H5Array or DataFrameMap entry
    /global_analysis/<key>    H5Array or DataFrameMap entry
+   /masks/<region>/test_<name>
+                             bool dataset, one entry per molecule;
+                              True if kept
+
+Masks (``dataset.masks[region]``) are not copied from the experiment
+by ``run``; set them directly, e.g. from ``exp.masks``.
 
 Common ``analysis[region]`` keys produced by ``catella.compute_occup``:
 
