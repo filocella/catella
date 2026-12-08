@@ -888,7 +888,9 @@ def plot_dropout_ecdf(
     """
     regions = [regions] if isinstance(regions, str) else list(regions)
     if mask is not None:
-        regions = list(exp._mask_regions(regions, mask))
+        regions = list(
+            exp._mask_regions(regions, mask, which=which or "test")
+        )
     fractions = exp.dropout_fractions(
         which=which,
         channels=channels,
@@ -1884,7 +1886,7 @@ def plot_meth(
     cbar_label: str | None = None,
     out_file: str | Path | None = None,
     link_mat: np.ndarray | pd.DataFrame | dict | str | None = None,
-    dendro: bool = True,
+    dendro: bool | None = None,
     sharex: bool = False,
     coords: bool | pd.DataFrame | None = None,
     figsize: tuple[float, float] | None = None,
@@ -1914,7 +1916,7 @@ def plot_meth(
         the same quantity `catella.simulation.engine` treats as physical
         energy, on a color scale centered at zero. "energy" requires
         probabilities in [0, 1] (`data` or `data_name`) and cannot be
-        combined with `raw_which`/`mols`/`mask`.
+        combined with `raw_which`/`mols`.
     exp : MethPrintExperiment, optional
         Experiment to read from, together with `regions` and exactly one
         of `raw_which`/`data_name`. Not combined with `data`.
@@ -1933,8 +1935,12 @@ def plot_meth(
         `MethPrintExperiment.to_dense`. With several regions, a dict keyed
         by region (regions not in it show all molecules).
     mask : str, optional
-        Dropout mask name to apply; only with `raw_which`. See
-        `MethPrintExperiment.to_dense`.
+        Name of a mask (see `MethPrintExperiment.masks`); molecules it
+        drops are left out of the panels, after any `link_mat`
+        ordering. With `raw_which`, the mask of that source is used;
+        with `data_name`, the test mask, so the array must have one row
+        per test molecule. A region whose mask keeps no molecule is
+        skipped with a warning.
     emax : float, optional
         For "energy" only: clamp energy to [-emax, emax] (matching
         `SimSettings.emax`'s clamping in `NucPosMCMC.setEnergy`) and
@@ -1974,9 +1980,10 @@ def plot_meth(
         not in it are not sorted; extra keys are ignored). A str is the
         key the linkage of each region is stored under in `exp.analysis`;
         it requires `exp` and `regions`.
-    dendro : bool, default True
+    dendro : bool, optional
         Whether to draw the dendrogram of `link_mat`. If False, the rows
-        are still put in its leaf order.
+        are still put in its leaf order. None (default) draws it unless
+        `mask` is given; True with `mask` and `link_mat` raises.
     sharex : bool, default False
         If True, all panels span the widest region, so they share
         one bp scale. If False, each panel spans its own.
@@ -2008,21 +2015,25 @@ def plot_meth(
         If `value` is not "prob" or "energy"; if neither `data` nor
         `exp` and `regions` with exactly one of `raw_which`/`data_name`
         are given; if `data` is combined with any of `exp`/`regions`/
-        `raw_which`/`data_name`/`mols`/`mask`; if `mols` or
-        `mask` is given without `raw_which`; if "energy" is
-        combined with `raw_which`/`mols`/`mask`; if `emax` is given
-        with "prob"; if `mols` or `link_mat` is not a dict with
+        `raw_which`/`data_name`/`mols`/`mask`; if `mols` is given
+        without `raw_which`; if "energy" is combined with
+        `raw_which`/`mols`; if `emax` is given with "prob"; for an
+        invalid `mask` or `dendro` (see `MethPlot.plot_meth_prob`); if
+        `mols` or `link_mat` is not a dict with
         several regions; if a str `link_mat` is given with `data` or no
         linkage is stored under it for a region; or if `coords` is given
         without `exp` and `regions`, or does not match a plotted region
         (missing region, other `nbp`, no coordinates, or folded with
         `wrap`).
+    KeyError
+        If `mask` is not found for some region.
 
     Warns
     -----
     UserWarning
-        If more than 10 regions are plotted in one figure, or if
-        rendering is estimated to need more than 1 GB of memory.
+        If more than 10 regions are plotted in one figure, if
+        rendering is estimated to need more than 1 GB of memory, or if
+        `mask` skips regions.
     """
     if value not in ("prob", "energy"):
         raise ValueError(f'value must be "prob" or "energy", got {value!r}')
@@ -2056,11 +2067,9 @@ def plot_meth(
             mask=mask,
             **kwargs,
         )
-    if any(v is not None for v in (raw_which, mols, mask)):
-        raise ValueError(
-            'value="energy" does not support raw_which, mols or mask'
-        )
-    return methplot.plot_meth_energy(data, emax=emax, **kwargs)
+    if raw_which is not None or mols is not None:
+        raise ValueError('value="energy" does not support raw_which or mols')
+    return methplot.plot_meth_energy(data, emax=emax, mask=mask, **kwargs)
 
 
 def downsample(

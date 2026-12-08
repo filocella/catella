@@ -1593,7 +1593,7 @@ class MethPrintExperiment:
 
         keep = None
         if mask is not None:
-            self._mask_regions((region,), mask)
+            self._mask_regions((region,), mask, which=which)
             keep = self.is_kept(region, which=which, mask=mask)
 
         mol_ids = (
@@ -1956,7 +1956,7 @@ class MethPrintExperiment:
             raise KeyError(f"no '{which}' data for region '{region}'")
         return np.ones(nmol, dtype=bool)
 
-    def _mask_regions(self, regions, mask, *, skip_empty=True):
+    def _mask_regions(self, regions, mask, *, skip_empty=True, which="test"):
         """
         Check `mask` on `regions` before any work; drop empty regions.
 
@@ -1967,8 +1967,11 @@ class MethPrintExperiment:
         mask : str or None
             The mask name; None returns `regions` unchanged.
         skip_empty : bool, default True
-            Leave out regions whose test molecules are all dropped by
-            `mask`, with one warning.
+            Leave out regions whose `which` molecules are all dropped
+            by `mask`, with one warning.
+        which : {"test", "meth", "unmeth"}, default "test"
+            The source judged for emptiness. A region without it is
+            kept, for the caller to report.
 
         Returns
         -------
@@ -1985,7 +1988,7 @@ class MethPrintExperiment:
         Warns
         -----
         UserWarning
-            If regions are left out for having no kept test molecule.
+            If regions are left out for having no kept molecule.
         """
         regions = tuple(regions)
         if mask is None:
@@ -2003,16 +2006,20 @@ class MethPrintExperiment:
         if not skip_empty:
             return regions
         empty = [
-            r for r in regions if not self.is_kept(r, mask=mask).any()
+            r
+            for r in regions
+            if _source_nmol(self._raw_data, r, which) is not None
+            and not self.is_kept(r, which=which, mask=mask).any()
         ]
         if empty and len(empty) == len(regions):
             raise ValueError(
-                f"no molecules kept by '{mask}' in any of regions {empty}"
+                f"no '{which}' molecules kept by '{mask}' in any of "
+                f"regions {empty}"
             )
         if empty:
             _warn(
-                f"no molecules kept by '{mask}' in regions {empty}; "
-                "skipped"
+                f"no '{which}' molecules kept by '{mask}' in regions "
+                f"{empty}; skipped"
             )
         return tuple(r for r in regions if r not in empty)
 
@@ -2082,7 +2089,7 @@ class MethPrintExperiment:
                 f"{unmapped_strand!r}"
             )
         _check_span(span)
-        regions = self._mask_regions(regions, mask)
+        regions = self._mask_regions(regions, mask, which=which or "test")
 
         result = {}
         for region in regions:

@@ -161,7 +161,7 @@ class TestToDense:
 
     def test_empty_mask_raises(self, tmp_path):
         exp = _masked(tmp_path)
-        with pytest.raises(ValueError, match="no molecules kept"):
+        with pytest.raises(ValueError, match="no 'test' molecules kept"):
             exp.to_dense("chr2", mask="kept")
 
 

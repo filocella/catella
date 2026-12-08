@@ -76,6 +76,84 @@ def _coord_starts(coords, exp, regions):
     return [starts[r] for r in regions]
 
 
+def _kept_ids(exp, region, which, mask, ids, nmol):
+    """
+    Molecule ids of `ids` (all `nmol` if None) that `mask` keeps.
+
+    Parameters
+    ----------
+    exp : MethPrintExperiment
+        The plotted experiment.
+    region : str
+        Region identifier.
+    which : {"test", "meth", "unmeth"}
+        Source of the molecules.
+    mask : str
+        The mask name.
+    ids : int, sequence of int, or None
+        Molecule ids in display order (e.g. leaf order).
+    nmol : int
+        Number of molecules of `which`.
+
+    Returns
+    -------
+    np.ndarray
+        The kept ids, in the order of `ids`.
+
+    Raises
+    ------
+    ValueError
+        If no molecule is left.
+    """
+    ids = np.arange(nmol) if ids is None else np.atleast_1d(ids)
+    keep = exp.is_kept(region, which=which, mask=mask)
+    ids = ids[keep[ids]]
+    if not len(ids):
+        raise ValueError(
+            f"no molecules left to plot in region '{region}' after "
+            f"mask '{mask}'"
+        )
+    return ids
+
+
+def _check_test_rows(exp, region, data_name, matrix):
+    """
+    Check that `matrix` has one row per test molecule of `region`.
+
+    Raises
+    ------
+    ValueError
+        If the row count differs.
+    """
+    nmol = len(exp.is_kept(region, mask=None))
+    if matrix.shape[0] != nmol:
+        raise ValueError(
+            f"'{data_name}' of region '{region}' has {matrix.shape[0]} "
+            f"rows, but 'test' has {nmol} molecules; mask needs one row "
+            "per test molecule"
+        )
+
+
+def _resolve_dendro(dendro, mask, link_mat):
+    """
+    Resolve `dendro`: None draws the dendrogram unless `mask` is given.
+
+    Raises
+    ------
+    ValueError
+        If `dendro` is True with both `mask` and `link_mat`.
+    """
+    if dendro is None:
+        return mask is None
+    if dendro and mask is not None and link_mat is not None:
+        raise ValueError(
+            "dendro cannot be combined with mask, as the dendrogram "
+            "would include the molecules the mask removes; pass "
+            "dendro=False"
+        )
+    return dendro
+
+
 @dataclass(slots=True, kw_only=True)
 class MethPlot:
     """
@@ -142,7 +220,7 @@ class MethPlot:
         cbar_label: str = "Methylation prob.",
         out_file: str | Path | None = None,
         link_mat: np.ndarray | dict | str | None = None,
-        dendro: bool = True,
+        dendro: bool | None = None,
         sharex: bool = False,
         coords: bool | pd.DataFrame | None = None,
         figsize: tuple[float, float] | None = None,
@@ -184,10 +262,13 @@ class MethPlot:
             See `MethPrintExperiment.to_dense`. With several regions, a
             dict keyed by region (regions not in it show all molecules).
         mask : str, optional
-            Dropout mask name to apply; only with `raw_which`. See
-            `MethPrintExperiment.to_dense`. Checked on every region
-            before plotting; a region whose mask keeps no test
-            molecule is skipped with a warning.
+            Name of a mask (see `MethPrintExperiment.masks`); molecules
+            it drops are left out of the panels, after any `link_mat`
+            ordering. With `raw_which`, the mask of that source is
+            used; with `data_name`, the test mask, so the array must
+            have one row per test molecule (and is loaded whole).
+            Checked on every region before plotting; a region whose
+            mask keeps no molecule is skipped with a warning.
         max_rows : int, optional
             If given, each panel is downsampled to at most this many
             rows (via `utils.downsample`) before plotting, and before
@@ -221,9 +302,10 @@ class MethPlot:
             it are not sorted; extra keys are ignored). A str is the key
             the linkage of each region is stored under in
             `exp.analysis`; it requires `exp` and `regions`.
-        dendro : bool, default True
+        dendro : bool, optional
             Whether to draw the dendrogram of `link_mat`. If False, the
-            rows are still put in its leaf order.
+            rows are still put in its leaf order. None (default) draws
+            it unless `mask` is given.
         sharex : bool, default False
             If True, all panels span the widest region, so they
             share one bp scale. If False, each panel spans its own.
@@ -255,13 +337,18 @@ class MethPlot:
             with exactly one of `raw_which`/`data_name` are given, if
             `data` is combined
             with any of `exp`/`regions`/`raw_which`/`data_name`/`mols`/
-            `mask`, if `mols` or `mask` is given without
-            `raw_which`, if `regions` is empty, if `mols` or `link_mat`
+            `mask`, if `mols` is given without `raw_which`, if
+            `regions` is empty, if `mols` or `link_mat`
             is not a dict with several regions, if `link_mat` is
             combined with `mols` or does not match the number of
             molecules, if a str `link_mat` is given with `data` or no
-            linkage is stored under it for a region, or if `figsize` is
-            not two positive numbers.
+            linkage is stored under it for a region, if `figsize` is
+            not two positive numbers, if `dendro` is True with `mask`
+            and `link_mat`, if `mask` is given with a `data_name` array
+            not of one row per test molecule, or if `mask` leaves no
+            molecule of `mols`.
+        KeyError
+            If `mask` is not found for some region.
 
         Warns
         -----
@@ -277,6 +364,7 @@ class MethPlot:
         unit whose tick labels need at most one decimal.
         """
         _check_figsize(figsize)
+        dendro = _resolve_dendro(dendro, mask, link_mat)
         starts = _coord_starts(coords, exp, regions)
         sources = self._meth_sources(
             data,
@@ -360,10 +448,10 @@ class MethPlot:
                 "provide either 'data', or 'exp' and 'regions' with "
                 "exactly one of 'raw_which' and 'data_name'"
             )
-        if raw_which is None and (mols is not None or mask is not None):
-            raise ValueError("'mols' and 'mask' require 'raw_which'")
+        if raw_which is None and mols is not None:
+            raise ValueError("'mols' requires 'raw_which'")
         regions = _region_list(regions)
-        shown = exp._mask_regions(regions, mask)
+        shown = exp._mask_regions(regions, mask, which=raw_which or "test")
         mols = _per_region(mols, regions, "mols")
         if isinstance(link_mat, str):
             link_mat = _stored_link_mat(exp.analysis, link_mat, shown)
@@ -373,17 +461,26 @@ class MethPlot:
             for region in shown:
                 link, sel = link_mat[region], mols[region]
                 if raw_which is not None:
+                    source = exp.raw[region].sources.get(raw_which)
+                    nmol = 0 if source is None else source.nmol
                     if link is not None:
-                        source = exp.raw[region].sources.get(raw_which)
-                        nmol = 0 if source is None else source.nmol
                         link, sel = _leaf_order(link, nmol, sel)
-                    matrix = exp.to_dense(
-                        region, which=raw_which, mols=sel, mask=mask
-                    )
+                    if mask is not None and source is not None:
+                        sel = _kept_ids(
+                            exp, region, raw_which, mask, sel, nmol
+                        )
+                    matrix = exp.to_dense(region, which=raw_which, mols=sel)
                 else:
                     matrix = exp.analysis[region][data_name]
+                    order = None
                     if link is not None:
                         link, order = _leaf_order(link, matrix.shape[0])
+                    if mask is not None:
+                        _check_test_rows(exp, region, data_name, matrix)
+                        order = _kept_ids(
+                            exp, region, "test", mask, order, matrix.shape[0]
+                        )
+                    if order is not None:
                         matrix = np.asarray(matrix)[order]
                 sources.append(
                     {
@@ -535,6 +632,7 @@ class MethPlot:
         exp=None,
         regions: str | Iterable[str] | None = None,
         data_name: str | None = None,
+        mask: str | None = None,
         emax: float | None = None,
         max_rows: int | None = None,
         downsample_how: str = "mean",
@@ -544,7 +642,7 @@ class MethPlot:
         cbar_label: str = r"Energy [$k_BT$]",
         out_file: str | Path | None = None,
         link_mat: np.ndarray | dict | str | None = None,
-        dendro: bool = True,
+        dendro: bool | None = None,
         sharex: bool = False,
         coords: bool | pd.DataFrame | None = None,
         figsize: tuple[float, float] | None = None,
@@ -572,6 +670,9 @@ class MethPlot:
         data_name : str, optional
             Key of the probability array per region, read from
             `exp.analysis[region][data_name]`.
+        mask : str, optional
+            Name of a test mask; molecules it drops are left out. See
+            `plot_meth_prob`.
         emax : float, optional
             If given, clamp energy to [-emax, emax] (matching
             `SimSettings.emax`'s clamping in `NucPosMCMC.setEnergy`)
@@ -600,9 +701,9 @@ class MethPlot:
             leaf order and its dendrogram is drawn alongside. With
             several regions, a dict keyed by region; a str is the key it
             is stored under in `exp.analysis`. See `plot_meth_prob`.
-        dendro : bool, default True
-            Whether to draw the dendrogram of `link_mat`; see
-            `plot_meth_prob`.
+        dendro : bool, optional
+            Whether to draw the dendrogram of `link_mat`; None (default)
+            draws it unless `mask` is given. See `plot_meth_prob`.
         sharex : bool, default False
             If True, all panels span the widest region.
         coords : bool or pd.DataFrame, optional
@@ -622,14 +723,17 @@ class MethPlot:
         ValueError
             If neither `data` nor `exp`, `regions`, and `data_name` are
             given, if `data` is combined with any of them, or for an
-            invalid `regions`, `link_mat`, `coords` or `figsize` (see
-            `plot_meth_prob`).
+            invalid `regions`, `link_mat`, `coords`, `figsize`, `dendro`
+            or `mask` (see `plot_meth_prob`).
+        KeyError
+            If `mask` is not found for some region.
         """
         if data is None and exp is not None and data_name is None:
             raise ValueError(
                 "provide either 'data', or 'exp', 'regions' and 'data_name'"
             )
         _check_figsize(figsize)
+        dendro = _resolve_dendro(dendro, mask, link_mat)
         starts = _coord_starts(coords, exp, regions)
         sources = self._meth_sources(
             data,
@@ -638,9 +742,12 @@ class MethPlot:
             raw_which=None,
             data_name=data_name,
             mols=None,
-            mask=None,
+            mask=mask,
             link_mat=link_mat,
         )
+        if starts is not None:
+            by_region = dict(zip(_region_list(regions), starts))
+            starts = [by_region[s["region"]] for s in sources]
         for source in sources:
             energy = logit(np.asarray(source["data"]))
             if emax is not None:

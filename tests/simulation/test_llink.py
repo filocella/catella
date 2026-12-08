@@ -43,11 +43,16 @@ def _exp(arrays):
     masks = {
         r: MaskMap(partial(_test_nmol, len(a))) for r, a in arrays.items()
     }
+    raw = {
+        r: SimpleNamespace(sources={"test": SimpleNamespace(nmol=len(a))})
+        for r, a in arrays.items()
+    }
     exp = SimpleNamespace(
         regions=tuple(arrays),
         analysis={r: {"meth_prob": a} for r, a in arrays.items()},
         masks=masks,
         _masks=masks,
+        _raw_data=raw,
     )
     exp.is_kept = partial(MethPrintExperiment.is_kept, exp)
     exp._mask_regions = partial(MethPrintExperiment._mask_regions, exp)

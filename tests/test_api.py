@@ -1346,7 +1346,7 @@ class TestPlotMeth:
 
     def test_mols_with_data_name_raises(self):
         exp = self._two_region_exp()
-        with pytest.raises(ValueError, match="require 'raw_which'"):
+        with pytest.raises(ValueError, match="requires 'raw_which'"):
             catella.plot_meth(
                 exp=exp, regions="chr1", data_name="prob", mols=[0],
                 show=False,

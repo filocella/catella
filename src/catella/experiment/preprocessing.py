@@ -933,7 +933,9 @@ class MethPrintAnalysis:
         if mask is not None and raw_which is None:
             raise ValueError("'mask' requires 'raw_which' to be given")
         regions = exp._mask_regions(
-            _normalize_regions(regions, default_regions=exp.regions), mask
+            _normalize_regions(regions, default_regions=exp.regions),
+            mask,
+            which=raw_which or "test",
         )
         tmp_dir = exp.resolve_tmp_dir()
         link_mats = {}

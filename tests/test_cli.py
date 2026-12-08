@@ -2684,7 +2684,8 @@ class TestPlotMeth:
         assert seen["coords"] is True
 
     @pytest.mark.parametrize(
-        ("flags", "dendro"), [([], True), (["--no-dendro"], False)]
+        ("flags", "dendro"),
+        [([], None), (["--dendro"], True), (["--no-dendro"], False)],
     )
     def test_dendro_option(self, tmp_path, monkeypatch, flags, dendro):
         exp_file = self._two_region_exp_file(tmp_path)

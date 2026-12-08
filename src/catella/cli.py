@@ -1455,9 +1455,8 @@ def plot_meth(
     mask: Annotated[
         str | None,
         typer.Option(
-            help="Dropout mask name to apply "
-            "when plotting via --raw-which (see "
-            "to_dense)"
+            help="Mask name; leave out the molecules it drops (with "
+            "--key, the test mask is used)"
         ),
     ] = None,
     emax: Annotated[
@@ -1506,7 +1505,13 @@ def plot_meth(
             "the rows by and draw as a dendrogram"
         ),
     ] = None,
-    dendro: _Dendro = True,
+    dendro: Annotated[
+        bool | None,
+        typer.Option(
+            help="Draw the dendrogram of --link-mat; rows stay sorted "
+            "either way (default: draw unless --mask)"
+        ),
+    ] = None,
     sharex: Annotated[
         bool,
         typer.Option(help="Put all panels on the widest region's scale"),
@@ -1539,7 +1544,7 @@ def plot_meth(
         regions=regions,
         raw_which=raw_which,
         data_name=key,
-        mask=mask if raw_which is not None else None,
+        mask=mask,
         emax=emax,
         max_rows=max_rows,
         downsample_how=downsample_how,
