@@ -1,5 +1,6 @@
 # methdata.py
 
+import json
 import os
 import shutil
 import tempfile
@@ -195,6 +196,47 @@ class SourceData:
                 f"{len(gaps)}"
             )
         return obj
+
+    def _subset_fields(self, keep):
+        """
+        Fields of this source restricted to the molecules in `keep`.
+
+        Parameters
+        ----------
+        keep : np.ndarray
+            Bool, one entry per molecule.
+
+        Returns
+        -------
+        dict
+            `mol_id`, `data` and the per-molecule keys, as taken by
+            `SourceData._create`. Kept molecules stay in order and are
+            renumbered 0..nkept-1 in `data["mol_index"]`; fields that
+            are None stay None.
+        """
+        keep = np.asarray(keep, dtype=bool)
+        new_index = np.cumsum(keep) - 1
+        data = self._frozen_data
+        mol_index = data["mol_index"].to_numpy()
+        rows = keep[mol_index]
+        data = data.loc[rows].reset_index(drop=True)
+        data["mol_index"] = new_index[mol_index[rows]].astype(
+            mol_index.dtype
+        )
+        out = {"mol_id": self._frozen_mol_id[keep], "data": data}
+        for key in ("mol_start", "mol_end", "mol_strand"):
+            arr = getattr(self, f"_frozen_{key}")
+            out[key] = None if arr is None else arr[keep]
+        gaps, offset = self._frozen_gaps, self._frozen_gap_offset
+        if offset is None:
+            out["gaps"] = out["gap_offset"] = None
+            return out
+        counts = np.diff(offset)
+        out["gaps"] = gaps[np.repeat(keep, counts)]
+        out["gap_offset"] = np.concatenate(
+            ([0], np.cumsum(counts[keep]))
+        ).astype(offset.dtype)
+        return out
 
 
 @_add_frozen_properties
@@ -960,7 +1002,12 @@ class MethPrintExperiment:
         )
         return exp
 
-    def save(self, exp_file: str | Path | None = None):
+    def save(
+        self,
+        exp_file: str | Path | None = None,
+        *,
+        mask: str | None = None,
+    ):
         """
         Save the experiment data, analysis and masks to an HDF5 file.
 
@@ -975,23 +1022,43 @@ class MethPrintExperiment:
             The output file path. Raw data is skipped only if this is
             the file the experiment is already backed by. If None,
             saves to the file this experiment was loaded from or last
-            saved to.
+            saved to. Required with `mask`.
+        mask : str, optional
+            If given, write a new file with only the raw data of the
+            molecules this mask keeps (see Notes).
 
         Raises
         ------
         ValueError
             If `exp_file` is None and this experiment has no file to
             default to (e.g. fresh from `load_raw()` and never saved).
+            With `mask`: if `exp_file` is None or the file the raw
+            data is read from, or `mask` keeps no test molecule.
         OSError
             If the file is open elsewhere (e.g. by another loaded
             experiment) or cannot be written to disk.
+
+        Warns
+        -----
+        UserWarning
+            With `mask`: if regions or controls are left out.
 
         Notes
         -----
         An interrupted save keeps the previous analysis. A hard kill or
         power loss mid-save can corrupt the file; save to a new path to
         be safe.
+
+        With `mask`, kept molecules are renumbered in order. Regions
+        without the mask or with no kept test molecule are left out,
+        as are controls with no kept molecule. Analysis and masks are
+        not carried over; re-run the analysis. The root attributes
+        `filtered_from`, `filter_mask` and `filter_counts` record the
+        filtering.
         """
+        if mask is not None:
+            self._save_filtered(exp_file, mask)
+            return
         if exp_file is None:
             exp_file = self._exp_file
             if exp_file is None:
@@ -1031,6 +1098,134 @@ class MethPrintExperiment:
             masks=self._masks,
         )
         self._exp_file = str(dest_path.resolve())
+
+    def _resolve_mask(self, mask):
+        """
+        Molecules to save per region and source for `save(mask=...)`.
+
+        Parameters
+        ----------
+        mask : str
+            The mask name.
+
+        Returns
+        -------
+        dict
+            Region -> source -> bool array (True if kept), for the
+            regions and sources to save.
+
+        Raises
+        ------
+        ValueError
+            If no region would be saved.
+
+        Warns
+        -----
+        UserWarning
+            If regions or controls are left out.
+        """
+        resolved, no_mask, no_test, no_ctrl = {}, [], [], []
+        for region in self.regions:
+            stored = self._masks[region]
+            if not any(f"{s}_{mask}" in stored for s in _SOURCE_NAMES):
+                no_mask.append(region)
+                continue
+            by_src = {}
+            for src in _SOURCE_NAMES:
+                if _source_nmol(self._raw_data, region, src) is None:
+                    continue
+                keep = self.is_kept(region, which=src, mask=mask)
+                if not keep.any() and src != "test":
+                    no_ctrl.append(f"{region}/{src}")
+                    continue
+                by_src[src] = keep
+            if not by_src["test"].any():
+                no_test.append(region)
+                continue
+            resolved[region] = by_src
+        if not resolved:
+            raise ValueError(
+                f"mask '{mask}' keeps no test molecule in any region; "
+                "nothing to save"
+            )
+        left_out = []
+        if no_mask:
+            left_out.append(f"{no_mask} (no mask '{mask}')")
+        if no_test:
+            left_out.append(f"{no_test} (no test molecule kept)")
+        if left_out:
+            _warn(f"regions not saved: {'; '.join(left_out)}")
+        if no_ctrl:
+            _warn(
+                f"controls not saved (no molecule kept by '{mask}'): "
+                f"{no_ctrl}"
+            )
+        return resolved
+
+    def _save_filtered(self, exp_file, mask):
+        """
+        Write a new file with only the molecules `mask` keeps; see
+        `save`.
+        """
+        if exp_file is None:
+            raise ValueError(
+                "save with 'mask' requires 'exp_file'; the filtered "
+                "experiment is always written to a new file"
+            )
+        dest_path = Path(exp_file)
+        backing = (self._exp_file, getattr(self._raw_data, "_path", None))
+        if dest_path.exists() and any(
+            p is not None
+            and Path(p).exists()
+            and os.path.samefile(p, dest_path)
+            for p in backing
+        ):
+            raise ValueError(
+                f"cannot save a filtered experiment to {exp_file}, the "
+                "file its raw data is read from; pass another 'exp_file'"
+            )
+        resolved = self._resolve_mask(mask)
+        counts = {
+            region: {
+                src: [int(keep.sum()), len(keep)]
+                for src, keep in by_src.items()
+            }
+            for region, by_src in resolved.items()
+        }
+
+        fd, tmp_file = tempfile.mkstemp(
+            suffix=".h5", prefix=".filtered-", dir=dest_path.parent
+        )
+        os.close(fd)
+        try:
+            with h5py.File(tmp_file, "w") as h5stream:
+                graw = h5stream.create_group("raw_data")
+                for region, by_src in resolved.items():
+                    raw = self.raw[region]
+                    kwargs = {
+                        "region": raw.region,
+                        "nbp": raw.nbp,
+                        "refseq": raw._frozen_refseq,
+                        "coords": raw._frozen_coords,
+                    }
+                    for src, keep in by_src.items():
+                        fields_ = raw.sources[src]._subset_fields(keep)
+                        for key, value in fields_.items():
+                            kwargs[f"{src}_{key}"] = value
+                    MethPrintData._create(**kwargs)._save(graw)
+                for name in ("analysis", "global_analysis", "masks"):
+                    h5stream.create_group(name)
+                if self._mtase is not None:
+                    h5stream.attrs["mtase"] = ",".join(self._mtase)
+                h5stream.attrs["wrap"] = self._wrap
+                h5stream.attrs["strand_source"] = self._strand_source
+                h5stream.attrs["filtered_from"] = self._exp_file or ""
+                h5stream.attrs["filter_mask"] = mask
+                h5stream.attrs["filter_counts"] = json.dumps(counts)
+            os.replace(tmp_file, dest_path)
+        except BaseException:
+            Path(tmp_file).unlink(missing_ok=True)
+            raise
 
     @classmethod
     def load(
