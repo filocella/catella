@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 
 import matplotlib
 
@@ -32,6 +33,7 @@ from tests._helpers.io import (
 from tests._helpers.sim import make_dataset
 
 runner = CliRunner()
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
 def _close_all_h5arrays(obj):
@@ -509,7 +511,7 @@ class TestFilterDropout:
             app, ["filter_dropout", str(raw_file), "--remove"]
         )
         assert result.exit_code != 0
-        assert "--remove requires --out-file" in result.output
+        assert "--remove requires --out-file" in _ANSI.sub("", result.output)
 
     def test_channels_option(self, tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
