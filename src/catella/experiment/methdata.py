@@ -34,6 +34,7 @@ from catella._regions import (
     _check_region_lengths,
     _check_region_names,
     _parse_regions,
+    _region_list,
 )
 from catella._warnings import _warn
 from catella.containers import DataFrameMap, FixedKeyMap, MaskMap
@@ -1642,21 +1643,24 @@ class MethPrintExperiment:
 
         Parameters
         ----------
-        regions : list of str or None
+        regions : str, list of str, or None
             Subset of `self.regions` to use. None resolves to all of
             `self.regions`.
 
         Returns
         -------
         Tuple[str, ...]
+            The regions in the given order, without duplicates.
 
         Raises
         ------
         ValueError
-            If `regions` contains a region not in `self.regions`.
+            If `regions` is empty or contains a region not in
+            `self.regions`.
         """
         if regions is None:
             return self.regions
+        regions = list(dict.fromkeys(_region_list(regions)))
         unknown = set(regions) - set(self.regions)
         if unknown:
             raise ValueError(
@@ -1692,7 +1696,7 @@ class MethPrintExperiment:
         *,
         which: str | None = None,
         channels: str | list | None = None,
-        regions: list | None = None,
+        regions: str | list | None = None,
         thres_min: float = 0.0,
         thres_max: float = 1.0,
         unmapped_strand: str = "union",
@@ -1726,7 +1730,7 @@ class MethPrintExperiment:
             merged). None uses one channel per `self.mtase` label, or
             every assayed channel unmerged if both "GC" and "CG" are
             present, so GCG sites are counted once.
-        regions : list of str, optional
+        regions : str or list of str, optional
             Subset of `self.regions` to evaluate. None (default)
             evaluates every region.
         thres_min : float, default 0.0
@@ -1974,7 +1978,7 @@ class MethPrintExperiment:
         *,
         which: str | None = None,
         channels: str | list | None = None,
-        regions: list | None = None,
+        regions: str | list | None = None,
         unmapped_strand: str = "union",
         span: str = "full",
         mask: str | None = None,
@@ -1992,7 +1996,7 @@ class MethPrintExperiment:
             present for each region.
         channels : str, list of str, or None, default None
             Channels to evaluate, as in `filter_dropout`.
-        regions : list of str, optional
+        regions : str or list of str, optional
             Subset of `self.regions` to evaluate. None (default)
             evaluates every region. Restricting this avoids the
             cost (time and memory) of computing coverage for
@@ -2074,7 +2078,7 @@ class MethPrintExperiment:
         self,
         *,
         channels: str | list | None = None,
-        regions: list | None = None,
+        regions: str | list | None = None,
         percentiles: float | list = (50,),
         mask: str | None = None,
         batch_size: int = 20000,
@@ -2094,7 +2098,7 @@ class MethPrintExperiment:
             "GCH", "HCG", "GCG", "GC" (GCH and GCG merged) and "CG"
             (HCG and GCG merged). None uses every assayed channel,
             unmerged.
-        regions : list of str, optional
+        regions : str or list of str, optional
             Subset of `self.regions`. None (default) uses all.
         percentiles : float or list of float, default (50,)
             Dropout percentiles to report, each in [0, 100].

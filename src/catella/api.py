@@ -675,7 +675,7 @@ def filter_dropout(
     *,
     which: str | None = None,
     channels: str | list | None = None,
-    regions: list | None = None,
+    regions: str | list | None = None,
     thres_min: float = 0.0,
     thres_max: float = 1.0,
     unmapped_strand: str = "union",
@@ -702,7 +702,7 @@ def filter_dropout(
         Channels to evaluate, as in `qc`. None uses one channel per
         `exp.mtase` label, or every assayed channel unmerged if both
         "GC" and "CG" are present.
-    regions : list of str, optional
+    regions : str or list of str, optional
         Subset of `exp.regions` to evaluate. None (default) evaluates
         every region.
     thres_min : float, default 0.0
@@ -752,7 +752,7 @@ def qc(
     exp: MethPrintExperiment,
     *,
     channels: str | list | None = None,
-    regions: list | None = None,
+    regions: str | list | None = None,
     percentiles: float | list = (50,),
     mask: str | None = None,
     batch_size: int = 20000,
@@ -773,7 +773,7 @@ def qc(
     channels : str, list of str, or None, default None
         Channels to summarize, as in `compute_model_prob`. None uses
         every assayed channel, unmerged.
-    regions : list of str, optional
+    regions : str or list of str, optional
         Subset of `exp.regions`. None (default) uses all.
     percentiles : float or list of float, default (50,)
         Dropout percentiles to report, each in [0, 100].

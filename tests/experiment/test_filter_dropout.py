@@ -454,6 +454,33 @@ class TestRegionsSubset:
             exp.filter_dropout(regions=["bogus"])
         exp.close()
 
+    def test_str_region(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_dropout(regions="chr1")
+        assert "test_kept" in exp.masks["chr1"]
+        assert "test_kept" not in exp.masks["chr2"]
+        fractions = exp.dropout_fractions(regions="chr1")
+        assert {key[0] for key in fractions} == {"chr1"}
+        exp.close()
+
+    def test_empty_regions_raises(self, tmp_path):
+        exp = self._make(tmp_path)
+        with pytest.raises(ValueError, match="must not be empty"):
+            exp.filter_dropout(regions=[])
+        exp.close()
+
+    def test_duplicate_regions_once(self, tmp_path):
+        exp = self._make(tmp_path)
+        fractions = exp.dropout_fractions(regions=["chr1", "chr1"])
+        assert list(fractions) == [("chr1", "test", "A")]
+        exp.close()
+
+    def test_qc_str_region(self, tmp_path):
+        exp = self._make(tmp_path)
+        table = exp.qc(regions="chr1")
+        assert set(table["region"]) == {"chr1"}
+        exp.close()
+
     def test_default_none_touches_every_region_and_raises(self, tmp_path):
         exp = self._make(tmp_path)
         with pytest.raises(ValueError):
