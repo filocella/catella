@@ -1314,8 +1314,11 @@ class MethPrintExperiment:
         Raises
         ------
         ValueError
-            If no data of the requested kind exists for `region`, or if
-            `dtype` is not a floating dtype.
+            If no data of the requested kind exists for `region`, if
+            `dtype` is not a floating dtype, or if `mask` keeps no test
+            molecule of `region`.
+        KeyError
+            If `mask` is given but not found for `region`.
 
         Warns
         -----
@@ -1351,6 +1354,7 @@ class MethPrintExperiment:
 
         keep = None
         if mask is not None:
+            self._mask_regions((region,), mask)
             keep = self.is_kept(region, which=which, mask=mask)
 
         mol_ids = (
@@ -1689,6 +1693,66 @@ class MethPrintExperiment:
             raise KeyError(f"no '{which}' data for region '{region}'")
         return np.ones(nmol, dtype=bool)
 
+    def _mask_regions(self, regions, mask, *, skip_empty=True):
+        """
+        Check `mask` on `regions` before any work; drop empty regions.
+
+        Parameters
+        ----------
+        regions : iterable of str
+            The regions a call will process.
+        mask : str or None
+            The mask name; None returns `regions` unchanged.
+        skip_empty : bool, default True
+            Leave out regions whose test molecules are all dropped by
+            `mask`, with one warning.
+
+        Returns
+        -------
+        tuple of str
+            The regions to process, in order.
+
+        Raises
+        ------
+        KeyError
+            If some region has no mask named `mask` for any source.
+        ValueError
+            If `skip_empty` and every region would be left out.
+
+        Warns
+        -----
+        UserWarning
+            If regions are left out for having no kept test molecule.
+        """
+        regions = tuple(regions)
+        if mask is None:
+            return regions
+        missing = [
+            r
+            for r in regions
+            if not any(f"{s}_{mask}" in self._masks[r] for s in _SOURCE_NAMES)
+        ]
+        if missing:
+            raise KeyError(
+                f"mask '{mask}' not found for regions {missing}; run "
+                "filter_dropout() on them, or pass mask=None"
+            )
+        if not skip_empty:
+            return regions
+        empty = [
+            r for r in regions if not self.is_kept(r, mask=mask).any()
+        ]
+        if empty and len(empty) == len(regions):
+            raise ValueError(
+                f"no molecules kept by '{mask}' in any of regions {empty}"
+            )
+        if empty:
+            _warn(
+                f"no molecules kept by '{mask}' in regions {empty}; "
+                "skipped"
+            )
+        return tuple(r for r in regions if r not in empty)
+
     def dropout_fractions(
         self,
         *,
@@ -1879,7 +1943,9 @@ class MethPrintExperiment:
             `refseq` or no test data, `span` is invalid, or `span` is
             "read" without read extents.
         KeyError
-            If `mask` is not found for some source.
+            If `mask` is not found for some region; checked before any
+            work. A region whose mask keeps no molecule is not skipped:
+            it reports `nmol` 0.
         """
         if "qc" in self._global_analysis and not overwrite:
             raise ValueError(
@@ -1890,6 +1956,7 @@ class MethPrintExperiment:
         regions = self._resolve_regions_subset(regions)
         qs = _check_percentiles(percentiles)
         _check_span(span)
+        regions = self._mask_regions(regions, mask, skip_empty=False)
         rows = []
         for region in regions:
             rows += _region_qc_rows(

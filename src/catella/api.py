@@ -238,7 +238,9 @@ def compute_empirical_prob(
         both the smoothing step and the probability calculation, per
         source: set to all-NaN in the smoothed signal, and excluded
         (set to NaN) from the test signal, control-based normalization
-        statistics, and the resulting probabilities.
+        statistics, and the resulting probabilities. Checked on every
+        region before any work (missing -> KeyError); a region whose
+        mask keeps no test molecule is skipped with a warning.
     span : {"full", "calls", "read"}, default "full"
         As in `compute_model_prob`: windows outside the span or inside
         a gap are nan.
@@ -405,6 +407,9 @@ def compute_model_prob(
         If given, molecules flagged as dropout by a prior
         `filter_dropout(mask=mask)` call are excluded from
         rate calibration, eta estimation, and the output, per source.
+        Checked on every region before any work (missing -> KeyError);
+        a region whose mask keeps no test molecule is skipped with a
+        warning.
 
     Returns
     -------
@@ -516,7 +521,8 @@ def estimate_start_temp(
     mask : str, optional
         If given, excludes molecules dropped by
         `filter_dropout(mask=mask)` on the "test" source,
-        without modifying `exp`.
+        without modifying `exp`. A region whose mask keeps no test
+        molecule is skipped with a warning.
 
     Returns
     -------
@@ -599,7 +605,8 @@ def estimate_llink(
     mask : str, optional
         If given, excludes molecules dropped by
         `filter_dropout(mask=mask)` on the "test" source,
-        without modifying `exp`.
+        without modifying `exp`. A region whose mask keeps no test
+        molecule is skipped with a warning.
     nworker : int, default 1
         Number of parallel processes to spawn. The estimate does not
         depend on it.

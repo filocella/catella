@@ -282,9 +282,9 @@ def _accumulate_eta_source(
                 )
 
 
-def _estimate_channel_eta(exp, calib_kwargs, channels, *, max_lag):
+def _estimate_channel_eta(exp, regions, calib_kwargs, channels, *, max_lag):
     """
-    Calibrate every region and estimate eta for `channels` from the
+    Calibrate `regions` and estimate eta for `channels` from the
     autocorrelation of the log-odds, pooled across regions.
 
     The methylated control is used when available, since it isolates
@@ -295,6 +295,8 @@ def _estimate_channel_eta(exp, calib_kwargs, channels, *, max_lag):
     ----------
     exp : MethPrintExperiment
         The experiment object containing raw data and analysis maps.
+    regions : sequence of str
+        The regions to calibrate and pool.
     calib_kwargs : dict
         Keyword arguments of `_region_calibration`.
     channels : set of int
@@ -316,7 +318,7 @@ def _estimate_channel_eta(exp, calib_kwargs, channels, *, max_lag):
     stats = _init_autocorr_stats(max_lag, channels)
     calib_cache = {}
     calib_records = []
-    for region in exp.regions:
+    for region in regions:
         *calib, has_controls, calib_info = _region_calibration(
             exp, region, **calib_kwargs
         )

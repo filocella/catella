@@ -50,6 +50,7 @@ def _exp(arrays):
         _masks=masks,
     )
     exp.is_kept = partial(MethPrintExperiment.is_kept, exp)
+    exp._mask_regions = partial(MethPrintExperiment._mask_regions, exp)
     return exp
 
 

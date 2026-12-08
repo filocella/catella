@@ -204,7 +204,9 @@ def _llink_evidence(
         Number of molecules read (and held in memory) per batch.
     mask : str, optional
         If given, excludes molecules dropped by
-        `filter_dropout(mask=mask)` on the "test" source.
+        `filter_dropout(mask=mask)` on the "test" source. Checked on
+        every region before any work; a region whose mask keeps no
+        molecule is skipped with a warning.
     nworker : int, default 1
         Number of parallel processes to spawn. The result does not
         depend on it.
@@ -251,6 +253,8 @@ def _llink_evidence(
         regions = exp.regions
     elif isinstance(regions, str):
         regions = (regions,)
+    if mask is not None:
+        regions = exp._mask_regions(regions, mask)
 
     rng = np.random.default_rng(seed)
     selected = {}

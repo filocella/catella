@@ -675,8 +675,9 @@ class SimManager:
         Raises
         ------
         KeyError
-            If `mask` is given but no matching mask is found for a
-            region's "test" source.
+            If `mask` is given but not found for some region; checked
+            before any work. A region whose mask keeps no test molecule
+            is skipped with a warning.
         """
         if isinstance(regions, str):
             resolved_regions = (regions,)
@@ -684,6 +685,8 @@ class SimManager:
             resolved_regions = tuple(regions)
         else:
             resolved_regions = exp.regions
+        if mask is not None:
+            resolved_regions = exp._mask_regions(resolved_regions, mask)
 
         rng = np.random.default_rng(seed)
         target_per_region = max(

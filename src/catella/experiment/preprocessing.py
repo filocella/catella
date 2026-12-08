@@ -111,19 +111,25 @@ class MethPrintAnalysis:
             `MethPrintExperiment.filter_dropout(mask=mask)`
             call are set to all-NaN in the smoothed output, per
             source. Looked up as `exp.masks[region][f"{source}_
-            {mask}"]` (see `MethPrintExperiment.is_kept`).
+            {mask}"]` (see `MethPrintExperiment.is_kept`). A region
+            whose mask keeps no test molecule is skipped with a
+            warning and gets no output.
 
         Raises
         ------
         ValueError
             If `nan_method` is not "mean", "interpolate", or "none".
             If `fill_edge` is a literal float outside the data range.
+            If `mask` keeps no test molecule in any region.
         KeyError
-            If `mask` is given but no matching mask is found for
-            some source/region.
+            If `mask` is given but not found for some region; checked
+            before any work.
 
         Notes
         -----
+        Re-running a filter under the same `mask` name does not update
+        earlier results; recompute them.
+
         Scratch files backing the resulting `H5Array` objects are
         written to `exp`'s scratch directory (see
         `MethPrintExperiment.resolve_tmp_dir`), shared with any other
@@ -136,7 +142,32 @@ class MethPrintAnalysis:
                 "'nan_method' must be 'mean', 'interpolate', "
                 f"or 'none', got {nan_method!r}"
             )
+        self._smooth(
+            exp,
+            exp._mask_regions(exp.regions, mask),
+            lwin=lwin,
+            name=name,
+            nan_method=nan_method,
+            fill_edge=fill_edge,
+            batch_size=batch_size,
+            mask=mask,
+        )
 
+    def _smooth(
+        self,
+        exp,
+        regions,
+        *,
+        lwin,
+        name,
+        nan_method,
+        fill_edge,
+        batch_size,
+        mask,
+    ):
+        """
+        Smooth `regions`, already checked against `mask`; see `smooth`.
+        """
         exp.global_analysis[f"{name}_params"] = pd.DataFrame(
             [
                 {
@@ -154,7 +185,7 @@ class MethPrintAnalysis:
             "batch_size": batch_size,
             "tmp_dir": exp.resolve_tmp_dir(),
         }
-        for region in exp.regions:
+        for region in regions:
             raw = exp.raw[region]
             for src in ("test", "meth", "unmeth"):
                 if src not in raw.sources:
@@ -265,7 +296,8 @@ class MethPrintAnalysis:
             applied fresh on every call, regardless of whether this
             call's `mask` matches what `smooth` itself last used.
             Also passed through to `smooth` if smoothing is triggered
-            lazily.
+            lazily. A region whose mask keeps no test molecule is
+            skipped with a warning and gets no output.
         span : {"full", "calls", "read"}, default "full"
             As in `model_prob`: windows with no position inside the
             span (whole region, first to last row, or read extent) and
@@ -281,12 +313,16 @@ class MethPrintAnalysis:
             produce it, or it was not smoothed with `nan_method="none"`.
             If `norm_by_strand` is True but molecules with unmapped strands
             ('.') or with calls on both strands exist.
+            If `mask` keeps no test molecule in any region.
         KeyError
-            If `mask` is given but no matching mask is found for
-            some source/region.
+            If `mask` is given but not found for some region; checked
+            before any work.
 
         Notes
         -----
+        Re-running a filter under the same `mask` name does not update
+        earlier results; recompute them.
+
         The scratch file backing the resulting probability `H5Array`,
         and any scratch files from smoothing triggered lazily, are
         written to `exp`'s scratch directory (see
@@ -295,13 +331,14 @@ class MethPrintAnalysis:
         """
 
         _check_span(span)
+        regions = exp._mask_regions(exp.regions, mask)
         span_specs = {
             region: _span_spec(exp.raw[region], region, span)
-            for region in exp.regions
+            for region in regions
         }
         tmp_dir = exp.resolve_tmp_dir()
         lnuc = self._ensure_smoothed(
-            exp, lnuc, smoothed_name, resmooth, batch_size, mask
+            exp, regions, lnuc, smoothed_name, resmooth, batch_size, mask
         )
         end_idx = -(lnuc - 1) if lnuc > 1 else None
         sample_kw = {
@@ -312,7 +349,7 @@ class MethPrintAnalysis:
             "eps": self._EPSILON,
         }
 
-        for region in exp.regions:
+        for region in regions:
             raw = exp.raw[region]
             has_controls = raw.meth is not None and raw.unmeth is not None
             srcs = ("test", "meth", "unmeth") if has_controls else ("test",)
@@ -374,7 +411,7 @@ class MethPrintAnalysis:
         )
 
     def _ensure_smoothed(
-        self, exp, lnuc, smoothed_name, resmooth, batch_size, mask
+        self, exp, regions, lnuc, smoothed_name, resmooth, batch_size, mask
     ):
         """
         Smooth with `nan_method="none"` unless a matching cached result
@@ -384,10 +421,13 @@ class MethPrintAnalysis:
         ----------
         exp : MethPrintExperiment
             The experiment object containing raw data and analysis maps.
+        regions : sequence of str
+            The regions to smooth, already checked against `mask`.
         lnuc : int or None
             Requested window size; None uses the cached one.
         smoothed_name, resmooth, batch_size, mask
-            As in `empirical_prob`.
+            As in `empirical_prob`. The cached result is reused only if
+            every region in `regions` has `test_{smoothed_name}`.
 
         Returns
         -------
@@ -401,8 +441,8 @@ class MethPrintAnalysis:
             result was made with a window `lwin` other than `lnuc`, or
             with a different `nan_method`.
         """
-        already_smoothed = (
-            f"test_{smoothed_name}" in exp.analysis[exp.regions[0]]
+        already_smoothed = all(
+            f"test_{smoothed_name}" in exp.analysis[r] for r in regions
         )
         cached_params = exp.global_analysis.get(f"{smoothed_name}_params")
         cached_lnuc = None
@@ -419,11 +459,13 @@ class MethPrintAnalysis:
                     "'lnuc' must be specified if data are not already "
                     "smoothed"
                 )
-            self.smooth(
+            self._smooth(
+                exp,
+                regions,
                 lwin=lnuc,
-                exp=exp,
                 name=smoothed_name,
                 nan_method="none",
+                fill_edge=np.nan,
                 batch_size=batch_size,
                 mask=mask,
             )
@@ -616,7 +658,8 @@ class MethPrintAnalysis:
             If given, molecules flagged as dropout by a prior
             `MethPrintExperiment.filter_dropout(mask=mask)`
             call are excluded from rate calibration, eta estimation,
-            and the output, per source.
+            and the output, per source. A region whose mask keeps no
+            test molecule is skipped with a warning and gets no output.
 
         Raises
         ------
@@ -630,10 +673,11 @@ class MethPrintAnalysis:
             `exp.mtase`, if `eta` is a dict with an unrecognized channel
             name, if `span` is not recognized, or if `norm_by_strand` is
             True but molecules with unmapped strands ('.') or with calls
-            on both strands exist.
+            on both strands exist, or if `mask` keeps no test molecule
+            in any region.
         KeyError
-            If `mask` is given but no matching mask is found for
-            some source/region.
+            If `mask` is given but not found for some region; checked
+            before any work.
 
         Warns
         -----
@@ -649,6 +693,9 @@ class MethPrintAnalysis:
 
         Notes
         -----
+        Re-running a filter under the same `mask` name does not update
+        earlier results; recompute them.
+
         Position `i` in the result summarizes the window
         `[i, i + lnuc)`. If `exp.wrap` is True, `refseq` (always
         stored full-length) is folded to length `nbp` before use:
@@ -684,6 +731,7 @@ class MethPrintAnalysis:
             )
         if q_thres is not None and not 0.0 < q_thres <= 1.0:
             raise ValueError(f"q_thres must be in (0, 1], got {q_thres}")
+        regions = exp._mask_regions(exp.regions, mask)
         tmp_dir = exp.resolve_tmp_dir()
 
         channels = _resolve_channels(exp, channels)
@@ -711,7 +759,7 @@ class MethPrintAnalysis:
         if need_auto:
             estimated, rho_by_channel, calib_cache, calib_records = (
                 _estimate_channel_eta(
-                    exp, calib_kwargs, need_auto, max_lag=eta_max_lag
+                    exp, regions, calib_kwargs, need_auto, max_lag=eta_max_lag
                 )
             )
             channel_eta.update({c: estimated[c] for c in need_auto})
@@ -753,7 +801,7 @@ class MethPrintAnalysis:
             ]
         )
 
-        for region in exp.regions:
+        for region in regions:
             if region in calib_cache:
                 calib = calib_cache[region]
             else:
@@ -841,7 +889,9 @@ class MethPrintAnalysis:
             `exp.to_dense(region, which=raw_which, mask=mask)`
             so molecules flagged as dropout by a prior
             `filter_dropout(mask=mask)` call are excluded
-            (returned as all-NaN rows).
+            (returned as all-NaN rows). Checked on every region before
+            any work; a region whose mask keeps no test molecule is
+            skipped with a warning.
         store_link_mat : bool, default True
             Whether to also persist each region's linkage matrix
             into `exp.analysis[region][link_mat_name]`. If False, the
@@ -882,7 +932,9 @@ class MethPrintAnalysis:
         """
         if mask is not None and raw_which is None:
             raise ValueError("'mask' requires 'raw_which' to be given")
-        regions = _normalize_regions(regions, default_regions=exp.regions)
+        regions = exp._mask_regions(
+            _normalize_regions(regions, default_regions=exp.regions), mask
+        )
         tmp_dir = exp.resolve_tmp_dir()
         link_mats = {}
         for region in regions:

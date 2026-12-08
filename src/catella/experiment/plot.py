@@ -185,7 +185,9 @@ class MethPlot:
             dict keyed by region (regions not in it show all molecules).
         mask : str, optional
             Dropout mask name to apply; only with `raw_which`. See
-            `MethPrintExperiment.to_dense`.
+            `MethPrintExperiment.to_dense`. Checked on every region
+            before plotting; a region whose mask keeps no test
+            molecule is skipped with a warning.
         max_rows : int, optional
             If given, each panel is downsampled to at most this many
             rows (via `utils.downsample`) before plotting, and before
@@ -286,6 +288,9 @@ class MethPlot:
             mask=mask,
             link_mat=link_mat,
         )
+        if starts is not None:
+            by_region = dict(zip(_region_list(regions), starts))
+            starts = [by_region[s["region"]] for s in sources]
         try:
             return self._plot_panels(
                 sources,
@@ -324,9 +329,11 @@ class MethPlot:
         Returns
         -------
         list of dict
-            Per panel: "title" (the region with several regions, else
-            None), "data", "link_mat" (float array or None), and "raw"
-            (True if "data" is a `to_dense` result to close).
+            Per panel: "region" (None for `data`), "title" (the region
+            with several regions, else None), "data", "link_mat" (float
+            array or None), and "raw" (True if "data" is a `to_dense`
+            result to close). Regions skipped by `mask` (see
+            `MethPrintExperiment._mask_regions`) get no panel.
         """
         if data is not None:
             given = (exp, regions, raw_which, data_name, mols, mask)
@@ -343,8 +350,8 @@ class MethPlot:
                 link_mat, order = _leaf_order(link_mat, data.shape[0])
                 data = np.asarray(data)[order]
             return [
-                {"title": None, "data": data, "link_mat": link_mat,
-                 "raw": False}
+                {"region": None, "title": None, "data": data,
+                 "link_mat": link_mat, "raw": False}
             ]
         if exp is None or regions is None or (
             (raw_which is None) == (data_name is None)
@@ -356,13 +363,14 @@ class MethPlot:
         if raw_which is None and (mols is not None or mask is not None):
             raise ValueError("'mols' and 'mask' require 'raw_which'")
         regions = _region_list(regions)
+        shown = exp._mask_regions(regions, mask)
         mols = _per_region(mols, regions, "mols")
         if isinstance(link_mat, str):
-            link_mat = _stored_link_mat(exp.analysis, link_mat, regions)
+            link_mat = _stored_link_mat(exp.analysis, link_mat, shown)
         link_mat = _per_region(link_mat, regions, "link_mat")
         sources = []
         try:
-            for region in regions:
+            for region in shown:
                 link, sel = link_mat[region], mols[region]
                 if raw_which is not None:
                     if link is not None:
@@ -379,6 +387,7 @@ class MethPlot:
                         matrix = np.asarray(matrix)[order]
                 sources.append(
                     {
+                        "region": region,
                         "title": region if len(regions) > 1 else None,
                         "data": matrix,
                         "link_mat": link,
