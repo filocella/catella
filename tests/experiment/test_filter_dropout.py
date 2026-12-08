@@ -458,6 +458,91 @@ class TestRegionsSubset:
         exp.close()
 
 
+class TestDropOthers:
+    def _make(self, tmp_path):
+        rows = [("m0", i, "chr1", "+", 0.5, "a") for i in range(4)] + [
+            (f"m{m}", 0, "chr2", "+", 0.5, "a") for m in (1, 2)
+        ]
+        test_file = tmp_path / "test.tsv"
+        write_tsv(test_file, rows)
+        unmeth_file = tmp_path / "unmeth.tsv"
+        unmeth_rows = [
+            ("u0", 0, "chr1", "+", 0.1, "a"),
+            ("u1", 0, "chr2", "+", 0.1, "a"),
+        ]
+        write_tsv(unmeth_file, unmeth_rows)
+        chromsize = tmp_path / "sizes.tsv"
+        write_chromsize(chromsize, {"chr1": 4, "chr2": 4})
+        fasta = tmp_path / "ref.fa"
+        write_fasta(fasta, {"chr1": "AAAA"})
+        return MethPrintExperiment.load_raw(
+            chromsize=chromsize,
+            test_file=test_file,
+            unmeth_file=unmeth_file,
+            fasta_file=fasta,
+            mtase="A",
+        )
+
+    def test_unselected_region_all_dropped(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_dropout(regions=["chr1"], drop_others=True)
+        assert exp.masks["chr2"]["test_kept"].tolist() == [False, False]
+        assert exp.masks["chr2"]["unmeth_kept"].tolist() == [False]
+        exp.close()
+
+    def test_selected_region_unchanged(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_dropout(regions=["chr1"])
+        plain = {k: v.copy() for k, v in exp.masks["chr1"].items()}
+        exp.filter_dropout(regions=["chr1"], drop_others=True)
+        assert set(exp.masks["chr1"]) == set(plain)
+        for key, value in plain.items():
+            np.testing.assert_array_equal(exp.masks["chr1"][key], value)
+        exp.close()
+
+    def test_stale_mask_overwritten(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.masks["chr2"]["test_kept"] = [True, True]
+        exp.filter_dropout(regions=["chr1"], drop_others=True)
+        assert not exp.masks["chr2"]["test_kept"].any()
+        exp.close()
+
+    def test_which_respected(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_dropout(regions=["chr1"], which="test", drop_others=True)
+        assert "test_kept" in exp.masks["chr2"]
+        assert "unmeth_kept" not in exp.masks["chr2"]
+        exp.close()
+
+    def test_absent_source_skipped(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_dropout(regions=["chr1"], which="test", drop_others=True)
+        exp.filter_dropout(
+            regions=["chr1"], which="unmeth", mask="u", drop_others=True
+        )
+        assert set(exp.masks["chr2"]) == {"test_kept", "unmeth_u"}
+        exp.close()
+
+    def test_region_then_skipped_downstream(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_dropout(regions=["chr1"], drop_others=True)
+        with pytest.warns(UserWarning, match=r"\['chr2'\]; skipped"):
+            assert exp._mask_regions(exp.regions, "kept") == ("chr1",)
+        exp.close()
+
+    def test_without_regions_warns_and_does_nothing_extra(self, tmp_path):
+        rows = [("m0", i, "chr1", "+", 0.5, "a") for i in range(4)]
+        exp = _load(tmp_path, "AAAA", rows, mtase="A")
+        exp.filter_dropout(thres_max=0.5)
+        with pytest.warns(UserWarning, match="no effect without regions"):
+            exp.filter_dropout(thres_max=0.5, mask="b", drop_others=True)
+        np.testing.assert_array_equal(
+            exp.masks["chr1"]["test_b"], exp.masks["chr1"]["test_kept"]
+        )
+        assert exp.masks["chr1"]["test_b"].all()
+        exp.close()
+
+
 class TestDropoutFractions:
     # refseq "AAAAAAAAAACG": 10 A-sites (idx0-9), 1 CG-site (idx10=C).
     # m0 covers 9/10 A-sites (idx0-8) and 0/1 CG-site; m1 covers none.

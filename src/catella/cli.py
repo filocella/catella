@@ -353,6 +353,12 @@ def filter_dropout(
         str,
         typer.Option(help="Molecule stretch counted: full, calls or read"),
     ] = "full",
+    drop_others: Annotated[
+        bool,
+        typer.Option(
+            help="Drop every molecule of regions not in --regions"
+        ),
+    ] = False,
 ):
     """
     Flag molecules with poor coverage at methylatable positions.
@@ -369,6 +375,7 @@ def filter_dropout(
         method=method,
         mask=mask,
         span=span,
+        drop_others=drop_others,
     )
     exp.save(out_file)
 

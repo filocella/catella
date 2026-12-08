@@ -1504,6 +1504,7 @@ class MethPrintExperiment:
         method: str = "separate",
         mask: str = "kept",
         span: str = "full",
+        drop_others: bool = False,
     ) -> None:
         """
         Flag molecules with poor coverage at methylatable positions.
@@ -1553,6 +1554,11 @@ class MethPrintExperiment:
             skipped; a molecule without any is dropped.
         span : {"full", "calls", "read"}, default "full"
             As in `MethPrintAnalysis.model_prob`; pass the same value.
+        drop_others : bool, default False
+            If True, regions not in `regions` get a mask that drops
+            every molecule, for the sources selected by `which` that
+            they have, replacing any mask of the same name. Steps run
+            with `mask` then skip those regions. Needs `regions`.
 
         Raises
         ------
@@ -1568,8 +1574,11 @@ class MethPrintExperiment:
         Warns
         -----
         UserWarning
-            If a region has no positions of any channel.
+            If a region has no positions of any channel, or if
+            `drop_others` is True without `regions` (no effect).
         """
+        if drop_others and regions is None:
+            _warn("drop_others has no effect without regions")
         codes = self._resolve_dropout_channels(channels)
         regions = self._resolve_regions_subset(regions)
         if not (0.0 <= thres_min <= 1.0):
@@ -1641,6 +1650,16 @@ class MethPrintExperiment:
                     )
 
                 self._masks[region][f"{src}_{mask}"] = keep
+
+        if drop_others:
+            others = [r for r in self.regions if r not in regions]
+            for region in others:
+                for src in (_SOURCE_NAMES if which is None else (which,)):
+                    nmol = _source_nmol(self._raw_data, region, src)
+                    if nmol is not None:
+                        self._masks[region][f"{src}_{mask}"] = np.zeros(
+                            nmol, dtype=bool
+                        )
 
     def is_kept(
         self,

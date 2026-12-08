@@ -682,6 +682,7 @@ def filter_dropout(
     method: str = "separate",
     mask: str = "kept",
     span: str = "full",
+    drop_others: bool = False,
 ) -> None:
     """
     Flag molecules with poor coverage at methylatable positions.
@@ -722,6 +723,9 @@ def filter_dropout(
         `f"{source}_{mask}"`.
     span : {"full", "calls", "read"}, default "full"
         As in `compute_model_prob`; pass the same value.
+    drop_others : bool, default False
+        If True, regions not in `regions` get a mask that drops every
+        molecule, so steps run with `mask` skip them. Needs `regions`.
 
     Raises
     ------
@@ -738,6 +742,7 @@ def filter_dropout(
         method=method,
         mask=mask,
         span=span,
+        drop_others=drop_others,
     )
 
 
