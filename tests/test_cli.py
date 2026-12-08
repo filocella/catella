@@ -464,6 +464,45 @@ class TestFilterDropout:
         assert len(got.masks["chr1"]) == 0
         assert len(MethPrintExperiment.load(raw_file).masks["chr1"]) == 0
 
+    def test_remove_with_regions(self, tmp_path):
+        rows = [
+            (f"m{m}", p, r, "+", 0.5, "a")
+            for r in ("chr1", "chr2")
+            for m in range(3)
+            for p in range(10)
+        ]
+        test_file = tmp_path / "test.tsv"
+        write_tsv(test_file, rows)
+        chromsize = tmp_path / "sizes.tsv"
+        write_chromsize(chromsize, {"chr1": 10, "chr2": 10})
+        fasta_file = tmp_path / "ref.fa"
+        write_fasta(fasta_file, {"chr1": "A" * 10, "chr2": "A" * 10})
+        raw_file = tmp_path / "two.h5"
+        exp = catella.load_raw(
+            chromsize=chromsize,
+            test_file=test_file,
+            fasta_file=fasta_file,
+            mtase="A",
+        )
+        exp.save(raw_file)
+        exp.close()
+
+        out = tmp_path / "filtered.h5"
+        result = runner.invoke(
+            app,
+            [
+                "filter_dropout",
+                str(raw_file),
+                "--regions",
+                "chr1",
+                "--remove",
+                "--out-file",
+                str(out),
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        assert MethPrintExperiment.load(out).regions == ("chr1",)
+
     def test_remove_requires_out_file(self, tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
         result = runner.invoke(

@@ -283,12 +283,14 @@ Masks (``exp.masks[region]``, e.g. ``test_kept`` from
 ``filter_dropout``) flag which molecules to keep; pass ``mask=<name>``
 to downstream steps to apply them.
 
-``save(exp_file, mask=<name>)`` writes a new file holding only the
-molecules the mask keeps (``mol_index`` renumbered), with empty
-``analysis``, ``global_analysis`` and ``masks`` groups and three more
-top-level attributes: ``filtered_from`` (the source file, or ``""``),
-``filter_mask`` (the mask name), and ``filter_counts`` (JSON,
-``{region: {source: [nkept, nmol]}}``).
+``save(exp_file, mask=<name>, regions=[...])`` (either or both) writes
+a new file holding only the molecules the mask keeps (``mol_index``
+renumbered) of the given regions, with empty ``analysis``,
+``global_analysis`` and ``masks`` groups and three more top-level
+attributes: ``filtered_from`` (the source file, or ``""``),
+``filter_mask`` (the mask name, or ``""``), and ``filter_counts``
+(JSON, ``{region: {source: [nkept, nmol]}}`` over the saved regions;
+a control left out has ``nkept`` 0).
 
 Raw per-source tables (``test_data``/``meth_data``/``unmeth_data``)
 have columns ``mol_index`` (row position in ``*_mol_id``), ``pos``

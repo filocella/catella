@@ -362,8 +362,9 @@ def filter_dropout(
     remove: Annotated[
         bool,
         typer.Option(
-            help="Write only the kept molecules to --out-file (a new "
-            "file, without analysis or masks)"
+            help="Write only the kept molecules (of --regions, if "
+            "given) to --out-file (a new file, without analysis or "
+            "masks)"
         ),
     ] = False,
 ):
@@ -389,7 +390,10 @@ def filter_dropout(
         span=span,
         drop_others=drop_others,
     )
-    exp.save(out_file, mask=mask if remove else None)
+    if remove:
+        exp.save(out_file, mask=mask, regions=regions)
+    else:
+        exp.save(out_file)
 
 
 @app.command(name="qc")

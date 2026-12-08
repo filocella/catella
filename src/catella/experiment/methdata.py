@@ -1008,6 +1008,7 @@ class MethPrintExperiment:
         exp_file: str | Path | None = None,
         *,
         mask: str | None = None,
+        regions: str | list | None = None,
     ):
         """
         Save the experiment data, analysis and masks to an HDF5 file.
@@ -1023,18 +1024,25 @@ class MethPrintExperiment:
             The output file path. Raw data is skipped only if this is
             the file the experiment is already backed by. If None,
             saves to the file this experiment was loaded from or last
-            saved to. Required with `mask`.
+            saved to. Required with `mask` or `regions`.
         mask : str, optional
             If given, write a new file with only the raw data of the
             molecules this mask keeps (see Notes).
+        regions : str or list of str, optional
+            If given, write a new file with only the raw data of these
+            regions (see Notes). With `mask`, each must have the mask.
 
         Raises
         ------
         ValueError
             If `exp_file` is None and this experiment has no file to
             default to (e.g. fresh from `load_raw()` and never saved).
-            With `mask`: if `exp_file` is None or the file the raw
-            data is read from, or `mask` keeps no test molecule.
+            With `mask` or `regions`: if `exp_file` is None or the file
+            the raw data is read from, `regions` is empty or holds an
+            unknown region, or `mask` keeps no test molecule.
+        KeyError
+            If `mask` and `regions` are given and a region of `regions`
+            has no mask `mask`.
         OSError
             If the file is open elsewhere (e.g. by another loaded
             experiment) or cannot be written to disk.
@@ -1050,15 +1058,18 @@ class MethPrintExperiment:
         power loss mid-save can corrupt the file; save to a new path to
         be safe.
 
-        With `mask`, kept molecules are renumbered in order. Regions
-        without the mask or with no kept test molecule are left out,
-        as are controls with no kept molecule. Analysis and masks are
-        not carried over; re-run the analysis. The root attributes
-        `filtered_from`, `filter_mask` and `filter_counts` record the
-        filtering.
+        With `mask` or `regions`, the new file holds raw data only:
+        analysis, global analysis and masks are not carried over (to
+        keep them for a subset of regions, `load(regions=...)` and save
+        that). With `mask`, kept molecules are renumbered in order;
+        regions without the mask (unless listed in `regions`) or with
+        no kept test molecule are left out, as are controls with no
+        kept molecule. The root attributes `filtered_from`,
+        `filter_mask` and `filter_counts` record the filtering. This
+        experiment is not changed.
         """
-        if mask is not None:
-            self._save_filtered(exp_file, mask)
+        if mask is not None or regions is not None:
+            self._save_subset(exp_file, mask, regions)
             return
         if exp_file is None:
             exp_file = self._exp_file
@@ -1100,7 +1111,7 @@ class MethPrintExperiment:
         )
         self._exp_file = str(dest_path.resolve())
 
-    def _resolve_mask(self, mask):
+    def _resolve_mask(self, mask, regions=None):
         """
         Molecules to save per region and source for `save(mask=...)`.
 
@@ -1108,6 +1119,10 @@ class MethPrintExperiment:
         ----------
         mask : str
             The mask name.
+        regions : str or list of str, optional
+            The regions to save; each must have the mask (see
+            `_mask_regions`). None uses every region, leaving out those
+            without the mask.
 
         Returns
         -------
@@ -1118,15 +1133,24 @@ class MethPrintExperiment:
         Raises
         ------
         ValueError
-            If no region would be saved.
+            If `regions` is empty or holds an unknown region, or no
+            region would be saved.
+        KeyError
+            If `regions` holds a region without the mask.
 
         Warns
         -----
         UserWarning
             If regions or controls are left out.
         """
+        if regions is None:
+            regions = self.regions
+        else:
+            regions = self._mask_regions(
+                self._resolve_regions_subset(regions), mask
+            )
         resolved, no_mask, no_test, no_ctrl = {}, [], [], []
-        for region in self.regions:
+        for region in regions:
             stored = self._masks[region]
             if not any(f"{s}_{mask}" in stored for s in _SOURCE_NAMES):
                 no_mask.append(region)
@@ -1163,15 +1187,15 @@ class MethPrintExperiment:
             )
         return resolved
 
-    def _save_filtered(self, exp_file, mask):
+    def _save_subset(self, exp_file, mask, regions):
         """
-        Write a new file with only the molecules `mask` keeps; see
-        `save`.
+        Write a new file with the raw data of `regions` and the
+        molecules `mask` keeps; see `save`.
         """
         if exp_file is None:
             raise ValueError(
-                "save with 'mask' requires 'exp_file'; the filtered "
-                "experiment is always written to a new file"
+                "save with 'mask' or 'regions' requires 'exp_file'; it "
+                "always writes a new file"
             )
         dest_path = Path(exp_file)
         backing = (self._exp_file, getattr(self._raw_data, "_path", None))
@@ -1182,14 +1206,33 @@ class MethPrintExperiment:
             for p in backing
         ):
             raise ValueError(
-                f"cannot save a filtered experiment to {exp_file}, the "
-                "file its raw data is read from; pass another 'exp_file'"
+                f"cannot save with 'mask' or 'regions' to {exp_file}, "
+                "the file the raw data is read from; pass another "
+                "'exp_file'"
             )
-        resolved = self._resolve_mask(mask)
+        nmols = {
+            region: {
+                src: _source_nmol(self._raw_data, region, src)
+                for src in _SOURCE_NAMES
+            }
+            for region in self.regions
+        }
+        if mask is None:
+            resolved = {
+                region: {
+                    src: np.ones(n, dtype=bool)
+                    for src, n in nmols[region].items()
+                    if n is not None
+                }
+                for region in self._resolve_regions_subset(regions)
+            }
+        else:
+            resolved = self._resolve_mask(mask, regions)
         counts = {
             region: {
-                src: [int(keep.sum()), len(keep)]
-                for src, keep in by_src.items()
+                src: [int(by_src[src].sum()) if src in by_src else 0, n]
+                for src, n in nmols[region].items()
+                if n is not None
             }
             for region, by_src in resolved.items()
         }
@@ -1221,7 +1264,7 @@ class MethPrintExperiment:
                 h5stream.attrs["wrap"] = self._wrap
                 h5stream.attrs["strand_source"] = self._strand_source
                 h5stream.attrs["filtered_from"] = self._exp_file or ""
-                h5stream.attrs["filter_mask"] = mask
+                h5stream.attrs["filter_mask"] = mask or ""
                 h5stream.attrs["filter_counts"] = json.dumps(counts)
             os.replace(tmp_file, dest_path)
         except BaseException:

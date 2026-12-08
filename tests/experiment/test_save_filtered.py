@@ -210,6 +210,93 @@ class TestSaveFiltered:
         assert MethPrintExperiment.load(out).regions == ("chr1", "chr2")
 
 
+class TestSaveRegions:
+    def test_regions_only_keeps_every_molecule(self, tmp_path):
+        exp = _masked(tmp_path)
+        exp.analysis["chr2"]["x"] = pd.DataFrame({"a": [1]})
+        out = tmp_path / "f.h5"
+        exp.save(out, regions="chr2")
+        got = MethPrintExperiment.load(out)
+        assert got.regions == ("chr2",)
+        pd.testing.assert_frame_equal(
+            got.raw["chr2"].test.data, exp.raw["chr2"].test.data
+        )
+        assert len(got.analysis["chr2"]) == 0
+        assert len(got.masks["chr2"]) == 0
+        with h5py.File(out, "r") as f:
+            assert f.attrs["filter_mask"] == ""
+            counts = json.loads(f.attrs["filter_counts"])
+        assert counts == {"chr2": {"test": [3, 3], "unmeth": [2, 2]}}
+
+    def test_regions_with_mask(self, tmp_path):
+        exp = _masked(tmp_path)
+        out = tmp_path / "f.h5"
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            exp.save(out, mask="kept", regions=["chr1"])
+        got = MethPrintExperiment.load(out)
+        assert got.regions == ("chr1",)
+        assert got.raw["chr1"].test.nmol == 3
+
+    def test_duplicate_regions_once(self, tmp_path):
+        out = tmp_path / "f.h5"
+        _masked(tmp_path).save(out, regions=["chr1", "chr1"])
+        assert MethPrintExperiment.load(out).regions == ("chr1",)
+
+    def test_listed_region_without_mask_raises(self, tmp_path):
+        exp = _masked(tmp_path)
+        del exp.masks["chr2"]["test_kept"]
+        before = sorted(p.name for p in tmp_path.iterdir())
+        with pytest.raises(KeyError, match=r"\['chr2'\]"):
+            exp.save(tmp_path / "f.h5", mask="kept", regions=["chr2"])
+        assert sorted(p.name for p in tmp_path.iterdir()) == before
+
+    def test_listed_empty_region_skipped(self, tmp_path):
+        exp = _masked(tmp_path)
+        exp.masks["chr2"]["test_kept"] = [False] * 3
+        out = tmp_path / "f.h5"
+        with pytest.warns(UserWarning, match=r"\['chr2'\]; skipped"):
+            exp.save(out, mask="kept", regions=["chr1", "chr2"])
+        assert MethPrintExperiment.load(out).regions == ("chr1",)
+
+    def test_left_out_control_counted(self, tmp_path):
+        exp = _masked(tmp_path)
+        exp.masks["chr1"]["unmeth_kept"] = [False, False]
+        out = tmp_path / "f.h5"
+        with pytest.warns(UserWarning, match="controls not saved"):
+            exp.save(out, mask="kept")
+        with h5py.File(out, "r") as f:
+            counts = json.loads(f.attrs["filter_counts"])
+        assert counts["chr1"]["unmeth"] == [0, 2]
+
+    @pytest.mark.parametrize("regions", [[], ["bogus"]])
+    def test_bad_regions_raise(self, tmp_path, regions):
+        exp = _masked(tmp_path)
+        with pytest.raises(ValueError):
+            exp.save(tmp_path / "f.h5", regions=regions)
+        assert not (tmp_path / "f.h5").exists()
+
+    def test_regions_requires_exp_file(self, tmp_path):
+        exp = _masked(tmp_path)
+        with pytest.raises(ValueError, match="requires 'exp_file'"):
+            exp.save(regions="chr1")
+
+    def test_regions_same_file_raises(self, tmp_path):
+        src = tmp_path / "src.h5"
+        _masked(tmp_path).save(src)
+        exp = MethPrintExperiment.load(src)
+        with pytest.raises(ValueError, match="raw data is read from"):
+            exp.save(src, regions="chr1")
+        assert MethPrintExperiment.load(src).regions == ("chr1", "chr2")
+
+    def test_experiment_keeps_its_file(self, tmp_path):
+        src = tmp_path / "src.h5"
+        exp = _masked(tmp_path)
+        exp.save(src)
+        exp.save(tmp_path / "f.h5", regions="chr1")
+        assert exp._exp_file == str(src.resolve())
+
+
 class TestSaveFilteredRaises:
     def _files(self, tmp_path):
         return sorted(p.name for p in tmp_path.iterdir())
