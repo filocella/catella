@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 import pytest
+from catella.containers import MaskMap
 from catella.experiment.methdata import MethPrintExperiment
 from catella.h5_array import H5Array
 from catella.simulation._llink import (
@@ -34,10 +35,19 @@ def _settings(**overrides):
     return SimSettings(**values)
 
 
+def _test_nmol(nmol, src):
+    return nmol if src == "test" else None
+
+
 def _exp(arrays):
+    masks = {
+        r: MaskMap(partial(_test_nmol, len(a))) for r, a in arrays.items()
+    }
     exp = SimpleNamespace(
         regions=tuple(arrays),
         analysis={r: {"meth_prob": a} for r, a in arrays.items()},
+        masks=masks,
+        _masks=masks,
     )
     exp.is_kept = partial(MethPrintExperiment.is_kept, exp)
     return exp
@@ -182,7 +192,7 @@ class TestEvidence:
         probs = _random_probs()
         exp = _exp({"c": probs})
         keep = np.array([True, False] * 4)
-        exp.analysis["c"]["test_dm"] = pd.DataFrame({"keep": keep})
+        exp.masks["c"]["test_dm"] = keep
         got = _llink_evidence(exp, _settings(), llinks=[5], mask="dm")
         want = _llink_evidence(
             _exp({"c": probs[keep]}), _settings(), llinks=[5]

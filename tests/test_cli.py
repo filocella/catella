@@ -360,8 +360,8 @@ class TestFilterDropout:
 
         got = MethPrintExperiment.load(cli_out)
         np.testing.assert_array_equal(
-            got.analysis["chr1"]["test_kept"]["keep"].to_numpy(),
-            expected.analysis["chr1"]["test_kept"]["keep"].to_numpy(),
+            got.masks["chr1"]["test_kept"],
+            expected.masks["chr1"]["test_kept"],
         )
 
     def test_mask_option(self, tmp_path):
@@ -381,7 +381,7 @@ class TestFilterDropout:
         assert result.exit_code == 0, result.output
 
         reloaded = MethPrintExperiment.load(raw_file)
-        assert "test_qc_mask" in reloaded.analysis["chr1"]
+        assert "test_qc_mask" in reloaded.masks["chr1"]
 
     def test_channels_option(self, tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)

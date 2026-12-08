@@ -113,7 +113,7 @@ def test_plot_meth_prob_mask_forwarded(tmp_path):
     exp = _raw_test_exp(nbp=nbp, nmol=nmol)
     keep = np.ones(nmol, dtype=bool)
     keep[0] = False
-    exp.analysis["chr1"]["test_qc"] = pd.DataFrame({"keep": keep})
+    exp.masks["chr1"]["test_qc"] = keep
 
     out_file = tmp_path / "methmap_mask.png"
     MethPlot().plot_meth_prob(

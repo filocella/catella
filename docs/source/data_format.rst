@@ -276,6 +276,12 @@ read from: ``ref_mod_strand``, ``ref_strand``, ``colidx``, or
        unmeth_*, meth_*             same datasets, optional
    /analysis/<region>/<key>         H5Array dataset or save_df sub-group
    /global_analysis/<key>           H5Array dataset or save_df sub-group
+   /masks/<region>/<source>_<name>  bool dataset, one entry per molecule
+                                    of <source>; True if kept
+
+Masks (``exp.masks[region]``, e.g. ``test_kept`` from
+``filter_dropout``) flag which molecules to keep; pass ``mask=<name>``
+to downstream steps to apply them.
 
 Raw per-source tables (``test_data``/``meth_data``/``unmeth_data``)
 have columns ``mol_index`` (row position in ``*_mol_id``), ``pos``
@@ -316,9 +322,6 @@ Common ``analysis[region]`` keys produced by the processing pipeline:
        The rates are ``NaN`` at positions without an assayable
        context; ``theta[theta.channel != "none"]`` or
        ``theta.dropna()`` gives the compact table.
-   * - ``<source>_<mask>`` (default ``kept``)
-     - DataFrame with an ``int8`` ``keep`` column (0/1), one row per
-       molecule, from ``filter_dropout``.
    * - ``<data_name>_linkage``
      - Linkage matrix from ``sort_by_linkage``; plots take it as
        ``link_mat`` to order their rows.

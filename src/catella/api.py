@@ -711,7 +711,7 @@ def filter_dropout(
         counts pooled across channels into one fraction first.
         Irrelevant for a single channel.
     mask : str, default "kept"
-        Key for the mask in `exp.analysis[region]`, as
+        Name of the mask, stored in `exp.masks[region]` as
         `f"{source}_{mask}"`.
     span : {"full", "calls", "read"}, default "full"
         As in `compute_model_prob`; pass the same value.

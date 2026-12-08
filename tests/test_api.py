@@ -133,7 +133,7 @@ class TestSortByLinkage:
         exp = _make_experiment()
         keep = np.zeros(6, dtype=bool)
         keep[0] = True
-        exp.analysis["chr1"]["test_drop"] = pd.DataFrame({"keep": keep})
+        exp.masks["chr1"]["test_drop"] = keep
 
         link_mats = catella.sort_by_linkage(
             exp=exp, raw_which="test", mask="drop", fill_nan="mean"
@@ -268,8 +268,8 @@ class TestFilterDropout:
         expected.filter_dropout(thres_max=0.5)
 
         np.testing.assert_array_equal(
-            exp.analysis["chr1"]["test_kept"]["keep"].to_numpy(),
-            expected.analysis["chr1"]["test_kept"]["keep"].to_numpy(),
+            exp.masks["chr1"]["test_kept"],
+            expected.masks["chr1"]["test_kept"],
         )
 
     def test_regions_forwarded(self):
@@ -294,7 +294,7 @@ class TestFilterDropout:
             nmol=6, nbp=nbp, seed=3, refseq="A" * nbp, mtase=("A",)
         )
         catella.filter_dropout(exp, thres_max=0.5)
-        assert "test_kept" in exp.analysis["chr1"]
+        assert "test_kept" in exp.masks["chr1"]
 
 
 class TestPlotDropoutEcdf:
@@ -371,9 +371,7 @@ class TestComputeEmpiricalProb:
     def test_mask_excludes_dropped_molecules(self):
         exp = _make_experiment(nmol=6, nbp=10, seed=3)
         keep = np.array([1, 0, 1, 0, 1, 0], dtype=np.int8)
-        exp.analysis["chr1"]["test_kept"] = pd.DataFrame(
-            {"keep": keep}
-        )
+        exp.masks["chr1"]["test_kept"] = keep
 
         catella.compute_empirical_prob(
             exp=exp, lnuc=3, mask="kept"
@@ -576,9 +574,7 @@ class TestEstimateStartTemp:
         known[0] = 0.001  # extreme outlier molecule
         exp.analysis["chr1"]["meth_prob"] = pd.DataFrame(known)
         keep = np.array([0, 1, 1, 1, 1, 1], dtype=np.int8)
-        exp.analysis["chr1"]["test_kept"] = pd.DataFrame(
-            {"keep": keep}
-        )
+        exp.masks["chr1"]["test_kept"] = keep
 
         masked = catella.estimate_start_temp(
             exp,

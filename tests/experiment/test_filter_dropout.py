@@ -114,8 +114,8 @@ class TestAContext:
             exp = _load(tmp_path, "AT", rows, mtase="A")
         exp.filter_dropout(which="test", thres_max=0.2)
         mol_id = exp.raw["chr1"].test.mol_id
-        mask = exp.analysis["chr1"]["test_kept"]
-        keep = dict(zip(mol_id, mask["keep"]))
+        mask = exp.masks["chr1"]["test_kept"]
+        keep = dict(zip(mol_id, mask))
         assert keep == {"plus_at_A": True, "minus_at_T": True}
         exp.close()
 
@@ -134,7 +134,7 @@ class TestDinucleotideContext:
         exp.filter_dropout(which="test", thres_max=0.2)
         mol_id = exp.raw["chr1"].test.mol_id
         keep = dict(
-            zip(mol_id, exp.analysis["chr1"]["test_kept"]["keep"])
+            zip(mol_id, exp.masks["chr1"]["test_kept"])
         )
         assert keep == {"plus_at_0": True, "minus_at_1": True}
         exp.close()
@@ -152,7 +152,7 @@ class TestDinucleotideContext:
         exp.filter_dropout(which="test", thres_max=0.2)
         mol_id = exp.raw["chr1"].test.mol_id
         keep = dict(
-            zip(mol_id, exp.analysis["chr1"]["test_kept"]["keep"])
+            zip(mol_id, exp.masks["chr1"]["test_kept"])
         )
         assert keep == {"plus_at_1": True, "minus_at_0": True}
         exp.close()
@@ -168,7 +168,7 @@ class TestMultiLabel:
             mtase=["CG", "GC"],
         )
         exp.filter_dropout(which="test", thres_max=0.2, method="separate")
-        keep = exp.analysis["chr1"]["test_kept"]["keep"].tolist()
+        keep = exp.masks["chr1"]["test_kept"].tolist()
         assert keep == [True]
         exp.close()
 
@@ -178,7 +178,7 @@ class TestMultiLabel:
         rows = [("m0", i, "chr1", "+", 0.5, "a") for i in range(9)]
         exp = _load(tmp_path, refseq, rows, mtase=["A", "CG"])
         exp.filter_dropout(which="test", thres_max=0.2, method="separate")
-        keep = exp.analysis["chr1"]["test_kept"]["keep"].tolist()
+        keep = exp.masks["chr1"]["test_kept"].tolist()
         # A: 9/10 covered (dropout 0.1, passes). CG: 0/1 covered
         # (dropout 1.0, fails) -> overall False under "separate".
         assert keep == [False]
@@ -189,7 +189,7 @@ class TestMultiLabel:
         rows = [("m0", i, "chr1", "+", 0.5, "a") for i in range(9)]
         exp = _load(tmp_path, refseq, rows, mtase=["A", "CG"])
         exp.filter_dropout(which="test", thres_max=0.2, method="aggregate")
-        keep = exp.analysis["chr1"]["test_kept"]["keep"].tolist()
+        keep = exp.masks["chr1"]["test_kept"].tolist()
         # pooled: covered=9, total=11 -> dropout_frac = 2/11 = 0.182 <= 0.2
         assert keep == [True]
         exp.close()
@@ -203,7 +203,7 @@ class TestMultiLabel:
         rows = [("m0", i, "chr1", "+", 0.5, "a") for i in range(10)]
         exp = _load(tmp_path, refseq, rows, mtase=["A", "CG"])
         exp.filter_dropout(which="test", thres_max=0.2, method="aggregate")
-        keep = exp.analysis["chr1"]["test_kept"]["keep"].tolist()
+        keep = exp.masks["chr1"]["test_kept"].tolist()
         # plain mean of fractions: (0 + 1.0)/2 = 0.5 -> would fail 0.2.
         # pooled: covered=10, total=11 -> dropout_frac=1/11=0.0909 <= 0.2
         assert keep == [True]
@@ -230,7 +230,7 @@ class TestThresholdRange:
         exp.filter_dropout(which="test", thres_min=0.2, thres_max=0.8)
         mol_id = exp.raw["chr1"].test.mol_id
         keep = dict(
-            zip(mol_id, exp.analysis["chr1"]["test_kept"]["keep"])
+            zip(mol_id, exp.masks["chr1"]["test_kept"])
         )
         assert keep["mol_mid"] == True
         assert keep["mol_high"] == False
@@ -242,7 +242,7 @@ class TestThresholdRange:
         exp.filter_dropout(which="test", thres_min=0.125, thres_max=0.5)
         mol_id = exp.raw["chr1"].test.mol_id
         keep = dict(
-            zip(mol_id, exp.analysis["chr1"]["test_kept"]["keep"])
+            zip(mol_id, exp.masks["chr1"]["test_kept"])
         )
         assert keep["mol_mid"] == True
         assert keep["mol_high"] == True
@@ -267,7 +267,7 @@ class TestUnmappedStrand:
             tmp_path, "AT", [("m0", 1, "chr1", ".", 0.5, "a")], mtase="A"
         )
         exp.filter_dropout(which="test", thres_max=0.2, unmapped_strand=mode)
-        keep = exp.analysis["chr1"]["test_kept"]["keep"].tolist()
+        keep = exp.masks["chr1"]["test_kept"].tolist()
         assert keep == [expected]
         exp.close()
 
@@ -318,9 +318,9 @@ class TestWhichAndMaskName:
             mtase="A",
         )
         exp.filter_dropout(which=None, thres_max=0.2)
-        assert "test_kept" in exp.analysis["chr1"]
-        assert "meth_kept" in exp.analysis["chr1"]
-        assert "unmeth_kept" not in exp.analysis["chr1"]
+        assert "test_kept" in exp.masks["chr1"]
+        assert "meth_kept" in exp.masks["chr1"]
+        assert "unmeth_kept" not in exp.masks["chr1"]
         exp.close()
 
     def test_custom_mask(self, tmp_path):
@@ -328,8 +328,8 @@ class TestWhichAndMaskName:
             tmp_path, "AT", [("m0", 0, "chr1", "+", 0.5, "a")], mtase="A"
         )
         exp.filter_dropout(which="test", thres_max=0.2, mask="qc")
-        assert "test_qc" in exp.analysis["chr1"]
-        assert "test_kept" not in exp.analysis["chr1"]
+        assert "test_qc" in exp.masks["chr1"]
+        assert "test_kept" not in exp.masks["chr1"]
         exp.close()
 
 
@@ -349,14 +349,14 @@ class TestSaveLoadRoundTrip:
         ]
         exp = _load(tmp_path, "AAT", rows, mtase="A")
         exp.filter_dropout(which="test", thres_max=0.2)
-        before = exp.analysis["chr1"]["test_kept"]["keep"].tolist()
+        before = exp.masks["chr1"]["test_kept"].tolist()
 
         exp_file = tmp_path / "exp.h5"
         exp.save(exp_file)
         exp.close()
 
         exp2 = MethPrintExperiment.load(exp_file)
-        after = exp2.analysis["chr1"]["test_kept"]["keep"].tolist()
+        after = exp2.masks["chr1"]["test_kept"].tolist()
         assert [bool(v) for v in after] == [bool(v) for v in before]
         assert [bool(v) for v in after] == [True, False]
 
@@ -394,9 +394,9 @@ class TestChannelSubset:
     def test_subset_narrows_evaluated_channels(self, tmp_path):
         exp = self._make(tmp_path)
         exp.filter_dropout(thres_max=0.0, mask="full")
-        assert exp.analysis["chr1"]["test_full"]["keep"].tolist() == [False]
+        assert exp.masks["chr1"]["test_full"].tolist() == [False]
         exp.filter_dropout(channels=["A"], thres_max=0.0, mask="a_only")
-        assert exp.analysis["chr1"]["test_a_only"]["keep"].tolist() == [True]
+        assert exp.masks["chr1"]["test_a_only"].tolist() == [True]
         exp.close()
 
     def test_default_none_is_one_channel_per_mtase(self, tmp_path):
@@ -405,8 +405,8 @@ class TestChannelSubset:
             channels=["A", "CG"], thres_max=0.0, mask="explicit"
         )
         exp.filter_dropout(thres_max=0.0, mask="implicit")
-        explicit = exp.analysis["chr1"]["test_explicit"]["keep"].tolist()
-        implicit = exp.analysis["chr1"]["test_implicit"]["keep"].tolist()
+        explicit = exp.masks["chr1"]["test_explicit"].tolist()
+        implicit = exp.masks["chr1"]["test_implicit"].tolist()
         assert explicit == implicit == [False]
         exp.close()
 
@@ -447,8 +447,8 @@ class TestRegionsSubset:
     def test_filter_dropout_restricts_to_given_regions(self, tmp_path):
         exp = self._make(tmp_path)
         exp.filter_dropout(regions=["chr1"], thres_max=0.0)
-        assert "test_kept" in exp.analysis["chr1"]
-        assert "test_kept" not in exp.analysis["chr2"]
+        assert "test_kept" in exp.masks["chr1"]
+        assert "test_kept" not in exp.masks["chr2"]
         exp.close()
 
     def test_dropout_fractions_restricts_to_given_regions(self, tmp_path):
@@ -545,8 +545,8 @@ class TestWrap:
     def test_filter_dropout_keeps_fully_covered(self, tmp_path):
         exp = self._make(tmp_path)
         exp.filter_dropout(thres_max=0.1)
-        keep = exp.analysis["chr1"]["test_kept"]["keep"]
-        assert keep.tolist() == [1]
+        keep = exp.masks["chr1"]["test_kept"]
+        assert keep.tolist() == [True]
         exp.close()
 
     def test_bad_unmapped_strand_raises(self, tmp_path):
@@ -565,8 +565,8 @@ class TestIsKept:
         exp.filter_dropout(thres_min=0.2, thres_max=0.8)
         got = exp.is_kept("chr1")
         assert got.dtype == bool
-        stored = exp.analysis["chr1"]["test_kept"]["keep"]
-        np.testing.assert_array_equal(got, stored.to_numpy().astype(bool))
+        stored = exp.masks["chr1"]["test_kept"]
+        np.testing.assert_array_equal(got, stored)
         mol_id = list(exp.raw["chr1"].test.mol_id)
         assert got[mol_id.index("mol_mid")]
         assert not got[mol_id.index("mol_full")]
@@ -594,11 +594,19 @@ class TestIsKept:
             exp.is_kept("chr1")
         exp.close()
 
-    def test_missing_source_flags_raise(self, tmp_path):
+    def test_absent_source_raises(self, tmp_path):
         exp = self._make(tmp_path)
         exp.filter_dropout()
-        with pytest.raises(KeyError, match="meth_kept"):
+        with pytest.raises(KeyError, match="no 'meth' data"):
             exp.is_kept("chr1", which="meth")
+        exp.close()
+
+    def test_mask_stored_in_masks_not_analysis(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_dropout()
+        assert "test_kept" in exp.masks["chr1"]
+        assert "test_kept" not in exp.analysis["chr1"]
+        assert exp.masks["chr1"]["test_kept"].dtype == bool
         exp.close()
 
 
@@ -610,7 +618,7 @@ def _partial_rows():
 
 class TestSpan:
     def _keep(self, exp):
-        return exp.analysis["chr1"]["test_kept"]["keep"].tolist()
+        return exp.masks["chr1"]["test_kept"].tolist()
 
     def test_full_penalizes_partial_read(self, tmp_path):
         exp = _load(tmp_path, "A" * 20, _partial_rows(), mtase="A")
@@ -667,7 +675,7 @@ class TestNoSites:
         )
         with pytest.warns(UserWarning, match="no sites of channel"):
             exp.filter_dropout()
-        assert exp.analysis["chr1"]["test_kept"]["keep"].tolist() == [
+        assert exp.masks["chr1"]["test_kept"].tolist() == [
             0
         ]
         exp.close()

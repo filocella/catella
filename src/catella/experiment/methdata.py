@@ -8,6 +8,7 @@ from collections import OrderedDict
 from collections.abc import Iterable, Mapping
 from collections.abc import Mapping as ABCMapping
 from dataclasses import dataclass, field, fields
+from functools import partial
 from numbers import Integral
 from pathlib import Path
 from types import MappingProxyType
@@ -21,6 +22,7 @@ from catella import h5_utils
 from catella._analysis_io import (
     _analysis_group,
     _read_entries,
+    _read_masks,
     _save_analysis,
 )
 from catella._batches import _row_batches
@@ -33,7 +35,7 @@ from catella._regions import (
     _parse_regions,
 )
 from catella._warnings import _warn
-from catella.containers import DataFrameMap, FixedKeyMap
+from catella.containers import DataFrameMap, FixedKeyMap, MaskMap
 from catella.experiment._calibration import _fold_contexts
 from catella.experiment._contexts import (
     _channel_site_masks,
@@ -391,6 +393,38 @@ class LazyRawDataMap(ABCMapping):
     def __len__(self):
         return len(self._regions)
 
+    def nmol(self, region, source):
+        """
+        Number of molecules of one source, without loading its calls.
+
+        Parameters
+        ----------
+        region : str
+            The region.
+        source : {"test", "unmeth", "meth"}
+            The source.
+
+        Returns
+        -------
+        int or None
+            The number of molecules, or None if `region` has no
+            `source`.
+
+        Raises
+        ------
+        KeyError
+            If `region` is not in this map.
+        """
+        if region not in self._regions:
+            raise KeyError(region)
+        if region in self._cache:
+            src = self._cache[region].sources.get(source)
+            return None if src is None else src.nmol
+        with h5py.File(self._path, "r") as h5stream:
+            gdata = h5stream["raw_data"][region]["data"]
+            key = f"{source}_mol_id"
+            return int(gdata[key].shape[0]) if key in gdata else None
+
     def coords(self):
         """
         Coordinates and length of each region, read from the region
@@ -414,6 +448,19 @@ class LazyRawDataMap(ABCMapping):
                     )
                 )
         return out
+
+
+def _source_nmol(raw_data, region, source):
+    """
+    Number of molecules of `source` in `region`, or None if absent.
+
+    Module-level, so a `MaskMap` holds no reference back to its
+    experiment.
+    """
+    if isinstance(raw_data, LazyRawDataMap):
+        return raw_data.nmol(region, source)
+    src = raw_data[region].sources.get(source)
+    return None if src is None else src.nmol
 
 
 def _coords_table(rows):
@@ -483,6 +530,7 @@ class MethPrintExperiment:
 
     _raw_data: Mapping[str, MethPrintData]
     _analysis: Mapping[str, DataFrameMap]
+    _masks: Mapping[str, MaskMap]
     _global_analysis: DataFrameMap
     _finalizer: Any | None
     _tmp_dir: str | None
@@ -507,6 +555,10 @@ class MethPrintExperiment:
 
         # Create the dicts for analysis
         self._analysis = {region: DataFrameMap() for region in self._raw_data}
+        self._masks = {
+            region: MaskMap(partial(_source_nmol, self._raw_data, region))
+            for region in self._raw_data
+        }
         self._global_analysis = DataFrameMap()
 
         self._finalizer = kwargs.get("_finalizer")
@@ -867,6 +919,7 @@ class MethPrintExperiment:
                 graw = h5stream.create_group("raw_data")
                 h5stream.create_group("analysis")
                 h5stream.create_group("global_analysis")
+                h5stream.create_group("masks")
                 if mtase is not None:
                     h5stream.attrs["mtase"] = ",".join(mtase)
                 h5stream.attrs["wrap"] = bool(wrap)
@@ -909,7 +962,7 @@ class MethPrintExperiment:
 
     def save(self, exp_file: str | Path | None = None):
         """
-        Save the experiment data and analysis to an HDF5 file.
+        Save the experiment data, analysis and masks to an HDF5 file.
 
         Saving to an existing file updates it in place. Analysis arrays
         already stored in the file are relinked rather than copied, so
@@ -975,6 +1028,7 @@ class MethPrintExperiment:
             self._global_analysis,
             write_extra=write_raw,
             keep_unlisted=same_file,
+            masks=self._masks,
         )
         self._exp_file = str(dest_path.resolve())
 
@@ -1009,7 +1063,8 @@ class MethPrintExperiment:
         Returns
         -------
         MethPrintExperiment
-            The loaded experiment object with all data and analysis maps.
+            The loaded experiment object with all data, analysis maps
+            and masks.
 
         Raises
         ------
@@ -1061,6 +1116,9 @@ class MethPrintExperiment:
             entries = _read_entries(gglobal, exp_file)
             for name, entry in entries.items():
                 obj._global_analysis[name] = entry
+            for region, data in _read_masks(h5stream, selected).items():
+                for name, arr in data.items():
+                    obj._masks[region]._load(name, arr)
             return obj
 
     @classmethod
@@ -1176,6 +1234,26 @@ class MethPrintExperiment:
         return FixedKeyMap(self._analysis)
 
     @property
+    def masks(self) -> Mapping[str, MaskMap]:
+        """
+        Access the per-molecule keep flags of each region.
+
+        Each region's `MaskMap` holds bool arrays keyed by
+        `f"{source}_{name}"` (e.g. "test_kept"), one entry per molecule
+        of that source; True keeps the molecule. `filter_dropout`
+        stores its flags here, and any other flags can be set directly,
+        e.g. `exp.masks["chr1"]["test_long"] = lengths > 500`. Pass
+        `mask=name` to downstream methods to apply them.
+
+        Returns
+        -------
+        FixedKeyMap
+            A mapping where region keys are fixed, but each region's
+            masks remain mutable.
+        """
+        return FixedKeyMap(self._masks)
+
+    @property
     def global_analysis(self) -> DataFrameMap:
         """
         Access analysis results aggregated across the entire experiment.
@@ -1224,10 +1302,8 @@ class MethPrintExperiment:
             Number of molecules processed (and held in memory) per
             batch. Only used when `as_h5array` is True.
         mask : str, optional
-            If given, molecules flagged as dropout by a prior
-            `filter_dropout(mask=mask)` call for this
-            source are returned as all-NaN rows. Looked up as
-            `analysis[region][f"{which}_{mask}"]`.
+            If given, molecules dropped by the mask of this name (see
+            `is_kept`) are returned as all-NaN rows.
 
         Returns
         -------
@@ -1275,9 +1351,7 @@ class MethPrintExperiment:
 
         keep = None
         if mask is not None:
-            keep = self._analysis[region][f"{which}_{mask}"][
-                "keep"
-            ].to_numpy()
+            keep = self.is_kept(region, which=which, mask=mask)
 
         mol_ids = (
             np.arange(len(mol_id)) if mols is None else np.atleast_1d(mols)
@@ -1433,7 +1507,7 @@ class MethPrintExperiment:
         Computes, per molecule, the fraction of methylatable positions
         (per channel, on that molecule's own strand, within `span`,
         outside internal gaps) with no signal, and stores a keep/drop
-        mask in `analysis`. Raw data is
+        mask in `masks`. Raw data is
         never modified -- pass `mask` to `to_dense`/
         `MethPrintAnalysis.smooth`/`.meth_prob` to apply it downstream.
         A molecule with calls on both strands is measured on the sites
@@ -1469,11 +1543,10 @@ class MethPrintExperiment:
             "aggregate": site counts pooled across channels into one
             fraction first. Irrelevant for a single channel.
         mask : str, default "kept"
-            Key for the mask in `analysis[region]`, as
-            `f"{source}_{mask}"` -- a single-column DataFrame
-            with a boolean `keep` column, indexed by `mol_index`.
-            A channel without positions to measure is skipped; a
-            molecule without any is dropped.
+            Name of the mask, stored in `masks[region]` as
+            `f"{source}_{mask}"`: a bool array, one entry per molecule,
+            True if kept. A channel without positions to measure is
+            skipped; a molecule without any is dropped.
         span : {"full", "calls", "read"}, default "full"
             As in `MethPrintAnalysis.model_prob`; pass the same value.
 
@@ -1563,14 +1636,7 @@ class MethPrintExperiment:
                         combined_frac <= thres_max
                     )
 
-                # Stored as int, not bool: bool isn't a numeric dtype
-                # to h5_utils' save/load, so it would round-trip
-                # through the string block as literal "True"/"False"
-                # text -- and casting that back to bool makes every
-                # non-empty string truthy, silently breaking the mask.
-                self._analysis[region][f"{src}_{mask}"] = pd.DataFrame(
-                    {"keep": keep.astype(np.int8)}
-                )
+                self._masks[region][f"{src}_{mask}"] = keep
 
     def is_kept(
         self,
@@ -1580,11 +1646,12 @@ class MethPrintExperiment:
         mask: str | None = "kept",
     ) -> np.ndarray:
         """
-        Return whether each molecule is kept by a molecule filter.
+        Return whether each molecule is kept by a mask.
 
-        Reads the per-molecule flags that a filter stored in
-        `analysis[region]` under `f"{which}_{mask}"`, with a "keep"
-        column; `filter_dropout` stores them this way.
+        Reads `masks[region][f"{which}_{mask}"]`. If that source has no
+        such mask but another source of `region` has one (e.g. the
+        controls after `filter_dropout(which="test")`), every molecule
+        of `which` is kept.
 
         Parameters
         ----------
@@ -1593,8 +1660,8 @@ class MethPrintExperiment:
         which : {"test", "meth", "unmeth"}, default "test"
             The source of the molecules.
         mask : str or None, default "kept"
-            The name under which the filter stored its flags, as passed
-            to `filter_dropout`. If None, every molecule is kept.
+            The name of the mask, as passed to `filter_dropout`. If
+            None, every molecule is kept.
 
         Returns
         -------
@@ -1604,20 +1671,23 @@ class MethPrintExperiment:
         Raises
         ------
         KeyError
-            If no flags are stored under `mask` for `which` and
-            `region`.
+            If no source of `region` has a mask named `mask`.
         """
-        if mask is None:
-            nmol = self.raw[region].sources[which].nmol
-            return np.ones(nmol, dtype=bool)
+        masks = self._masks[region]
         key = f"{which}_{mask}"
-        if key not in self.analysis[region]:
+        if mask is not None and key in masks:
+            return masks[key].copy()
+        if mask is not None and not any(
+            f"{src}_{mask}" in masks for src in _SOURCE_NAMES
+        ):
             raise KeyError(
-                f"'{key}' not found in analysis['{region}']; run "
-                "filter_dropout() for this source first, matching "
-                "mask"
+                f"mask '{mask}' not found for region '{region}'; run "
+                "filter_dropout() first, or pass mask=None"
             )
-        return self.analysis[region][key]["keep"].to_numpy().astype(bool)
+        nmol = _source_nmol(self._raw_data, region, which)
+        if nmol is None:
+            raise KeyError(f"no '{which}' data for region '{region}'")
+        return np.ones(nmol, dtype=bool)
 
     def dropout_fractions(
         self,

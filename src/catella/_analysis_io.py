@@ -4,11 +4,13 @@ import os
 from pathlib import Path
 
 import h5py
+import numpy as np
 
 from catella import h5_utils
 from catella.h5_array import _LABEL_SUFFIXES, H5Array, _is_label
 
 _GROUPS = ("analysis", "global_analysis")
+_MASKS = "masks"
 _STAGED = ".new"
 
 
@@ -37,14 +39,20 @@ def _analysis_group(h5stream, name):
 
 
 def _save_analysis(
-    path, analysis, global_analysis, *, write_extra=None, keep_unlisted=False
+    path,
+    analysis,
+    global_analysis,
+    *,
+    write_extra=None,
+    keep_unlisted=False,
+    masks=None,
 ):
     """
     Write the analysis groups to `path` in place.
 
     Permanent H5Array entries already stored in `path` are hard-linked
     into the new groups instead of copied, so no stored data is
-    duplicated. Both groups are first built as `<group>.new` and then
+    duplicated. All groups are first built as `<group>.new` and then
     swapped in, so an interrupted save leaves the old groups intact.
     The released entries are reopened afterwards, so references to
     them stay valid.
@@ -61,8 +69,12 @@ def _save_analysis(
         Called with the open `h5py.File` before the analysis groups are
         written, e.g. to write raw data or metadata.
     keep_unlisted : bool, default False
-        Carry over region groups of the existing `analysis` group
-        that are not keys of `analysis` (e.g. regions not loaded).
+        Carry over region groups of the existing `analysis` (and
+        `masks`) group that are not keys of `analysis` (`masks`), e.g.
+        regions not loaded.
+    masks : mapping of str to mapping of str to np.ndarray, optional
+        Per-region bool arrays, written to `masks/<region>/<name>`. If
+        None, the `masks` group is left untouched.
 
     Raises
     ------
@@ -74,13 +86,14 @@ def _save_analysis(
     sources = {key: src for key, (_, src) in linked.items()}
     staged = {}
     swapped = set()
+    groups = _GROUPS if masks is None else (*_GROUPS, _MASKS)
     for arr, _ in linked.values():
         arr._release()
     try:
         with _open_for_write(path) as f:
             if write_extra is not None:
                 write_extra(f)
-            for name in _GROUPS:
+            for name in groups:
                 _recover(f, name, sources)
             gnew = f.create_group("analysis" + _STAGED)
             for region, data in analysis.items():
@@ -93,14 +106,57 @@ def _save_analysis(
                         gnew[region] = gold
             gnew = f.create_group("global_analysis" + _STAGED)
             _link_or_write(f, gnew, global_analysis, sources, staged)
+            if masks is not None:
+                _stage_masks(f, masks, keep_unlisted)
             f.flush()
-            for name in _GROUPS:
+            for name in groups:
                 if name in f:
                     del f[name]
                 f.move(name + _STAGED, name)
                 swapped.add(name)
     finally:
         _reopen_all(path, linked, sources, staged, swapped)
+
+
+def _stage_masks(f, masks, keep_unlisted):
+    """Write `masks` to a staged `masks` group of the open file `f`."""
+    gnew = f.create_group(_MASKS + _STAGED)
+    for region, data in masks.items():
+        gregion = gnew.create_group(region)
+        for name, arr in data.items():
+            gregion.create_dataset(name, data=np.asarray(arr, dtype=bool))
+    if keep_unlisted and _MASKS in f:
+        for region, gold in f[_MASKS].items():
+            if region not in masks:
+                gnew[region] = gold
+
+
+def _read_masks(h5stream, regions):
+    """
+    Read the masks of `regions` written by `_save_analysis`.
+
+    Parameters
+    ----------
+    h5stream : h5py.File
+        The open file.
+    regions : iterable of str
+        The regions to read.
+
+    Returns
+    -------
+    dict of str to dict of str to np.ndarray
+        Region -> name -> bool array. A file or region without masks
+        gives no entry.
+    """
+    name = _MASKS if _MASKS in h5stream else _MASKS + _STAGED
+    if name not in h5stream:
+        return {}
+    group = h5stream[name]
+    return {
+        region: {key: group[region][key][()] for key in group[region]}
+        for region in regions
+        if region in group
+    }
 
 
 def _stored_in(path, analysis, global_analysis):
