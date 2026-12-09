@@ -40,7 +40,7 @@ def _masked(tmp_path, empty=("chr2",), missing=()):
             continue
         keep = [r not in empty] * NMOL
         keep[0] = False
-        exp.masks[r]["test_kept"] = keep
+        exp.subsets[r]["test_kept"] = keep
     return exp
 
 
@@ -73,8 +73,8 @@ class TestMaskRegions:
     def test_control_only_mask_counts_as_present(self, tmp_path):
         exp = _load(tmp_path)
         for r in REGIONS:
-            exp.masks[r]["test_kept"] = [True] * NMOL
-        del exp.masks["chr3"]["test_kept"]
+            exp.subsets[r]["test_kept"] = [True] * NMOL
+        del exp.subsets["chr3"]["test_kept"]
         with pytest.raises(KeyError, match=r"\['chr3'\]"):
             exp._mask_regions(REGIONS, "kept")
 

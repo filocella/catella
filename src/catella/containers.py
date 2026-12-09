@@ -44,10 +44,10 @@ class DataFrameMap(MutableMapping):
         return f"{self.__class__.__name__}(keys={list(self._data.keys())})"
 
 
-_MASK_SOURCES = ("test", "unmeth", "meth")
+_SUBSET_SOURCES = ("test", "unmeth", "meth")
 
 
-class MaskMap(MutableMapping):
+class SubsetMap(MutableMapping):
     """
     Per-molecule keep flags of one region, keyed by `f"{source}_{name}"`.
 
@@ -60,7 +60,7 @@ class MaskMap(MutableMapping):
     ----------
     nmol_of : callable
         Maps a source name to its number of molecules, or None if the
-        region has no such source. Called only when a mask is set.
+        region has no such source. Called only when a subset is set.
 
     Notes
     -----
@@ -78,11 +78,11 @@ class MaskMap(MutableMapping):
         return view
 
     def __setitem__(self, key: str, value: Any) -> None:
-        src = _mask_source(key)
+        src = _subset_source(key)
         nmol = self._nmol_of(src)
         if nmol is None:
             raise ValueError(
-                f"source '{src}' of mask '{key}' is not present in this "
+                f"source '{src}' of subset '{key}' is not present in this "
                 "region"
             )
         self._data[key] = _to_keep(value, nmol, key)
@@ -104,21 +104,21 @@ class MaskMap(MutableMapping):
         self._data[key] = np.asarray(value, dtype=bool)
 
 
-def _mask_source(key):
+def _subset_source(key):
     """
-    Return the source of a mask key `f"{source}_{name}"`.
+    Return the source of a subset key `f"{source}_{name}"`.
 
     Raises
     ------
     ValueError
         If `key` is not a str of that form, with `source` among
-        `_MASK_SOURCES` and a non-empty `name`.
+        `_SUBSET_SOURCES` and a non-empty `name`.
     """
     src, sep, name = key.partition("_") if isinstance(key, str) else ("",) * 3
-    if src not in _MASK_SOURCES or not sep or not name:
+    if src not in _SUBSET_SOURCES or not sep or not name:
         raise ValueError(
-            "mask key must be '<source>_<name>' with source in "
-            f"{list(_MASK_SOURCES)}, got {key!r}"
+            "subset key must be '<source>_<name>' with source in "
+            f"{list(_SUBSET_SOURCES)}, got {key!r}"
         )
     return src
 
@@ -137,11 +137,11 @@ def _to_keep(value, nmol, key):
     arr = np.asarray(value)
     if arr.dtype.kind not in "biuf":
         raise TypeError(
-            f"mask '{key}' must be bool or numeric, got dtype {arr.dtype}"
+            f"subset '{key}' must be bool or numeric, got dtype {arr.dtype}"
         )
     if arr.ndim != 1 or len(arr) != nmol:
         raise ValueError(
-            f"mask '{key}' must be 1-D of length {nmol}, got shape "
+            f"subset '{key}' must be 1-D of length {nmol}, got shape "
             f"{arr.shape}"
         )
     if arr.dtype.kind == "b":

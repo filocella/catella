@@ -133,7 +133,7 @@ class TestSortByLinkage:
         exp = _make_experiment()
         keep = np.zeros(6, dtype=bool)
         keep[0] = True
-        exp.masks["chr1"]["test_drop"] = keep
+        exp.subsets["chr1"]["test_drop"] = keep
 
         link_mats = catella.sort_by_linkage(
             exp=exp, raw_which="test", mask="drop", fill_nan="mean"
@@ -268,8 +268,8 @@ class TestFilterDropout:
         expected.filter_dropout(thres_max=0.5)
 
         np.testing.assert_array_equal(
-            exp.masks["chr1"]["test_kept"],
-            expected.masks["chr1"]["test_kept"],
+            exp.subsets["chr1"]["test_kept"],
+            expected.subsets["chr1"]["test_kept"],
         )
 
     def test_regions_forwarded(self):
@@ -294,7 +294,7 @@ class TestFilterDropout:
             nmol=6, nbp=nbp, seed=3, refseq="A" * nbp, mtase=("A",)
         )
         catella.filter_dropout(exp, thres_max=0.5)
-        assert "test_kept" in exp.masks["chr1"]
+        assert "test_kept" in exp.subsets["chr1"]
 
 
 class TestPlotDropoutEcdf:
@@ -320,7 +320,7 @@ class TestPlotDropoutEcdf:
 
     def test_mask_writes_figure(self, tmp_path):
         exp = self._make()
-        exp.masks["chr1"]["test_kept"] = [True, False] * 3
+        exp.subsets["chr1"]["test_kept"] = [True, False] * 3
         out_file = tmp_path / "ecdf.png"
         catella.plot_dropout_ecdf(
             exp, regions="chr1", mask="kept", out_file=out_file,
@@ -387,7 +387,7 @@ class TestComputeEmpiricalProb:
     def test_mask_excludes_dropped_molecules(self):
         exp = _make_experiment(nmol=6, nbp=10, seed=3)
         keep = np.array([1, 0, 1, 0, 1, 0], dtype=np.int8)
-        exp.masks["chr1"]["test_kept"] = keep
+        exp.subsets["chr1"]["test_kept"] = keep
 
         catella.compute_empirical_prob(
             exp=exp, lnuc=3, mask="kept"
@@ -590,7 +590,7 @@ class TestEstimateStartTemp:
         known[0] = 0.001  # extreme outlier molecule
         exp.analysis["chr1"]["meth_prob"] = pd.DataFrame(known)
         keep = np.array([0, 1, 1, 1, 1, 1], dtype=np.int8)
-        exp.masks["chr1"]["test_kept"] = keep
+        exp.subsets["chr1"]["test_kept"] = keep
 
         masked = catella.estimate_start_temp(
             exp,

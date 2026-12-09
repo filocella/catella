@@ -22,7 +22,7 @@ def _dataset(tmp_path):
     dataset = make_dataset(tmp_path, nmol=NMOL, nbp=NBP)
     rng = np.random.default_rng(0)
     dataset.analysis["chr1"]["occup"] = pd.DataFrame(rng.random((NMOL, NBP)))
-    dataset.masks["chr1"]["test_kept"] = KEEP
+    dataset.subsets["chr1"]["test_kept"] = KEEP
     return dataset
 
 
@@ -51,8 +51,8 @@ def _panel(dataset, **kwargs):
 
 
 class TestDatasetKeeps:
-    def _stub(self, masks):
-        return SimpleNamespace(masks=masks)
+    def _stub(self, subsets):
+        return SimpleNamespace(subsets=subsets)
 
     def test_no_mask_keeps_all_regions(self):
         got = _dataset_keeps(self._stub({}), ["a", "b"], None)

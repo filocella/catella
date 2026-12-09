@@ -497,7 +497,7 @@ class TestToDense:
     def test_mask_nans_out_masked_rows(self, as_h5array):
         exp = self._experiment()
         # Molecules 1 and 3 dropped; 0 and 2 kept.
-        exp.masks["chr1"]["test_kept"] = [True, False, True, False]
+        exp.subsets["chr1"]["test_kept"] = [True, False, True, False]
         out = exp.to_dense(
             "chr1", as_h5array=as_h5array, mask="kept"
         )
@@ -509,7 +509,7 @@ class TestToDense:
 
     def test_no_mask_unaffected(self):
         exp = self._experiment()
-        exp.masks["chr1"]["test_kept"] = [True, False, True, False]
+        exp.subsets["chr1"]["test_kept"] = [True, False, True, False]
         out = exp.to_dense("chr1", as_h5array=False)
         expected = _manual_pivot(
             _TO_DENSE_ROWS, range(_TO_DENSE_NMOL), _TO_DENSE_NBP

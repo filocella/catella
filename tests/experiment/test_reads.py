@@ -195,7 +195,7 @@ class TestIterReadSites:
     def _masked_experiment(self):
         exp = _experiment()
         keep = np.array([True, False, True, True, False])
-        exp.masks["chr1"]["test_dm"] = keep
+        exp.subsets["chr1"]["test_dm"] = keep
         return exp, keep
 
     def test_scores_match_to_dense(self):

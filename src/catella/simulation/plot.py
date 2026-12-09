@@ -218,14 +218,14 @@ def _dataset_keeps(dataset, regions, mask):
     if mask is None:
         return dict.fromkeys(regions)
     key = f"test_{mask}"
-    missing = [r for r in regions if key not in dataset.masks[r]]
+    missing = [r for r in regions if key not in dataset.subsets[r]]
     if missing:
         raise KeyError(
             f"mask '{mask}' not found for regions {missing}; set "
-            f"dataset.masks[region]['{key}'] (e.g. from exp.masks), or "
-            "pass mask=None"
+            f"dataset.subsets[region]['{key}'] (e.g. from exp.subsets), "
+            "or pass mask=None"
         )
-    keeps = {r: dataset.masks[r][key] for r in regions}
+    keeps = {r: dataset.subsets[r][key] for r in regions}
     empty = [r for r in regions if not keeps[r].any()]
     if len(empty) == len(regions):
         raise ValueError(
@@ -817,7 +817,7 @@ class SimPlot:
             counts rows, not molecule indices. With several regions, a
             dict keyed by region (regions not in it show all molecules).
         mask : str, optional
-            Name of a mask in `dataset.masks` (stored as
+            Name of a mask in `dataset.subsets` (stored as
             `f"test_{mask}"`); molecules it drops are left out, after
             any `link_mat` ordering and before `max_rows`, so the mean,
             energy and `exp` overlay cover the kept molecules only. A
@@ -1394,7 +1394,7 @@ class SimPlot:
             not the original molecule indices. With several regions, a
             dict keyed by region (regions not in it show all molecules).
         mask : str, optional
-            Name of a mask in `dataset.masks` (stored as
+            Name of a mask in `dataset.subsets` (stored as
             `f"test_{mask}"`); molecules it drops are left out, after
             any `link_mat` ordering, so the mean, energy and `exp`
             overlay cover the kept molecules only. A region whose mask

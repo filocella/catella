@@ -23,7 +23,7 @@ from catella import h5_utils
 from catella._analysis_io import (
     _analysis_group,
     _read_entries,
-    _read_masks,
+    _read_subsets,
     _save_analysis,
 )
 from catella._batches import _row_batches
@@ -37,7 +37,7 @@ from catella._regions import (
     _region_list,
 )
 from catella._warnings import _warn
-from catella.containers import DataFrameMap, FixedKeyMap, MaskMap
+from catella.containers import DataFrameMap, FixedKeyMap, SubsetMap
 from catella.experiment._calibration import _fold_contexts
 from catella.experiment._contexts import (
     _channel_site_masks,
@@ -497,7 +497,7 @@ def _source_nmol(raw_data, region, source):
     """
     Number of molecules of `source` in `region`, or None if absent.
 
-    Module-level, so a `MaskMap` holds no reference back to its
+    Module-level, so a `SubsetMap` holds no reference back to its
     experiment.
     """
     if isinstance(raw_data, LazyRawDataMap):
@@ -573,7 +573,7 @@ class MethPrintExperiment:
 
     _raw_data: Mapping[str, MethPrintData]
     _analysis: Mapping[str, DataFrameMap]
-    _masks: Mapping[str, MaskMap]
+    _subsets: Mapping[str, SubsetMap]
     _global_analysis: DataFrameMap
     _finalizer: Any | None
     _tmp_dir: str | None
@@ -598,8 +598,8 @@ class MethPrintExperiment:
 
         # Create the dicts for analysis
         self._analysis = {region: DataFrameMap() for region in self._raw_data}
-        self._masks = {
-            region: MaskMap(partial(_source_nmol, self._raw_data, region))
+        self._subsets = {
+            region: SubsetMap(partial(_source_nmol, self._raw_data, region))
             for region in self._raw_data
         }
         self._global_analysis = DataFrameMap()
@@ -962,7 +962,7 @@ class MethPrintExperiment:
                 graw = h5stream.create_group("raw_data")
                 h5stream.create_group("analysis")
                 h5stream.create_group("global_analysis")
-                h5stream.create_group("masks")
+                h5stream.create_group("subsets")
                 if mtase is not None:
                     h5stream.attrs["mtase"] = ",".join(mtase)
                 h5stream.attrs["wrap"] = bool(wrap)
@@ -1011,7 +1011,7 @@ class MethPrintExperiment:
         regions: str | list | None = None,
     ):
         """
-        Save the experiment data, analysis and masks to an HDF5 file.
+        Save the experiment data, analysis and subsets to an HDF5 file.
 
         Saving to an existing file updates it in place. Analysis arrays
         already stored in the file are relinked rather than copied, so
@@ -1059,13 +1059,13 @@ class MethPrintExperiment:
         be safe.
 
         With `mask` or `regions`, the new file holds raw data only:
-        analysis, global analysis and masks are not carried over (to
+        analysis, global analysis and subsets are not carried over (to
         keep them for a subset of regions, `load(regions=...)` and save
         that). With `mask`, kept molecules are renumbered in order;
         regions without the mask (unless listed in `regions`) or with
         no kept test molecule are left out, as are controls with no
         kept molecule. The root attributes `filtered_from`,
-        `filter_mask` and `filter_counts` record the filtering. This
+        `filter_subset` and `filter_counts` record the filtering. This
         experiment is not changed.
         """
         if mask is not None or regions is not None:
@@ -1107,7 +1107,7 @@ class MethPrintExperiment:
             self._global_analysis,
             write_extra=write_raw,
             keep_unlisted=same_file,
-            masks=self._masks,
+            subsets=self._subsets,
         )
         self._exp_file = str(dest_path.resolve())
 
@@ -1151,7 +1151,7 @@ class MethPrintExperiment:
             )
         resolved, no_mask, no_test, no_ctrl = {}, [], [], []
         for region in regions:
-            stored = self._masks[region]
+            stored = self._subsets[region]
             if not any(f"{s}_{mask}" in stored for s in _SOURCE_NAMES):
                 no_mask.append(region)
                 continue
@@ -1257,14 +1257,14 @@ class MethPrintExperiment:
                         for key, value in fields_.items():
                             kwargs[f"{src}_{key}"] = value
                     MethPrintData._create(**kwargs)._save(graw)
-                for name in ("analysis", "global_analysis", "masks"):
+                for name in ("analysis", "global_analysis", "subsets"):
                     h5stream.create_group(name)
                 if self._mtase is not None:
                     h5stream.attrs["mtase"] = ",".join(self._mtase)
                 h5stream.attrs["wrap"] = self._wrap
                 h5stream.attrs["strand_source"] = self._strand_source
                 h5stream.attrs["filtered_from"] = self._exp_file or ""
-                h5stream.attrs["filter_mask"] = mask or ""
+                h5stream.attrs["filter_subset"] = mask or ""
                 h5stream.attrs["filter_counts"] = json.dumps(counts)
             os.replace(tmp_file, dest_path)
         except BaseException:
@@ -1303,7 +1303,7 @@ class MethPrintExperiment:
         -------
         MethPrintExperiment
             The loaded experiment object with all data, analysis maps
-            and masks.
+            and subsets.
 
         Raises
         ------
@@ -1355,9 +1355,9 @@ class MethPrintExperiment:
             entries = _read_entries(gglobal, exp_file)
             for name, entry in entries.items():
                 obj._global_analysis[name] = entry
-            for region, data in _read_masks(h5stream, selected).items():
+            for region, data in _read_subsets(h5stream, selected).items():
                 for name, arr in data.items():
-                    obj._masks[region]._load(name, arr)
+                    obj._subsets[region]._load(name, arr)
             return obj
 
     @classmethod
@@ -1473,24 +1473,24 @@ class MethPrintExperiment:
         return FixedKeyMap(self._analysis)
 
     @property
-    def masks(self) -> Mapping[str, MaskMap]:
+    def subsets(self) -> Mapping[str, SubsetMap]:
         """
         Access the per-molecule keep flags of each region.
 
-        Each region's `MaskMap` holds bool arrays keyed by
+        Each region's `SubsetMap` holds bool arrays keyed by
         `f"{source}_{name}"` (e.g. "test_kept"), one entry per molecule
         of that source; True keeps the molecule. `filter_dropout`
         stores its flags here, and any other flags can be set directly,
-        e.g. `exp.masks["chr1"]["test_long"] = lengths > 500`. Pass
+        e.g. `exp.subsets["chr1"]["test_long"] = lengths > 500`. Pass
         `mask=name` to downstream methods to apply them.
 
         Returns
         -------
         FixedKeyMap
             A mapping where region keys are fixed, but each region's
-            masks remain mutable.
+            subsets remain mutable.
         """
-        return FixedKeyMap(self._masks)
+        return FixedKeyMap(self._subsets)
 
     @property
     def global_analysis(self) -> DataFrameMap:
@@ -1754,7 +1754,7 @@ class MethPrintExperiment:
         Computes, per molecule, the fraction of methylatable positions
         (per channel, on that molecule's own strand, within `span`,
         outside internal gaps) with no signal, and stores a keep/drop
-        mask in `masks`. Raw data is
+        mask in `subsets`. Raw data is
         never modified -- pass `mask` to `to_dense`/
         `MethPrintAnalysis.smooth`/`.meth_prob` to apply it downstream,
         or to `save(exp_file, mask=mask)` to write a file without the
@@ -1792,7 +1792,7 @@ class MethPrintExperiment:
             "aggregate": site counts pooled across channels into one
             fraction first. Irrelevant for a single channel.
         mask : str, default "kept"
-            Name of the mask, stored in `masks[region]` as
+            Name of the mask, stored in `subsets[region]` as
             `f"{source}_{mask}"`: a bool array, one entry per molecule,
             True if kept. A channel without positions to measure is
             skipped; a molecule without any is dropped.
@@ -1893,7 +1893,7 @@ class MethPrintExperiment:
                         combined_frac <= thres_max
                     )
 
-                self._masks[region][f"{src}_{mask}"] = keep
+                self._subsets[region][f"{src}_{mask}"] = keep
 
         if drop_others:
             others = [r for r in self.regions if r not in regions]
@@ -1901,7 +1901,7 @@ class MethPrintExperiment:
                 for src in (_SOURCE_NAMES if which is None else (which,)):
                     nmol = _source_nmol(self._raw_data, region, src)
                     if nmol is not None:
-                        self._masks[region][f"{src}_{mask}"] = np.zeros(
+                        self._subsets[region][f"{src}_{mask}"] = np.zeros(
                             nmol, dtype=bool
                         )
 
@@ -1915,7 +1915,7 @@ class MethPrintExperiment:
         """
         Return whether each molecule is kept by a mask.
 
-        Reads `masks[region][f"{which}_{mask}"]`. If that source has no
+        Reads `subsets[region][f"{which}_{mask}"]`. If that source has no
         such mask but another source of `region` has one (e.g. the
         controls after `filter_dropout(which="test")`), every molecule
         of `which` is kept.
@@ -1940,12 +1940,12 @@ class MethPrintExperiment:
         KeyError
             If no source of `region` has a mask named `mask`.
         """
-        masks = self._masks[region]
+        subsets = self._subsets[region]
         key = f"{which}_{mask}"
-        if mask is not None and key in masks:
-            return masks[key].copy()
+        if mask is not None and key in subsets:
+            return subsets[key].copy()
         if mask is not None and not any(
-            f"{src}_{mask}" in masks for src in _SOURCE_NAMES
+            f"{src}_{mask}" in subsets for src in _SOURCE_NAMES
         ):
             raise KeyError(
                 f"mask '{mask}' not found for region '{region}'; run "
@@ -1996,7 +1996,9 @@ class MethPrintExperiment:
         missing = [
             r
             for r in regions
-            if not any(f"{s}_{mask}" in self._masks[r] for s in _SOURCE_NAMES)
+            if not any(
+                f"{s}_{mask}" in self._subsets[r] for s in _SOURCE_NAMES
+            )
         ]
         if missing:
             raise KeyError(
@@ -2058,7 +2060,7 @@ class MethPrintExperiment:
         span : {"full", "calls", "read"}, default "full"
             As in `filter_dropout`.
         mask : str, optional
-            If given, only the molecules this mask keeps (see `masks`)
+            If given, only the molecules this mask keeps (see `subsets`)
             are returned. A region whose mask keeps no test molecule
             is skipped with a warning.
 

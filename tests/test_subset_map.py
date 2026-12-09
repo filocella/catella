@@ -1,8 +1,8 @@
-# test_mask_map.py
+# test_subset_map.py
 
 import numpy as np
 import pytest
-from catella.containers import MaskMap
+from catella.containers import SubsetMap
 
 NMOL = {"test": 4, "unmeth": 2}
 
@@ -13,7 +13,7 @@ def _map(calls=None):
             calls.append(src)
         return NMOL.get(src)
 
-    return MaskMap(nmol_of)
+    return SubsetMap(nmol_of)
 
 
 class TestKeys:
@@ -112,7 +112,7 @@ class TestMapping:
     def test_repr_lists_keys(self):
         m = _map()
         m["test_kept"] = np.ones(4, dtype=bool)
-        assert repr(m) == "MaskMap(keys=['test_kept'])"
+        assert repr(m) == "SubsetMap(keys=['test_kept'])"
 
     def test_nmol_of_called_only_on_set(self):
         calls = []

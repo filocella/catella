@@ -373,7 +373,7 @@ def filter_dropout(
         typer.Option(
             help="Write only the kept molecules (of --regions, if "
             "given) to --out-file (a new file, without analysis or "
-            "masks)"
+            "subsets)"
         ),
     ] = False,
 ):

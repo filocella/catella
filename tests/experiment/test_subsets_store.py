@@ -1,4 +1,4 @@
-# test_masks_store.py
+# test_subsets_store.py
 
 import gc
 import weakref
@@ -39,8 +39,8 @@ def _load(tmp_path):
 
 def _saved(tmp_path):
     exp = _load(tmp_path)
-    exp.masks["chr1"]["test_kept"] = [True, False, True, True]
-    exp.masks["chr2"]["test_kept"] = np.array([0, 1, 1])
+    exp.subsets["chr1"]["test_kept"] = [True, False, True, True]
+    exp.subsets["chr2"]["test_kept"] = np.array([0, 1, 1])
     path = tmp_path / "exp.h5"
     exp.save(path)
     exp.close()
@@ -67,30 +67,30 @@ class TestLazyNmol:
             exp._raw_data.nmol("chr9", "test")
 
 
-class TestMasksProperty:
+class TestSubsetsProperty:
     def test_load_raw_starts_empty(self, tmp_path):
         exp = _load(tmp_path)
-        assert set(exp.masks) == {"chr1", "chr2"}
-        assert all(len(exp.masks[r]) == 0 for r in exp.regions)
+        assert set(exp.subsets) == {"chr1", "chr2"}
+        assert all(len(exp.subsets[r]) == 0 for r in exp.regions)
         exp.close()
 
     def test_set_validates_against_source(self, tmp_path):
         exp = _load(tmp_path)
         with pytest.raises(ValueError, match="length 4"):
-            exp.masks["chr1"]["test_x"] = [True, False]
+            exp.subsets["chr1"]["test_x"] = [True, False]
         with pytest.raises(ValueError, match="not present"):
-            exp.masks["chr1"]["meth_x"] = [True, False]
-        exp.masks["chr1"]["unmeth_x"] = [True, False]
+            exp.subsets["chr1"]["meth_x"] = [True, False]
+        exp.subsets["chr1"]["unmeth_x"] = [True, False]
         exp.close()
 
     def test_listed_in_repr(self):
-        assert "masks" in repr(make_meth_exp())
+        assert "subsets" in repr(make_meth_exp())
 
     def test_no_reference_cycle(self):
         gc.disable()
         try:
             exp = make_meth_exp()
-            exp.masks["chr1"]["test_kept"] = [True, False, True]
+            exp.subsets["chr1"]["test_kept"] = [True, False, True]
             ref = weakref.ref(exp)
             del exp
             assert ref() is None
@@ -101,76 +101,77 @@ class TestMasksProperty:
 class TestSaveLoad:
     def test_round_trip_keeps_bool_values(self, tmp_path):
         exp = MethPrintExperiment.load(_saved(tmp_path))
-        got = exp.masks["chr1"]["test_kept"]
+        got = exp.subsets["chr1"]["test_kept"]
         assert got.dtype == bool
         np.testing.assert_array_equal(got, [True, False, True, True])
         np.testing.assert_array_equal(
-            exp.masks["chr2"]["test_kept"], [False, True, True]
+            exp.subsets["chr2"]["test_kept"], [False, True, True]
         )
 
-    def test_masks_not_in_analysis(self, tmp_path):
+    def test_subsets_not_in_analysis(self, tmp_path):
         exp = MethPrintExperiment.load(_saved(tmp_path))
         assert "test_kept" not in exp.analysis["chr1"]
         with h5py.File(exp._exp_file, "r") as f:
-            assert "test_kept" in f["masks/chr1"]
+            assert "test_kept" in f["subsets/chr1"]
 
-    def test_deleted_mask_stays_deleted(self, tmp_path):
+    def test_deleted_subset_stays_deleted(self, tmp_path):
         path = _saved(tmp_path)
         exp = MethPrintExperiment.load(path)
-        del exp.masks["chr2"]["test_kept"]
+        del exp.subsets["chr2"]["test_kept"]
         exp.save()
-        assert "test_kept" not in MethPrintExperiment.load(path).masks["chr2"]
+        loaded = MethPrintExperiment.load(path)
+        assert "test_kept" not in loaded.subsets["chr2"]
 
-    def test_file_without_masks_group_loads(self, tmp_path):
+    def test_file_without_subsets_group_loads(self, tmp_path):
         path = _saved(tmp_path)
         with h5py.File(path, "a") as f:
-            del f["masks"]
+            del f["subsets"]
         exp = MethPrintExperiment.load(path)
-        assert all(len(exp.masks[r]) == 0 for r in exp.regions)
+        assert all(len(exp.subsets[r]) == 0 for r in exp.regions)
 
-    def test_region_subset_save_keeps_other_masks(self, tmp_path):
+    def test_region_save_keeps_other_subsets(self, tmp_path):
         path = _saved(tmp_path)
         exp = MethPrintExperiment.load(path, regions=["chr1"])
-        exp.masks["chr1"]["test_new"] = [False, False, True, True]
+        exp.subsets["chr1"]["test_new"] = [False, False, True, True]
         exp.save()
         full = MethPrintExperiment.load(path)
-        assert set(full.masks["chr1"]) == {"test_kept", "test_new"}
+        assert set(full.subsets["chr1"]) == {"test_kept", "test_new"}
         np.testing.assert_array_equal(
-            full.masks["chr2"]["test_kept"], [False, True, True]
+            full.subsets["chr2"]["test_kept"], [False, True, True]
         )
 
     def test_staged_group_from_interrupted_save(self, tmp_path):
         path = _saved(tmp_path)
         with h5py.File(path, "a") as f:
-            f.move("masks", "masks.new")
+            f.move("subsets", "subsets.new")
         exp = MethPrintExperiment.load(path)
-        assert "test_kept" in exp.masks["chr1"]
+        assert "test_kept" in exp.subsets["chr1"]
         exp.save()
         with h5py.File(path, "r") as f:
-            assert "masks" in f
-            assert "masks.new" not in f
+            assert "subsets" in f
+            assert "subsets.new" not in f
 
 
 
 class TestIsKeptFallback:
     def test_source_without_mask_keeps_all(self, tmp_path):
         exp = _load(tmp_path)
-        exp.masks["chr1"]["test_kept"] = [True, False, True, True]
+        exp.subsets["chr1"]["test_kept"] = [True, False, True, True]
         got = exp.is_kept("chr1", which="unmeth")
         assert got.tolist() == [True, True]
         exp.close()
 
     def test_region_without_mask_raises(self, tmp_path):
         exp = _load(tmp_path)
-        exp.masks["chr1"]["test_kept"] = [True, False, True, True]
+        exp.subsets["chr1"]["test_kept"] = [True, False, True, True]
         with pytest.raises(KeyError, match="mask 'kept' not found"):
             exp.is_kept("chr2")
         exp.close()
 
     def test_returned_flags_are_a_copy(self, tmp_path):
         exp = _load(tmp_path)
-        exp.masks["chr1"]["test_kept"] = [True, False, True, True]
+        exp.subsets["chr1"]["test_kept"] = [True, False, True, True]
         got = exp.is_kept("chr1")
         got[0] = False
-        assert exp.masks["chr1"]["test_kept"][0]
+        assert exp.subsets["chr1"]["test_kept"][0]
         exp.close()

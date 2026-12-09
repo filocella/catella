@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 import pytest
-from catella.containers import MaskMap
+from catella.containers import SubsetMap
 from catella.experiment.methdata import MethPrintExperiment
 from catella.h5_array import H5Array
 from catella.simulation._llink import (
@@ -40,8 +40,8 @@ def _test_nmol(nmol, src):
 
 
 def _exp(arrays):
-    masks = {
-        r: MaskMap(partial(_test_nmol, len(a))) for r, a in arrays.items()
+    subsets = {
+        r: SubsetMap(partial(_test_nmol, len(a))) for r, a in arrays.items()
     }
     raw = {
         r: SimpleNamespace(sources={"test": SimpleNamespace(nmol=len(a))})
@@ -50,8 +50,8 @@ def _exp(arrays):
     exp = SimpleNamespace(
         regions=tuple(arrays),
         analysis={r: {"meth_prob": a} for r, a in arrays.items()},
-        masks=masks,
-        _masks=masks,
+        subsets=subsets,
+        _subsets=subsets,
         _raw_data=raw,
     )
     exp.is_kept = partial(MethPrintExperiment.is_kept, exp)
@@ -198,7 +198,7 @@ class TestEvidence:
         probs = _random_probs()
         exp = _exp({"c": probs})
         keep = np.array([True, False] * 4)
-        exp.masks["c"]["test_dm"] = keep
+        exp.subsets["c"]["test_dm"] = keep
         got = _llink_evidence(exp, _settings(), llinks=[5], mask="dm")
         want = _llink_evidence(
             _exp({"c": probs[keep]}), _settings(), llinks=[5]

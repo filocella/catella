@@ -644,7 +644,7 @@ class TestEmpiricalProbResmooth:
         # mask is reapplied fresh every call, independent of what
         # smooth() itself used -- not a "stale smoothing" mismatch.
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
-        exp.masks["chr1"]["test_kept"] = [True, False, True, True]
+        exp.subsets["chr1"]["test_kept"] = [True, False, True, True]
         ana = MethPrintAnalysis()
         ana.smooth(
             lwin=2, exp=exp, nan_method="none", batch_size=100
@@ -663,7 +663,7 @@ class TestEmpiricalProbResmooth:
 class TestMaskName:
     def test_smooth_nans_masked_rows(self):
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
-        exp.masks["chr1"]["test_kept"] = [True, False, True, False]
+        exp.subsets["chr1"]["test_kept"] = [True, False, True, False]
         ana = MethPrintAnalysis()
         ana.smooth(lwin=2, exp=exp, batch_size=100, mask="kept")
         arr = exp.analysis["chr1"]["test_smoothed"].to_numpy()
@@ -674,7 +674,7 @@ class TestMaskName:
 
     def test_smooth_no_mask_unaffected(self):
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
-        exp.masks["chr1"]["test_kept"] = [True, False, True, False]
+        exp.subsets["chr1"]["test_kept"] = [True, False, True, False]
         ana = MethPrintAnalysis()
         ana.smooth(lwin=2, exp=exp, batch_size=100)
         arr = exp.analysis["chr1"]["test_smoothed"].to_numpy()
@@ -690,7 +690,7 @@ class TestMaskName:
 
     def test_meth_prob_masks_test_output(self):
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
-        exp.masks["chr1"]["test_kept"] = [True, False, True, False]
+        exp.subsets["chr1"]["test_kept"] = [True, False, True, False]
         ana = MethPrintAnalysis()
         ana.empirical_prob(
             exp=exp,
@@ -709,7 +709,7 @@ class TestMaskName:
         # a mask, meth_prob(mask=...) must still mask its output
         # by applying the mask directly, not just by forwarding.
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
-        exp.masks["chr1"]["test_kept"] = [True, False, True, True]
+        exp.subsets["chr1"]["test_kept"] = [True, False, True, True]
         ana = MethPrintAnalysis()
         ana.smooth(
             lwin=2, exp=exp, nan_method="none", batch_size=100
@@ -772,9 +772,9 @@ class TestMaskName:
         exp_masked = MethPrintExperiment._create(
             _raw_data={"chr1": raw_masked}
         )
-        exp_masked.masks["chr1"]["test_kept"] = [True]
-        exp_masked.masks["chr1"]["meth_kept"] = [False, True]
-        exp_masked.masks["chr1"]["unmeth_kept"] = [True]
+        exp_masked.subsets["chr1"]["test_kept"] = [True]
+        exp_masked.subsets["chr1"]["meth_kept"] = [False, True]
+        exp_masked.subsets["chr1"]["unmeth_kept"] = [True]
 
         # Reference: meth control physically only has the kept molecule.
         raw_ref = MethPrintData._create(
@@ -959,7 +959,7 @@ class TestSortByLinkage:
     def test_mask_works_with_and_without_fill_nan(self):
         exp = _make_experiment(nmol=6, nbp=10)
         keep = np.array([i not in (1, 3) for i in range(6)])
-        exp.masks["chr1"]["meth_drop"] = keep
+        exp.subsets["chr1"]["meth_drop"] = keep
         ana = MethPrintAnalysis()
 
         link_mats = ana.sort_by_linkage(
@@ -1280,9 +1280,9 @@ class TestModelProb:
         )
         keep_test = np.array([i not in (1, 3) for i in range(20)])
         keep_ctrl = np.array([i not in (1, 3) for i in range(30)])
-        exp.masks["chr1"]["test_drop"] = keep_test
-        exp.masks["chr1"]["meth_drop"] = keep_ctrl
-        exp.masks["chr1"]["unmeth_drop"] = keep_ctrl
+        exp.subsets["chr1"]["test_drop"] = keep_test
+        exp.subsets["chr1"]["meth_drop"] = keep_ctrl
+        exp.subsets["chr1"]["unmeth_drop"] = keep_ctrl
 
         ana = MethPrintAnalysis()
         ana.model_prob(exp=exp, lnuc=30, batch_size=7, mask="drop")

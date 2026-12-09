@@ -42,7 +42,7 @@ def _load(tmp_path):
         exp.analysis[r]["meth_prob"] = pd.DataFrame(
             rng.uniform(0.1, 0.9, (4, NBP))
         )
-        exp.masks[r]["test_kept"] = [True, False, True, True]
+        exp.subsets[r]["test_kept"] = [True, False, True, True]
     return exp
 
 
@@ -83,7 +83,7 @@ class TestDataName:
 
     def test_meth_prob_uses_test_mask(self, tmp_path):
         exp = _load(tmp_path)
-        exp.masks["chr1"]["meth_kept"] = [False, False]
+        exp.subsets["chr1"]["meth_kept"] = [False, False]
         (src,) = _sources(exp, data_name="meth_prob")
         assert src["data"].shape[0] == 3
 
@@ -97,33 +97,33 @@ class TestDataName:
 class TestRawWhich:
     def test_control_mask_used(self, tmp_path):
         exp = _load(tmp_path)
-        exp.masks["chr1"]["meth_kept"] = [False, True]
+        exp.subsets["chr1"]["meth_kept"] = [False, True]
         (src,) = _sources(exp, raw_which="meth")
         assert src["data"].shape[0] == 1
         src["data"].close()
 
     def test_control_shown_when_test_all_dropped(self, tmp_path):
         exp = _load(tmp_path)
-        exp.masks["chr1"]["test_kept"] = [False] * 4
-        exp.masks["chr1"]["meth_kept"] = [True, True]
+        exp.subsets["chr1"]["test_kept"] = [False] * 4
+        exp.subsets["chr1"]["meth_kept"] = [True, True]
         (src,) = _sources(exp, raw_which="meth")
         assert src["data"].shape[0] == 2
         src["data"].close()
 
     def test_control_all_dropped_skipped(self, tmp_path):
         exp = _load(tmp_path)
-        exp.masks["chr1"]["meth_kept"] = [False, False]
+        exp.subsets["chr1"]["meth_kept"] = [False, False]
         with pytest.raises(ValueError, match="no 'meth' molecules kept"):
             _sources(exp, raw_which="meth")
 
     def test_region_without_control_reports_missing_data(self, tmp_path):
         exp = _load(tmp_path)
-        exp.masks["chr2"]["meth_kept"] = [False, False]
+        exp.subsets["chr2"]["meth_kept"] = [False, False]
         out = tmp_path / "filtered.h5"
         with pytest.warns(UserWarning):
             exp.save(out, mask="kept")
         filtered = catella.MethPrintExperiment.load(out)
-        filtered.masks["chr2"]["test_kept"] = [True, True, True]
+        filtered.subsets["chr2"]["test_kept"] = [True, True, True]
         with pytest.raises(ValueError, match="no 'meth' data available"):
             _sources(filtered, regions="chr2", raw_which="meth")
 

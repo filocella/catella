@@ -56,8 +56,8 @@ def _load(tmp_path):
 
 def _masked(tmp_path):
     exp = _load(tmp_path)
-    exp.masks["chr1"]["test_kept"] = [True, False, True, True]
-    exp.masks["chr2"]["test_kept"] = [False, True, False]
+    exp.subsets["chr1"]["test_kept"] = [True, False, True, True]
+    exp.subsets["chr2"]["test_kept"] = [False, True, False]
     return exp
 
 
@@ -134,7 +134,7 @@ class TestSaveFiltered:
         got = MethPrintExperiment.load(out)
         assert len(got.analysis["chr1"]) == 0
         assert len(got.global_analysis) == 0
-        assert all(len(got.masks[r]) == 0 for r in got.regions)
+        assert all(len(got.subsets[r]) == 0 for r in got.regions)
 
     def test_provenance_attrs(self, tmp_path):
         exp = _masked(tmp_path)
@@ -144,7 +144,7 @@ class TestSaveFiltered:
         exp.save(out, mask="kept")
         with h5py.File(out, "r") as f:
             assert f.attrs["filtered_from"] == str(src.resolve())
-            assert f.attrs["filter_mask"] == "kept"
+            assert f.attrs["filter_subset"] == "kept"
             counts = json.loads(f.attrs["filter_counts"])
         assert counts == {
             "chr1": {"test": [3, 4], "unmeth": [2, 2]},
@@ -155,12 +155,12 @@ class TestSaveFiltered:
         exp = _masked(tmp_path)
         exp.save(tmp_path / "f.h5", mask="kept")
         assert exp.raw["chr1"].test.nmol == 4
-        assert "test_kept" in exp.masks["chr1"]
+        assert "test_kept" in exp.subsets["chr1"]
         assert exp._exp_file is None
 
     def test_region_without_mask_left_out(self, tmp_path):
         exp = _masked(tmp_path)
-        del exp.masks["chr2"]["test_kept"]
+        del exp.subsets["chr2"]["test_kept"]
         out = tmp_path / "f.h5"
         with pytest.warns(UserWarning, match=r"\['chr2'\] \(no mask"):
             exp.save(out, mask="kept")
@@ -168,8 +168,8 @@ class TestSaveFiltered:
 
     def test_region_with_no_test_kept_left_out(self, tmp_path):
         exp = _masked(tmp_path)
-        exp.masks["chr2"]["test_kept"] = [False, False, False]
-        exp.masks["chr2"]["unmeth_kept"] = [True, True]
+        exp.subsets["chr2"]["test_kept"] = [False, False, False]
+        exp.subsets["chr2"]["unmeth_kept"] = [True, True]
         out = tmp_path / "f.h5"
         with pytest.warns(UserWarning, match="no test molecule kept"):
             exp.save(out, mask="kept")
@@ -177,7 +177,7 @@ class TestSaveFiltered:
 
     def test_empty_control_left_out(self, tmp_path):
         exp = _masked(tmp_path)
-        exp.masks["chr1"]["unmeth_kept"] = [False, False]
+        exp.subsets["chr1"]["unmeth_kept"] = [False, False]
         out = tmp_path / "f.h5"
         with pytest.warns(UserWarning, match=r"\['chr1/unmeth'\]"):
             exp.save(out, mask="kept")
@@ -187,8 +187,8 @@ class TestSaveFiltered:
 
     def test_int_mask_works(self, tmp_path):
         exp = _load(tmp_path)
-        exp.masks["chr1"]["test_len"] = np.array([0, 3, 0, 1])
-        exp.masks["chr2"]["test_len"] = np.array([2, 2, 2])
+        exp.subsets["chr1"]["test_len"] = np.array([0, 3, 0, 1])
+        exp.subsets["chr2"]["test_len"] = np.array([2, 2, 2])
         out = tmp_path / "f.h5"
         exp.save(out, mask="len")
         got = MethPrintExperiment.load(out)
@@ -222,9 +222,9 @@ class TestSaveRegions:
             got.raw["chr2"].test.data, exp.raw["chr2"].test.data
         )
         assert len(got.analysis["chr2"]) == 0
-        assert len(got.masks["chr2"]) == 0
+        assert len(got.subsets["chr2"]) == 0
         with h5py.File(out, "r") as f:
-            assert f.attrs["filter_mask"] == ""
+            assert f.attrs["filter_subset"] == ""
             counts = json.loads(f.attrs["filter_counts"])
         assert counts == {"chr2": {"test": [3, 3], "unmeth": [2, 2]}}
 
@@ -245,7 +245,7 @@ class TestSaveRegions:
 
     def test_listed_region_without_mask_raises(self, tmp_path):
         exp = _masked(tmp_path)
-        del exp.masks["chr2"]["test_kept"]
+        del exp.subsets["chr2"]["test_kept"]
         before = sorted(p.name for p in tmp_path.iterdir())
         with pytest.raises(KeyError, match=r"\['chr2'\]"):
             exp.save(tmp_path / "f.h5", mask="kept", regions=["chr2"])
@@ -253,7 +253,7 @@ class TestSaveRegions:
 
     def test_listed_empty_region_skipped(self, tmp_path):
         exp = _masked(tmp_path)
-        exp.masks["chr2"]["test_kept"] = [False] * 3
+        exp.subsets["chr2"]["test_kept"] = [False] * 3
         out = tmp_path / "f.h5"
         with pytest.warns(UserWarning, match=r"\['chr2'\]; skipped"):
             exp.save(out, mask="kept", regions=["chr1", "chr2"])
@@ -261,7 +261,7 @@ class TestSaveRegions:
 
     def test_left_out_control_counted(self, tmp_path):
         exp = _masked(tmp_path)
-        exp.masks["chr1"]["unmeth_kept"] = [False, False]
+        exp.subsets["chr1"]["unmeth_kept"] = [False, False]
         out = tmp_path / "f.h5"
         with pytest.warns(UserWarning, match="controls not saved"):
             exp.save(out, mask="kept")
@@ -312,7 +312,7 @@ class TestSaveFilteredRaises:
         exp = MethPrintExperiment.load(src)
         with pytest.raises(ValueError, match="raw data is read from"):
             exp.save(src, mask="kept")
-        assert "test_kept" in MethPrintExperiment.load(src).masks["chr1"]
+        assert "test_kept" in MethPrintExperiment.load(src).subsets["chr1"]
 
     def test_staging_file_of_load_raw(self, tmp_path):
         exp = _masked(tmp_path)
@@ -330,8 +330,8 @@ class TestSaveFilteredRaises:
 
     def test_every_region_dropped_leaves_no_file(self, tmp_path):
         exp = _masked(tmp_path)
-        exp.masks["chr1"]["test_kept"] = [False] * 4
-        exp.masks["chr2"]["test_kept"] = [False] * 3
+        exp.subsets["chr1"]["test_kept"] = [False] * 4
+        exp.subsets["chr2"]["test_kept"] = [False] * 3
         before = self._files(tmp_path)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")

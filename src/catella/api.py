@@ -721,7 +721,7 @@ def filter_dropout(
         counts pooled across channels into one fraction first.
         Irrelevant for a single channel.
     mask : str, default "kept"
-        Name of the mask, stored in `exp.masks[region]` as
+        Name of the mask, stored in `exp.subsets[region]` as
         `f"{source}_{mask}"`.
     span : {"full", "calls", "read"}, default "full"
         As in `compute_model_prob`; pass the same value.
@@ -1472,8 +1472,8 @@ def plot_config(
         rows, not molecule indices. With several regions, a dict keyed by
         region (regions not in it show all molecules).
     mask : str, optional
-        Name of a mask in `dataset.masks` (stored as `f"test_{mask}"`,
-        e.g. copied from `exp.masks`); molecules it drops are left out,
+        Name of a mask in `dataset.subsets` (stored as `f"test_{mask}"`,
+        e.g. copied from `exp.subsets`); molecules it drops are left out,
         after any `link_mat` ordering and before `max_rows`, so the
         mean, energy and `exp` overlay cover the kept molecules only. A
         region whose mask keeps no molecule is skipped with a warning.
@@ -1672,8 +1672,8 @@ def plot_occup(
         regions, a dict keyed by region (regions not in it show all
         molecules).
     mask : str, optional
-        Name of a mask in `dataset.masks` (stored as `f"test_{mask}"`,
-        e.g. copied from `exp.masks`); molecules it drops are left out,
+        Name of a mask in `dataset.subsets` (stored as `f"test_{mask}"`,
+        e.g. copied from `exp.subsets`); molecules it drops are left out,
         after any `link_mat` ordering, so the mean, energy and `exp`
         overlay cover the kept molecules only. A region whose mask keeps
         no molecule is skipped with a warning.
@@ -1961,7 +1961,7 @@ def plot_meth(
         `MethPrintExperiment.to_dense`. With several regions, a dict keyed
         by region (regions not in it show all molecules).
     mask : str, optional
-        Name of a mask (see `MethPrintExperiment.masks`); molecules it
+        Name of a mask (see `MethPrintExperiment.subsets`); molecules it
         drops are left out of the panels, after any `link_mat`
         ordering. With `raw_which`, the mask of that source is used;
         with `data_name`, the test mask, so the array must have one row

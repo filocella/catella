@@ -276,19 +276,19 @@ read from: ``ref_mod_strand``, ``ref_strand``, ``colidx``, or
        unmeth_*, meth_*             same datasets, optional
    /analysis/<region>/<key>         H5Array dataset or save_df sub-group
    /global_analysis/<key>           H5Array dataset or save_df sub-group
-   /masks/<region>/<source>_<name>  bool dataset, one entry per molecule
-                                    of <source>; True if kept
+   /subsets/<region>/<source>_<name>  bool dataset, one entry per
+                                    molecule of <source>; True if kept
 
-Masks (``exp.masks[region]``, e.g. ``test_kept`` from
+Subsets (``exp.subsets[region]``, e.g. ``test_kept`` from
 ``filter_dropout``) flag which molecules to keep; pass ``mask=<name>``
 to downstream steps to apply them.
 
 ``save(exp_file, mask=<name>, regions=[...])`` (either or both) writes
 a new file holding only the molecules the mask keeps (``mol_index``
 renumbered) of the given regions, with empty ``analysis``,
-``global_analysis`` and ``masks`` groups and three more top-level
+``global_analysis`` and ``subsets`` groups and three more top-level
 attributes: ``filtered_from`` (the source file, or ``""``),
-``filter_mask`` (the mask name, or ``""``), and ``filter_counts``
+``filter_subset`` (the subset name, or ``""``), and ``filter_counts``
 (JSON, ``{region: {source: [nkept, nmol]}}`` over the saved regions;
 a control left out has ``nkept`` 0).
 
@@ -447,12 +447,12 @@ The dataset-level file (``<dataset_name>.h5``, default
                             offset[i + 1] of spanned/<region>
    /analysis/<region>/<key>  H5Array or DataFrameMap entry
    /global_analysis/<key>    H5Array or DataFrameMap entry
-   /masks/<region>/test_<name>
+   /subsets/<region>/test_<name>
                              bool dataset, one entry per molecule;
                               True if kept
 
-Masks (``dataset.masks[region]``) are not copied from the experiment
-by ``run``; set them directly, e.g. from ``exp.masks``.
+Subsets (``dataset.subsets[region]``) are not copied from the
+experiment by ``run``; set them directly, e.g. from ``exp.subsets``.
 
 Common ``analysis[region]`` keys produced by ``catella.compute_occup``:
 

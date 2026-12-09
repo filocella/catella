@@ -110,7 +110,7 @@ class MethPrintAnalysis:
             If given, molecules flagged as dropout by a prior
             `MethPrintExperiment.filter_dropout(mask=mask)`
             call are set to all-NaN in the smoothed output, per
-            source. Looked up as `exp.masks[region][f"{source}_
+            source. Looked up as `exp.subsets[region][f"{source}_
             {mask}"]` (see `MethPrintExperiment.is_kept`). A region
             whose mask keeps no test molecule is skipped with a
             warning and gets no output.

@@ -10,7 +10,7 @@ from catella import h5_utils
 from catella.h5_array import _LABEL_SUFFIXES, H5Array, _is_label
 
 _GROUPS = ("analysis", "global_analysis")
-_MASKS = "masks"
+_SUBSETS = "subsets"
 _STAGED = ".new"
 
 
@@ -45,7 +45,7 @@ def _save_analysis(
     *,
     write_extra=None,
     keep_unlisted=False,
-    masks=None,
+    subsets=None,
 ):
     """
     Write the analysis groups to `path` in place.
@@ -70,11 +70,11 @@ def _save_analysis(
         written, e.g. to write raw data or metadata.
     keep_unlisted : bool, default False
         Carry over region groups of the existing `analysis` (and
-        `masks`) group that are not keys of `analysis` (`masks`), e.g.
-        regions not loaded.
-    masks : mapping of str to mapping of str to np.ndarray, optional
-        Per-region bool arrays, written to `masks/<region>/<name>`. If
-        None, the `masks` group is left untouched.
+        `subsets`) group that are not keys of `analysis` (`subsets`),
+        e.g. regions not loaded.
+    subsets : mapping of str to mapping of str to np.ndarray, optional
+        Per-region bool arrays, written to `subsets/<region>/<name>`. If
+        None, the `subsets` group is left untouched.
 
     Raises
     ------
@@ -86,7 +86,7 @@ def _save_analysis(
     sources = {key: src for key, (_, src) in linked.items()}
     staged = {}
     swapped = set()
-    groups = _GROUPS if masks is None else (*_GROUPS, _MASKS)
+    groups = _GROUPS if subsets is None else (*_GROUPS, _SUBSETS)
     for arr, _ in linked.values():
         arr._release()
     try:
@@ -106,8 +106,8 @@ def _save_analysis(
                         gnew[region] = gold
             gnew = f.create_group("global_analysis" + _STAGED)
             _link_or_write(f, gnew, global_analysis, sources, staged)
-            if masks is not None:
-                _stage_masks(f, masks, keep_unlisted)
+            if subsets is not None:
+                _stage_subsets(f, subsets, keep_unlisted)
             f.flush()
             for name in groups:
                 if name in f:
@@ -118,22 +118,22 @@ def _save_analysis(
         _reopen_all(path, linked, sources, staged, swapped)
 
 
-def _stage_masks(f, masks, keep_unlisted):
-    """Write `masks` to a staged `masks` group of the open file `f`."""
-    gnew = f.create_group(_MASKS + _STAGED)
-    for region, data in masks.items():
+def _stage_subsets(f, subsets, keep_unlisted):
+    """Write `subsets` to a staged `subsets` group of the open file `f`."""
+    gnew = f.create_group(_SUBSETS + _STAGED)
+    for region, data in subsets.items():
         gregion = gnew.create_group(region)
         for name, arr in data.items():
             gregion.create_dataset(name, data=np.asarray(arr, dtype=bool))
-    if keep_unlisted and _MASKS in f:
-        for region, gold in f[_MASKS].items():
-            if region not in masks:
+    if keep_unlisted and _SUBSETS in f:
+        for region, gold in f[_SUBSETS].items():
+            if region not in subsets:
                 gnew[region] = gold
 
 
-def _read_masks(h5stream, regions):
+def _read_subsets(h5stream, regions):
     """
-    Read the masks of `regions` written by `_save_analysis`.
+    Read the subsets of `regions` written by `_save_analysis`.
 
     Parameters
     ----------
@@ -145,10 +145,10 @@ def _read_masks(h5stream, regions):
     Returns
     -------
     dict of str to dict of str to np.ndarray
-        Region -> name -> bool array. A file or region without masks
+        Region -> name -> bool array. A file or region without subsets
         gives no entry.
     """
-    name = _MASKS if _MASKS in h5stream else _MASKS + _STAGED
+    name = _SUBSETS if _SUBSETS in h5stream else _SUBSETS + _STAGED
     if name not in h5stream:
         return {}
     group = h5stream[name]

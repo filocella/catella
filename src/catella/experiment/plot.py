@@ -204,7 +204,7 @@ class MethPlot:
             See `MethPrintExperiment.to_dense`. With several regions, a
             dict keyed by region (regions not in it show all molecules).
         mask : str, optional
-            Name of a mask (see `MethPrintExperiment.masks`); molecules
+            Name of a mask (see `MethPrintExperiment.subsets`); molecules
             it drops are left out of the panels, after any `link_mat`
             ordering. With `raw_which`, the mask of that source is
             used; with `data_name`, the test mask, so the array must

@@ -362,8 +362,8 @@ class TestFilterDropout:
 
         got = MethPrintExperiment.load(cli_out)
         np.testing.assert_array_equal(
-            got.masks["chr1"]["test_kept"],
-            expected.masks["chr1"]["test_kept"],
+            got.subsets["chr1"]["test_kept"],
+            expected.subsets["chr1"]["test_kept"],
         )
 
     def test_mask_option(self, tmp_path):
@@ -383,7 +383,7 @@ class TestFilterDropout:
         assert result.exit_code == 0, result.output
 
         reloaded = MethPrintExperiment.load(raw_file)
-        assert "test_qc_mask" in reloaded.masks["chr1"]
+        assert "test_qc_mask" in reloaded.subsets["chr1"]
 
     def test_drop_others_option(self, tmp_path):
         rows = [
@@ -421,8 +421,8 @@ class TestFilterDropout:
         assert result.exit_code == 0, result.output
 
         reloaded = MethPrintExperiment.load(raw_file)
-        assert reloaded.masks["chr1"]["test_kept"].all()
-        assert not reloaded.masks["chr2"]["test_kept"].any()
+        assert reloaded.subsets["chr1"]["test_kept"].all()
+        assert not reloaded.subsets["chr2"]["test_kept"].any()
 
     def test_remove_writes_filtered_file(self, tmp_path):
         rows = [
@@ -463,8 +463,8 @@ class TestFilterDropout:
 
         got = MethPrintExperiment.load(out)
         assert list(got.raw["chr1"].test.mol_id) == ["m0", "m1"]
-        assert len(got.masks["chr1"]) == 0
-        assert len(MethPrintExperiment.load(raw_file).masks["chr1"]) == 0
+        assert len(got.subsets["chr1"]) == 0
+        assert len(MethPrintExperiment.load(raw_file).subsets["chr1"]) == 0
 
     def test_remove_with_regions(self, tmp_path):
         rows = [
