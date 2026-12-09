@@ -825,17 +825,102 @@ def _scan_accepted_mols(
         molecules but none with a kept call, or if `balance_strand` and
         a molecule has calls on both strands.
     """
-    source = data_file if source is None else source
+    state = _scan_chunk(
+        data_file,
+        header_names,
+        name_for,
+        sep,
+        chunk_size,
+        block_size,
+        region_map,
+        chrom_sizes=chrom_sizes,
+        extents=extents,
+        labels_for=labels_for,
+        ranges=ranges,
+    )
+    return _finish_scan(
+        state,
+        data_file if source is None else source,
+        region_map,
+        max_nmol,
+        rng,
+        balance_strand=balance_strand,
+        extents=extents,
+        min_overlap=min_overlap,
+        mtase=mtase,
+    )
+
+
+class _ScanState:
+    """
+    What a scan of (part of) a raw data file found, before sampling.
+
+    Attributes
+    ----------
+    seen : dict of str to set of str
+        Region -> mol_ids with a row there.
+    mol_order : dict of str to dict of str to int
+        Region -> mol_id -> strand bits of its kept calls (1 for '+',
+        2 for '-', OR'd), in order of first kept call.
+    extent_of : dict of str to dict of str to (int, int)
+        Reference chromosome -> mol_id -> `(start, end)` of its rows.
+    stats : _CodeStats
+        Mod code counts of the calls.
+    mols : set of (str, str) or None
+        `(chrom, mol_id)` of the primary rows on region chromosomes, if
+        tracked (see `_scan_chunk`).
+    """
+
+    def __init__(self, track_mols=False):
+        self.seen = {}
+        self.mol_order = {}
+        self.extent_of = {}
+        self.stats = _CodeStats()
+        self.mols = set() if track_mols else None
+
+
+def _scan_chunk(
+    data_file,
+    header_names,
+    name_for,
+    sep,
+    chunk_size,
+    block_size,
+    region_map,
+    chrom_sizes=None,
+    extents=True,
+    labels_for=None,
+    ranges=None,
+    track_mols=False,
+):
+    """
+    Scan the rows of a raw data file (or of some of its byte ranges)
+    for the molecules of each region, without sampling.
+
+    Parameters
+    ----------
+    data_file, header_names, name_for, sep, chunk_size, block_size
+        As in `_scan_accepted_mols`.
+    region_map : _RegionMap
+        The regions to keep.
+    chrom_sizes, extents, labels_for, ranges
+        As in `_scan_accepted_mols`.
+    track_mols : bool, default False
+        Whether to record `_ScanState.mols`, to check that no read
+        spans two scanned parts (see `_merge_scan`).
+
+    Returns
+    -------
+    _ScanState
+        What the scan found.
+    """
     has_align = all(c in name_for for c in _OPTIONAL_NAMES)
     cols = ["chrom", "mol_id", "upos", "strand", "mod_code"]
     if "flag" in name_for:
         cols.append("flag")
     if extents and has_align:
         cols += list(_OPTIONAL_NAMES)
-    mol_order = {}
-    seen = {}
-    extent_of = {}
-    stats = _CodeStats()
+    state = _ScanState(track_mols)
     for batch_df in _iter_csv_chunks(
         data_file,
         header_names,
@@ -849,22 +934,113 @@ def _scan_accepted_mols(
         if "flag" in batch_df:
             batch_df = batch_df[_is_primary(batch_df)]
         batch_df = batch_df[batch_df["chrom"].isin(region_map.chroms)]
+        if track_mols:
+            pairs = batch_df.drop_duplicates(["chrom", "mol_id"])
+            state.mols.update(
+                zip(pairs["chrom"].to_numpy(), pairs["mol_id"].to_numpy())
+            )
         if extents:
-            _merge_chunk_extents(extent_of, batch_df, chrom_sizes, has_align)
+            _merge_chunk_extents(
+                state.extent_of, batch_df, chrom_sizes, has_align
+            )
         split = _split_rows(region_map, batch_df)
         pairs = split.drop_duplicates(["chrom", "mol_id"])
         for region, mol_id in zip(
             pairs["chrom"].to_numpy(), pairs["mol_id"].to_numpy()
         ):
-            seen.setdefault(region, set()).add(mol_id)
+            state.seen.setdefault(region, set()).add(mol_id)
         _update_mol_strands(
-            mol_order, _kept_call_rows(split, labels_for, stats)
+            state.mol_order, _kept_call_rows(split, labels_for, state.stats)
         )
+    return state
 
-    stats.report_codes(source, mtase)
+
+def _merge_scan(states):
+    """
+    Combine the scans of consecutive parts of a raw data file.
+
+    Parameters
+    ----------
+    states : sequence of _ScanState
+        Scans of the parts, in file order.
+
+    Returns
+    -------
+    state : _ScanState
+        The scan of all parts: as if they had been scanned as one, with
+        `mol_order` in order of first kept call across the parts.
+    contiguous : bool
+        False if some `(chrom, mol_id)` is in the `mols` of two parts,
+        i.e. a read's rows are split between parts. Parts without
+        tracked `mols` are not checked.
+    """
+    merged = _ScanState(track_mols=True)
+    contiguous = True
+    for state in states:
+        for region, mols in state.seen.items():
+            merged.seen.setdefault(region, set()).update(mols)
+        for region, bits_of in state.mol_order.items():
+            dst = merged.mol_order.setdefault(region, {})
+            for mol_id, bits in bits_of.items():
+                dst[mol_id] = dst.get(mol_id, 0) | bits
+        for chrom, by_mol in state.extent_of.items():
+            dst = merged.extent_of.setdefault(chrom, {})
+            for mol_id, (lo, hi) in by_mol.items():
+                cur = dst.get(mol_id)
+                if cur is not None:
+                    lo, hi = min(cur[0], lo), max(cur[1], hi)
+                dst[mol_id] = (lo, hi)
+        merged.stats.merge(state.stats)
+        if state.mols is not None:
+            if contiguous and not merged.mols.isdisjoint(state.mols):
+                contiguous = False
+            merged.mols |= state.mols
+    return merged, contiguous
+
+
+def _finish_scan(
+    state,
+    source,
+    region_map,
+    max_nmol,
+    rng,
+    balance_strand=False,
+    extents=True,
+    min_overlap=0,
+    mtase=None,
+):
+    """
+    Check a scan, then sample the molecules of each region.
+
+    Parameters
+    ----------
+    state : _ScanState
+        The scan of the whole file.
+    source : str or pathlib.Path
+        File name used in messages.
+    region_map, max_nmol, rng, balance_strand, extents, min_overlap, mtase
+        As in `_scan_accepted_mols`.
+
+    Returns
+    -------
+    dict of str to dict
+        As returned by `_scan_accepted_mols`.
+
+    Warns
+    -----
+    UserWarning
+        As in `_scan_accepted_mols`.
+
+    Raises
+    ------
+    ValueError
+        As in `_scan_accepted_mols`.
+    """
+    seen, extent_of = state.seen, state.extent_of
+    state.stats.report_codes(source, mtase)
     mol_order = {
         region: {m: _mol_strand_label(s) for m, s in mols.items()}
-        for region, mols in mol_order.items()
+        for region, mols in state.mol_order.items()
     }
     n_empty = sum(
         len(mols) - len(mol_order.get(region, ()))
@@ -1425,6 +1601,19 @@ class _CodeStats:
                 self.accepted_by[name] = tuple(
                     i for i, (codes, _) in enumerate(labels) if name in codes
                 )
+
+    def merge(self, other):
+        """Add the counts of `other` (another part of the file)."""
+        self.nseen += other.nseen
+        self.nknown += other.nknown
+        self.codes |= other.codes
+        for name, n in other.off_site.items():
+            self.off_site[name] = self.off_site.get(name, 0) + n
+        for name, n in other.unused.items():
+            self.unused[name] = self.unused.get(name, 0) + n
+        for name, labels in other.accepted_by.items():
+            self.accepted_by.setdefault(name, labels)
+        self.nrepeat += other.nrepeat
 
     def report_repeats(self, data_file):
         """Raise on calls repeating a mod code at one read and base."""

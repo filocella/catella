@@ -7,16 +7,21 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 import pytest
+from catella._regions import Region, _RegionMap
 from catella.experiment._ingest import (
+    _CodeStats,
     _ensure_fasta_index,
+    _finish_scan,
     _GapTracker,
     _iter_csv_chunks,
     _keep_regions,
     _load_refseqs,
+    _merge_scan,
     _mol_strand_label,
     _read_chromsize,
     _read_ranges,
     _resolve_modkit_schema,
+    _scan_chunk,
     _whole_bases,
 )
 
@@ -281,6 +286,155 @@ class TestIterCsvChunksRanges:
         ]
         assert sum(sizes) == 20
         assert all(s >= 7 for s in sizes[:-1])
+
+
+def _scan_text(reads):
+    rng = np.random.default_rng(5)
+    lines = []
+    for read, chrom, strand, positions in reads:
+        for pos in positions:
+            code = rng.choice(["a", "a", "-", "m"])
+            qual = round(float(rng.random()), 3)
+            fields = [read, str(pos), chrom, strand, str(qual), code]
+            lines.append("\t".join(fields) + "\n")
+    return _HEADER + "".join(lines)
+
+
+_SCAN_READS = [
+    ("r0", "chr1", "+", [5, 12, 30]),
+    ("r1", "chr1", "-", [48, 52, 70]),
+    ("r2", "chr2", "+", [3, 9]),
+    ("r3", "chr3", "+", [1, 2]),
+    ("r4", "chr1", "+", [60, 61, 62, 95]),
+    ("r5", "chr2", "-", [20, 40, 44]),
+    ("r6", "chr1", "-", [10, 80]),
+    ("r7", "chr1", "+", [15, 16, 17]),
+]
+
+
+def _scan_setup(tmp_path, reads=_SCAN_READS):
+    f = _write(tmp_path / "d.tsv", _scan_text(reads))
+    header, name_for = _resolve_modkit_schema(f, "\t", None)
+    region_map = _RegionMap(
+        [
+            Region("chr1", 0, 50, "a", "."),
+            Region("chr1", 50, 100, "b", "."),
+            Region("chr2", 0, 60, "c", "."),
+        ]
+    )
+    labels = {r: [(("a",), None)] for r in ("a", "b", "c")}
+
+    def scan(ranges, track_mols=False):
+        return _scan_chunk(
+            f,
+            header,
+            name_for,
+            "\t",
+            3,
+            1 << 20,
+            region_map,
+            labels_for=labels.get,
+            ranges=ranges,
+            track_mols=track_mols,
+        )
+
+    return f, region_map, scan
+
+
+def _state_view(state):
+    return (
+        state.seen,
+        {r: list(m.items()) for r, m in state.mol_order.items()},
+        state.extent_of,
+        vars(state.stats),
+    )
+
+
+class TestCodeStatsMerge:
+    def test_merge_equals_one_update(self):
+        labels = [(("a",), None), (("m",), None)]
+        code = np.array(["a", "m", "h", "a", "h", "m", "a"])
+        seen = np.array([1, 1, 1, 1, 1, 0, 1], bool)
+        known = np.array([1, 1, 0, 1, 0, 1, 1], bool)
+        dropped = np.array([0, 1, 1, 0, 1, 0, 1], bool)
+        whole = _CodeStats()
+        whole.update(code, seen, known, dropped, labels)
+        whole.nrepeat = 3
+        parts = []
+        for sl in (slice(0, 3), slice(3, 7)):
+            part = _CodeStats()
+            part.update(code[sl], seen[sl], known[sl], dropped[sl], labels)
+            parts.append(part)
+        parts[0].nrepeat, parts[1].nrepeat = 1, 2
+        merged = _CodeStats()
+        for part in parts:
+            merged.merge(part)
+        assert vars(merged) == vars(whole)
+
+
+class TestMergeScan:
+    @pytest.mark.parametrize("nchunk", [2, 3, 8])
+    def test_split_scans_merge_to_whole_scan(self, tmp_path, nchunk):
+        f, _, scan = _scan_setup(tmp_path)
+        ranges = _read_ranges(f, "\t", 0, True, nchunk)
+        assert len(ranges) > 1
+        whole = scan(ranges)
+        merged, contiguous = _merge_scan(
+            [scan([r], track_mols=True) for r in ranges]
+        )
+        assert contiguous
+        assert _state_view(merged) == _state_view(whole)
+
+    def test_sampling_after_merge_matches_whole(self, tmp_path):
+        f, region_map, scan = _scan_setup(tmp_path)
+        ranges = _read_ranges(f, "\t", 0, True, 4)
+        merged, _ = _merge_scan([scan([r], track_mols=True) for r in ranges])
+        kwargs = {"max_nmol": 2, "min_overlap": 1}
+        with pytest.warns(UserWarning, match="without a kept call"):
+            got = _finish_scan(
+                merged, f, region_map, rng=np.random.default_rng(3), **kwargs
+            )
+        with pytest.warns(UserWarning, match="without a kept call"):
+            want = _finish_scan(
+                scan(ranges),
+                f,
+                region_map,
+                rng=np.random.default_rng(3),
+                **kwargs,
+            )
+        assert got.keys() == want.keys()
+        for region in want:
+            assert list(got[region]["mol_id"]) == list(want[region]["mol_id"])
+            assert list(got[region]["start"]) == list(want[region]["start"])
+            assert list(got[region]["strand"]) == list(
+                want[region]["strand"]
+            )
+
+    def test_read_split_between_parts_is_not_contiguous(self, tmp_path):
+        reads = [*_SCAN_READS, ("r0", "chr1", "+", [90, 91])]
+        f, _, scan = _scan_setup(tmp_path, reads)
+        ranges = _read_ranges(f, "\t", 0, True, 3)
+        merged, contiguous = _merge_scan(
+            [scan([r], track_mols=True) for r in ranges]
+        )
+        assert not contiguous
+        assert _state_view(merged) == _state_view(scan(ranges))
+
+    def test_read_outside_regions_split_is_not_contiguous(self, tmp_path):
+        reads = [*_SCAN_READS, ("r2", "chr2", "+", [500])]
+        f, _, scan = _scan_setup(tmp_path, reads)
+        ranges = _read_ranges(f, "\t", 0, True, 3)
+        _, contiguous = _merge_scan(
+            [scan([r], track_mols=True) for r in ranges]
+        )
+        assert not contiguous
+
+    def test_untracked_parts_are_not_checked(self, tmp_path):
+        reads = [*_SCAN_READS, ("r0", "chr1", "+", [90, 91])]
+        f, _, scan = _scan_setup(tmp_path, reads)
+        ranges = _read_ranges(f, "\t", 0, True, 3)
+        _, contiguous = _merge_scan([scan([r]) for r in ranges])
+        assert contiguous
 
 
 class TestResolveModkitSchema:
