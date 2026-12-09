@@ -84,25 +84,25 @@ def describe(
     regions = _select_regions(obj, regions)
     sizes = _region_sizes(obj)
     is_exp = isinstance(obj, MethPrintExperiment)
-    parts = [f"{'Experiment' if is_exp else 'Dataset'}: {path}"]
-    parts.append(_section("Metadata", _kv_block(_metadata(obj, path))))
+    parts = [f"{'EXPERIMENT' if is_exp else 'DATASET'}: {path}"]
+    parts.append(_section("METADATA", _kv_block(_metadata(obj, path))))
     if not is_exp:
-        parts.append(_section("Settings", _kv_block(_settings(obj))))
-    parts.append(_section("Regions", _regions_table(obj, regions)))
+        parts.append(_section("SETTINGS", _kv_block(_settings(obj))))
+    parts.append(_section("REGIONS", _regions_table(obj, regions)))
     if len(regions) <= _MAX_REGIONS:
         for region in regions:
             body = "\n".join(
                 [
-                    _section("Analysis", _analysis_table(obj, region)),
-                    _section("Subsets", _subsets_table(obj, region)),
+                    _section("ANALYSIS", _analysis_table(obj, region)),
+                    _section("SUBSETS", _subsets_table(obj, region)),
                 ]
             )
-            parts.append(_section(f"Region {region}", body))
+            parts.append(_section(f"REGION {region}", body))
     else:
         analysis = _analysis_summary(obj, regions, sizes)
-        parts.append(_section("Analysis", analysis))
-        parts.append(_section("Subsets", _subsets_summary(obj, regions)))
-    parts.append(_section("Global analysis", _global_table(obj)))
+        parts.append(_section("ANALYSIS", analysis))
+        parts.append(_section("SUBSETS", _subsets_summary(obj, regions)))
+    parts.append(_section("GLOBAL ANALYSIS", _global_table(obj)))
     return "\n\n".join(parts)
 
 

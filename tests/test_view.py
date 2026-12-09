@@ -70,12 +70,12 @@ class TestDescribeExperiment:
         path = _make_exp_file(tmp_path)
         with MethPrintExperiment.load(path) as exp:
             text = _view.describe(exp, path)
-        assert text.startswith(f"Experiment: {path}")
-        for word in ("mtase", "wrap", "strand_source", "Regions"):
+        assert text.startswith(f"EXPERIMENT: {path}")
+        for word in ("mtase", "wrap", "strand_source", "REGIONS"):
             assert word in text
-        assert "Region r0" in text
+        assert "REGION r0" in text
         assert "nmol (test)" in text
-        assert "params" in text.split("Global analysis")[1]
+        assert "params" in text.split("GLOBAL ANALYSIS")[1]
 
     def test_region_detail_tables(self, tmp_path):
         path = _make_exp_file(tmp_path)
@@ -86,7 +86,7 @@ class TestDescribeExperiment:
             line.split()[:3] == ["same", "DataFrame", "2"] for line in lines
         )
         assert any(line.split() == ["test_kept", "2", "3"] for line in lines)
-        assert "Settings" not in text
+        assert "SETTINGS" not in text
 
     def test_empty_section_prints_none(self, tmp_path):
         path = _make_exp_file(tmp_path, nregion=2)
@@ -96,7 +96,7 @@ class TestDescribeExperiment:
         path = _make_dataset_file(tmp_path)
         with SimDataset.load(path) as ds:
             text = _view.describe(ds, path)
-        assert "(none)" in text.split("Global analysis")[1]
+        assert "(none)" in text.split("GLOBAL ANALYSIS")[1]
 
     def test_filter_attrs_shown(self, tmp_path):
         path = _make_exp_file(tmp_path)
@@ -114,10 +114,10 @@ class TestDescribeExperiment:
         path = _make_exp_file(tmp_path, nregion=3)
         with MethPrintExperiment.load(path) as exp:
             text = _view.describe(exp, path, regions=["r1"])
-        assert "Region r1" in text
-        assert "Region r0" not in text
-        assert "Global analysis" in text
-        assert "Metadata" in text
+        assert "REGION r1" in text
+        assert "REGION r0" not in text
+        assert "GLOBAL ANALYSIS" in text
+        assert "METADATA" in text
 
     def test_unknown_region(self, tmp_path):
         path = _make_exp_file(tmp_path)
@@ -136,16 +136,16 @@ class TestDescribeSummary:
             return _view.describe(exp, path)
 
     def test_no_per_region_groups(self, text):
-        assert "Region r0" not in text
+        assert "REGION r0" not in text
 
     def test_regions_truncated(self, text):
         assert "... 1 more (pass --region to select)" in text
-        assert "r5" not in text.split("Regions")[1].split("Analysis")[0]
+        assert "r5" not in text.split("REGIONS")[1].split("ANALYSIS")[0]
 
     def test_shape_rule(self, text):
         rows = {
             line.split()[0]: line.split()
-            for line in text.split("\nAnalysis")[1].splitlines()[1:]
+            for line in text.split("\nANALYSIS")[1].splitlines()[1:]
             if line.strip()
         }
         assert rows["same"][2:6] == ["6/6", "2", "x", "4"]
@@ -154,7 +154,7 @@ class TestDescribeSummary:
         assert rows["partial"][2] == "1/6"
 
     def test_subsets_summary(self, text):
-        section = text.split("\nSubsets")[1].split("Global analysis")[0]
+        section = text.split("\nSUBSETS")[1].split("GLOBAL ANALYSIS")[0]
         assert section.split("\n")[2].split() == ["test_kept", "2/6", "5/6"]
 
 
@@ -173,10 +173,10 @@ class TestDescribeDataset:
         path = _make_dataset_file(tmp_path)
         with SimDataset.load(path) as ds:
             text = _view.describe(ds, path)
-        assert text.startswith(f"Dataset: {path}")
+        assert text.startswith(f"DATASET: {path}")
         for word in ("method", "nsim", "seed", "raw_dir", "has_edata"):
             assert word in text
-        settings = text.split("Settings")[1].split("Regions")[0]
+        settings = text.split("SETTINGS")[1].split("REGIONS")[0]
         assert "lnuc" in settings
         assert "llink" in settings
 
@@ -184,7 +184,7 @@ class TestDescribeDataset:
         path = make_tm_dataset(tmp_path)._dataset_file
         with SimDataset.load(path) as ds:
             text = _view.describe(ds, path)
-        settings = text.split("Settings")[1].split("Regions")[0]
+        settings = text.split("SETTINGS")[1].split("REGIONS")[0]
         assert "start_temp" not in settings
         assert "emax" in settings
 
@@ -193,8 +193,8 @@ class TestDescribeDataset:
         path = _make_dataset_file(tmp_path, settings=settings)
         with SimDataset.load(path) as ds:
             text = _view.describe(ds, path)
-        assert "per region" in text.split("Settings")[1]
-        regions = text.split("Regions")[1].splitlines()
+        assert "per region" in text.split("SETTINGS")[1]
+        regions = text.split("REGIONS")[1].splitlines()
         assert regions[1].split() == ["region", "nbp", "nmol", "llink"]
         assert regions[2].split() == ["chr1", "40", "6", "20"]
 

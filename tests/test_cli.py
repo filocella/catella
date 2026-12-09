@@ -2908,16 +2908,16 @@ class TestView:
         exp_file = self._make_exp_file(tmp_path)
         result = runner.invoke(app, ["view", str(exp_file)])
         assert result.exit_code == 0, result.output
-        assert result.output.startswith(f"Experiment: {exp_file}")
-        assert "Region chr1" in result.output
-        assert "Global analysis" in result.output
+        assert result.output.startswith(f"EXPERIMENT: {exp_file}")
+        assert "REGION chr1" in result.output
+        assert "GLOBAL ANALYSIS" in result.output
 
     def test_dataset_listing(self, tmp_path):
         ds = make_dataset(tmp_path)
         result = runner.invoke(app, ["view", str(ds._dataset_file)])
         assert result.exit_code == 0, result.output
-        assert result.output.startswith("Dataset: ")
-        assert "Settings" in result.output
+        assert result.output.startswith("DATASET: ")
+        assert "SETTINGS" in result.output
 
     def test_region_option(self, tmp_path):
         exp_file = self._make_exp_file(tmp_path)
@@ -2925,7 +2925,7 @@ class TestView:
             app, ["view", str(exp_file), "--region", "chr1"]
         )
         assert result.exit_code == 0, result.output
-        assert "Region chr1" in result.output
+        assert "REGION chr1" in result.output
 
     def test_unknown_region(self, tmp_path):
         exp_file = self._make_exp_file(tmp_path)
@@ -2951,7 +2951,7 @@ class TestView:
         result = runner.invoke(app, ["view", str(ds_file)])
         assert result.exit_code == 0, result.output
         assert "raw_dir not found" in result.output
-        assert "Dataset: " in result.output
+        assert "DATASET: " in result.output
 
     def test_key_preview(self, tmp_path):
         exp_file = self._make_exp_file(tmp_path)
