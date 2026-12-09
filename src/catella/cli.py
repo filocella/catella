@@ -55,16 +55,16 @@ _Dendro = Annotated[
     bool | None,
     typer.Option(
         help="Draw the dendrogram of --link-mat; rows stay sorted "
-        "either way (default: draw unless --mask)"
+        "either way (default: draw unless --subset)"
     ),
 ]
 
-# Option of the simulation plots: a mask of the dataset
-_SimMask = Annotated[
+# Option of the simulation plots: a subset of the dataset
+_SimSubset = Annotated[
     str | None,
     typer.Option(
-        help="Mask name in the dataset's masks; leave out the molecules "
-        "it drops"
+        help="Subset name in the dataset's subsets; leave out the "
+        "molecules it drops"
     ),
 ]
 
@@ -347,8 +347,8 @@ def filter_dropout(
     method: Annotated[
         str, typer.Option(help="separate or aggregate")
     ] = "separate",
-    mask: Annotated[
-        str, typer.Option(help="Key for the stored mask")
+    subset: Annotated[
+        str, typer.Option(help="Name for the stored subset")
     ] = "kept",
     out_file: Annotated[
         Path | None,
@@ -395,12 +395,12 @@ def filter_dropout(
         thres_max=thres_max,
         unmapped_strand=unmapped_strand,
         method=method,
-        subset=mask,
+        subset=subset,
         span=span,
         drop_others=drop_others,
     )
     if remove:
-        exp.save(out_file, subset=mask, regions=regions)
+        exp.save(out_file, subset=subset, regions=regions)
     else:
         exp.save(out_file)
 
@@ -437,9 +437,9 @@ def qc(
             help="Dropout percentiles, e.g. 25,50,75",
         ),
     ] = "50",
-    mask: Annotated[
+    subset: Annotated[
         str | None,
-        typer.Option(help="Dropout mask from filter_dropout"),
+        typer.Option(help="Dropout subset from filter_dropout"),
     ] = None,
     batch_size: Annotated[
         int,
@@ -481,7 +481,7 @@ def qc(
         channels=channels,
         regions=regions,
         percentiles=percentiles,
-        subset=mask,
+        subset=subset,
         batch_size=batch_size,
         overwrite=overwrite,
         span=span,
@@ -547,9 +547,9 @@ def plot_dropout_ecdf(
         str,
         typer.Option(help="Molecule stretch counted: full, calls or read"),
     ] = "full",
-    mask: Annotated[
+    subset: Annotated[
         str | None,
-        typer.Option(help="Plot only the molecules this mask keeps"),
+        typer.Option(help="Plot only the molecules this subset keeps"),
     ] = None,
 ):
     """
@@ -569,7 +569,7 @@ def plot_dropout_ecdf(
         fontsize=fontsize,
         show=show,
         span=span,
-        subset=mask,
+        subset=subset,
     )
 
 
@@ -612,9 +612,9 @@ def compute_empirical_prob(
     seed: Annotated[
         int | None, typer.Option(help="Seed for percentile subsampling")
     ] = None,
-    mask: Annotated[
+    subset: Annotated[
         str | None,
-        typer.Option(help="Key of a prior filter_dropout mask to apply"),
+        typer.Option(help="Name of a prior filter_dropout subset to apply"),
     ] = None,
     out_file: Annotated[
         Path | None,
@@ -644,7 +644,7 @@ def compute_empirical_prob(
         batch_size=batch_size,
         percentile_sample_size=percentile_sample_size,
         seed=seed,
-        subset=mask,
+        subset=subset,
         span=span,
     )
     exp.save(out_file)
@@ -753,9 +753,9 @@ def compute_model_prob(
     batch_size: Annotated[
         int, typer.Option(min=1, help="Molecules processed per batch")
     ] = 20000,
-    mask: Annotated[
+    subset: Annotated[
         str | None,
-        typer.Option(help="Key of a prior filter_dropout mask to apply"),
+        typer.Option(help="Name of a prior filter_dropout subset to apply"),
     ] = None,
     out_file: Annotated[
         Path | None,
@@ -789,7 +789,7 @@ def compute_model_prob(
         norm_by_strand=norm_by_strand,
         span=span,
         batch_size=batch_size,
-        subset=mask,
+        subset=subset,
     )
     exp.save(out_file)
 
@@ -1144,10 +1144,10 @@ def sort_by_linkage(
         str | None,
         typer.Option(help="test, meth, or unmeth; 'experiment' kind only"),
     ] = None,
-    mask: Annotated[
+    subset: Annotated[
         str | None,
         typer.Option(
-            help="Dropout mask key from "
+            help="Dropout subset name from "
             "filter_dropout to apply; requires "
             "raw_which, 'experiment' kind "
             "only"
@@ -1195,7 +1195,7 @@ def sort_by_linkage(
             data_name=data_name,
             config_name=config_name,
             raw_which=raw_which,
-            subset=mask,
+            subset=subset,
             store_link_mat=store_link_mat,
             link_mat_name=link_mat_name,
             metric=metric,
@@ -1248,7 +1248,7 @@ def plot_config(
         list[int] | None,
         typer.Option(help="Molecule index to display (repeatable)"),
     ] = None,
-    mask: _SimMask = None,
+    subset: _SimSubset = None,
     run: Annotated[
         int | None, typer.Option(help="MCMC run or TM sample (default 0)")
     ] = None,
@@ -1310,7 +1310,7 @@ def plot_config(
         regions=regions,
         name=name,
         mols=mols,
-        subset=mask,
+        subset=subset,
         run=run,
         time=time,
         max_rows=max_rows,
@@ -1367,7 +1367,7 @@ def plot_occup(
         list[int] | None,
         typer.Option(help="Molecule index to display (repeatable)"),
     ] = None,
-    mask: _SimMask = None,
+    subset: _SimSubset = None,
     cmap: Annotated[
         str | None, typer.Option(help="Matplotlib colormap name")
     ] = None,
@@ -1410,7 +1410,7 @@ def plot_occup(
         out_file=out_file,
         occup_name=occup_name,
         mols=mols,
-        subset=mask,
+        subset=subset,
         cmap=cmap,
         plot_mean=plot_mean,
         plot_edata=plot_edata,
@@ -1465,11 +1465,11 @@ def plot_meth(
             "exclusive with --key"
         ),
     ] = None,
-    mask: Annotated[
+    subset: Annotated[
         str | None,
         typer.Option(
-            help="Mask name; leave out the molecules it drops (with "
-            "--key, the test mask is used)"
+            help="Subset name; leave out the molecules it drops (with "
+            "--key, the test subset is used)"
         ),
     ] = None,
     emax: Annotated[
@@ -1551,7 +1551,7 @@ def plot_meth(
         regions=regions,
         raw_which=raw_which,
         data_name=key,
-        subset=mask,
+        subset=subset,
         emax=emax,
         max_rows=max_rows,
         downsample_how=downsample_how,

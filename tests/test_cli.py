@@ -333,7 +333,7 @@ def _load_raw_a_mtase(tmp_path, *, nmol=5, nbp=30, step=1):
 
 
 class TestFilterDropout:
-    def test_matches_direct_api_call_and_persists_mask(self, tmp_path):
+    def test_matches_direct_api_call_and_persists_subset(self, tmp_path):
         raw_file, chromsize, test_file, fasta_file = _load_raw_a_mtase(
             tmp_path
         )
@@ -366,7 +366,7 @@ class TestFilterDropout:
             expected.subsets["chr1"]["test_kept"],
         )
 
-    def test_mask_option(self, tmp_path):
+    def test_subset_option(self,tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
 
         result = runner.invoke(
@@ -376,14 +376,14 @@ class TestFilterDropout:
                 str(raw_file),
                 "--thres-max",
                 "0.5",
-                "--mask",
-                "qc_mask",
+                "--subset",
+                "qc_subset",
             ],
         )
         assert result.exit_code == 0, result.output
 
         reloaded = MethPrintExperiment.load(raw_file)
-        assert "test_qc_mask" in reloaded.subsets["chr1"]
+        assert "test_qc_subset" in reloaded.subsets["chr1"]
 
     def test_drop_others_option(self, tmp_path):
         rows = [
@@ -611,7 +611,7 @@ class TestPlotDropoutEcdf:
         assert result.exit_code == 0, result.output
         assert out_file.exists()
 
-    def test_mask_option(self, tmp_path):
+    def test_subset_option(self,tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
         filtered = runner.invoke(app, ["filter_dropout", str(raw_file)])
         assert filtered.exit_code == 0, filtered.output
@@ -623,7 +623,7 @@ class TestPlotDropoutEcdf:
                 "plot_dropout_ecdf",
                 str(raw_file),
                 "chr1",
-                "--mask",
+                "--subset",
                 "kept",
                 "--out-file",
                 str(out_file),
@@ -2315,7 +2315,7 @@ class TestPlotOccup:
         assert seen["dendro"] is dendro
 
     @pytest.mark.parametrize("command", ["plot_occup", "plot_config"])
-    def test_mask_option(self, tmp_path, monkeypatch, command):
+    def test_subset_option(self,tmp_path, monkeypatch, command):
         dataset = _make_dataset(tmp_path, nmol=2, nbp=10)
         seen = {}
         monkeypatch.setattr(
@@ -2324,7 +2324,7 @@ class TestPlotOccup:
         result = runner.invoke(
             app,
             [command, "chr1", str(dataset._dataset_file), "--no-show",
-             "--mask", "kept"],
+             "--subset", "kept"],
         )
         assert result.exit_code == 0, result.output
         assert seen["subset"] == "kept"
