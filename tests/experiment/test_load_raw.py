@@ -1667,6 +1667,27 @@ class TestLazyAndScratchLifecycle:
             assert spy.call_count == 2
         exp.close()
 
+    def test_staging_uses_lzf_and_save_uses_gzip(self, tmp_path):
+        import glob
+
+        test_file = tmp_path / "test.tsv"
+        write_tsv(test_file, _make_rows("chr1", ["m0", "m1"], [10, 20]))
+        chromsize = tmp_path / "sizes.tsv"
+        write_chromsize(chromsize, {"chr1": 100})
+        key = "raw_data/chr1/data/test_data/int_pos"
+
+        exp = MethPrintExperiment.load_raw(
+            chromsize=chromsize, test_file=test_file
+        )
+        (staging,) = glob.glob(f"{exp.resolve_tmp_dir()}/*.h5")
+        with h5py.File(staging, "r") as f:
+            assert f[key].compression == "lzf"
+        saved = tmp_path / "exp.h5"
+        exp.save(saved)
+        exp.close()
+        with h5py.File(saved, "r") as f:
+            assert f[key].compression == "gzip"
+
     def test_scratch_dir_cleaned_up_on_close(self, tmp_path):
         import os
 

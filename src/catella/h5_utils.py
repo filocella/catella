@@ -186,7 +186,7 @@ class AppendableDF:
     front and does not change across `append` calls.
     """
 
-    def __init__(self, group, name, *, columns, dtypes):
+    def __init__(self, group, name, *, columns, dtypes, compression="gzip"):
         """
         Parameters
         ----------
@@ -200,6 +200,9 @@ class AppendableDF:
             Per-column kind: "integer" for a per-column int64 dataset,
             "numeric" for the float64 numeric block, or "S<n>" (e.g.,
             "S8") for a per-column string dataset of at most `n` bytes.
+        compression : str, default "gzip"
+            HDF5 compression filter of the column datasets, e.g. "lzf"
+            (faster, but readable by h5py only).
 
         Raises
         ------
@@ -236,7 +239,7 @@ class AppendableDF:
                 shape=(0,),
                 maxshape=(None,),
                 dtype=np.int64,
-                compression="gzip",
+                compression=compression,
             )
         self._num_ds = None
         if self._num_cols:
@@ -245,7 +248,7 @@ class AppendableDF:
                 shape=(0, len(self._num_cols)),
                 maxshape=(None, len(self._num_cols)),
                 dtype=np.float64,
-                compression="gzip",
+                compression=compression,
             )
             self._group.create_dataset(
                 "num_names", dtype=dt, data=[str(c) for c in self._num_cols]
@@ -257,7 +260,7 @@ class AppendableDF:
                 shape=(0,),
                 maxshape=(None,),
                 dtype=f"S{width}",
-                compression="gzip",
+                compression=compression,
             )
         self._nrows = 0
 

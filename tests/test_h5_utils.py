@@ -95,11 +95,11 @@ class TestAppendableDF:
         "s": "S4",
     }
 
-    def _write(self, path, chunks, spec=None):
+    def _write(self, path, chunks, spec=None, **kwargs):
         spec = self.SPEC if spec is None else spec
         with h5py.File(path, "w") as f:
             writer = h5_utils.AppendableDF(
-                f, "df", columns=list(spec), dtypes=spec
+                f, "df", columns=list(spec), dtypes=spec, **kwargs
             )
             for chunk in chunks:
                 writer.append(chunk)
@@ -156,6 +156,33 @@ class TestAppendableDF:
             assert f["df/str_s"].dtype == np.dtype("S4")
             loaded = h5_utils.load_df("df", f)
         assert loaded["s"].tolist() == ["a", "abcd"]
+
+    def test_default_compression_is_gzip(self, tmp_path):
+        path = tmp_path / "df.h5"
+        self._write(
+            path, [pd.DataFrame({"i": [1], "x": [0.5], "s": ["a"]})]
+        )
+        with h5py.File(path, "r") as f:
+            for key in ("int_i", "num_values", "str_s"):
+                assert f[f"df/{key}"].compression == "gzip"
+
+    def test_lzf_compression_round_trips(self, tmp_path):
+        path = tmp_path / "df.h5"
+        self._write(
+            path,
+            [
+                pd.DataFrame({"i": [1, 2], "x": [0.5, 1.5], "s": ["a", "b"]}),
+                pd.DataFrame({"i": [3], "x": [2.5], "s": ["cd"]}),
+            ],
+            compression="lzf",
+        )
+        with h5py.File(path, "r") as f:
+            for key in ("int_i", "num_values", "str_s"):
+                assert f[f"df/{key}"].compression == "lzf"
+            loaded = h5_utils.load_df("df", f)
+        assert loaded["i"].tolist() == [1, 2, 3]
+        assert loaded["x"].tolist() == [0.5, 1.5, 2.5]
+        assert loaded["s"].tolist() == ["a", "b", "cd"]
 
     def test_value_over_width_raises(self, tmp_path):
         with pytest.raises(ValueError, match="fixed width 4"):

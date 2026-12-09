@@ -2032,11 +2032,13 @@ def _ingest_into(
             if m["start"] is not None:
                 gdata.create_dataset(f"{name}_mol_start", data=m["start"])
                 gdata.create_dataset(f"{name}_mol_end", data=m["end"])
+            # Scratch file read by h5py only; save() rewrites with gzip
             appenders[region] = h5_utils.AppendableDF(
                 gdata,
                 f"{name}_data",
                 columns=list(_RAW_COLUMN_SPEC),
                 dtypes=_RAW_COLUMN_SPEC,
+                compression="lzf",
             )
             gdatas[region] = gdata
 
