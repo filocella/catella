@@ -10,6 +10,7 @@ import pandas as pd
 import typer
 
 import catella
+from catella import _view
 from catella.experiment.methdata import MethPrintExperiment
 from catella.simulation.results import SimDataset
 
@@ -1568,6 +1569,50 @@ def plot_meth(
         fontsize=fontsize,
         show=show,
     )
+
+
+def _load_for_view(source_file: Path, kind: SourceKind):
+    """Load `source_file`; a dataset without its raw data still loads."""
+    if kind == SourceKind.experiment:
+        return MethPrintExperiment.load(source_file)
+    try:
+        return SimDataset.load(source_file)
+    except FileNotFoundError:
+        typer.echo("raw_dir not found; raw data not needed by view", err=True)
+        return SimDataset.load(source_file, new_raw_dir=source_file.parent)
+
+
+@app.command()
+def view(
+    source_file: Annotated[
+        Path,
+        typer.Argument(
+            help="Experiment or dataset HDF5 file",
+            exists=True,
+            file_okay=True,
+            dir_okay=False,
+            readable=True,
+        ),
+    ],
+    regions: Annotated[
+        str | None,
+        typer.Option(
+            "--region",
+            callback=csv_parser(str),
+            help="Region names to show (all if omitted)",
+        ),
+    ] = None,
+):
+    """
+    Show the metadata, regions, analysis and subsets of a file.
+    """
+    try:
+        kind = SourceKind(_view.detect_kind(source_file))
+        with _load_for_view(source_file, kind) as obj:
+            text = _view.describe(obj, source_file, regions=regions)
+    except ValueError as err:
+        raise typer.BadParameter(str(err)) from err
+    typer.echo(text)
 
 
 # Click adapter of `app`, used by sphinx-click for the CLI reference docs.

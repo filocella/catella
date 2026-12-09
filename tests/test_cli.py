@@ -3,6 +3,7 @@
 import io
 import json
 import re
+import shutil
 
 import matplotlib
 
@@ -2892,3 +2893,62 @@ class TestPlotMethEnergy:
             ],
         )
         assert result.exit_code != 0
+
+
+class TestView:
+    @staticmethod
+    def _make_exp_file(tmp_path):
+        exp = make_empirical_exp(tmp_path)
+        exp_file = tmp_path / "exp.h5"
+        exp.save(exp_file)
+        exp.close()
+        return exp_file
+
+    def test_experiment_listing(self, tmp_path):
+        exp_file = self._make_exp_file(tmp_path)
+        result = runner.invoke(app, ["view", str(exp_file)])
+        assert result.exit_code == 0, result.output
+        assert result.output.startswith(f"Experiment: {exp_file}")
+        assert "Region chr1" in result.output
+        assert "Global analysis" in result.output
+
+    def test_dataset_listing(self, tmp_path):
+        ds = make_dataset(tmp_path)
+        result = runner.invoke(app, ["view", str(ds._dataset_file)])
+        assert result.exit_code == 0, result.output
+        assert result.output.startswith("Dataset: ")
+        assert "Settings" in result.output
+
+    def test_region_option(self, tmp_path):
+        exp_file = self._make_exp_file(tmp_path)
+        result = runner.invoke(
+            app, ["view", str(exp_file), "--region", "chr1"]
+        )
+        assert result.exit_code == 0, result.output
+        assert "Region chr1" in result.output
+
+    def test_unknown_region(self, tmp_path):
+        exp_file = self._make_exp_file(tmp_path)
+        result = runner.invoke(app, ["view", str(exp_file), "--region", "x"])
+        assert result.exit_code != 0
+        output = " ".join(_ANSI.sub("", result.output).split())
+        assert "region 'x' not in file; available: chr1" in output
+
+    def test_not_hdf5(self, tmp_path):
+        path = tmp_path / "x.h5"
+        path.write_text("hello")
+        result = runner.invoke(app, ["view", str(path)])
+        assert result.exit_code != 0
+        output = " ".join(_ANSI.sub("", result.output).split())
+        assert "cannot detect file kind" in output
+
+    def test_dataset_without_raw_dir(self, tmp_path):
+        ds = make_dataset(tmp_path)
+        ds_file = ds._dataset_file
+        raw_dir = ds._raw_dir
+        ds.close()
+        shutil.rmtree(raw_dir)
+        result = runner.invoke(app, ["view", str(ds_file)])
+        assert result.exit_code == 0, result.output
+        assert "raw_dir not found" in result.output
+        assert "Dataset: " in result.output
