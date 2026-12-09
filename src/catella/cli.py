@@ -242,7 +242,7 @@ def load_raw(
     ] = None,
     chunk_size: Annotated[
         int, typer.Option(help="Rows read per streamed chunk")
-    ] = 1000000,
+    ] = 250000,
     max_cached_regions: Annotated[
         int, typer.Option(help="Max regions' raw data kept in memory")
     ] = 1,

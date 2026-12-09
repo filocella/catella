@@ -45,7 +45,7 @@ def load_raw(
     max_nmol: int | None = None,
     balance_strand: bool = False,
     seed: int | None = None,
-    chunk_size: int = 1000000,
+    chunk_size: int = 250000,
     tmp_dir: str | Path | None = None,
     max_cached_regions: int = 1,
     nworker: int = 1,
@@ -105,9 +105,10 @@ def load_raw(
     seed : int, optional
         The seed for the random number generator selecting the molecules if
         `max_nmol` is specified.
-    chunk_size : int, default 1000000
+    chunk_size : int, default 250000
         Approximate number of rows read (and held in memory) per
-        streamed chunk while ingesting raw data files.
+        streamed chunk while ingesting raw data files. Larger values
+        raise peak memory without speeding up ingest.
     tmp_dir : str or Path, optional
         Directory used for the scratch file backing the experiment's
         raw data staging file. A fresh `catella_<timestamp>_<hex>`

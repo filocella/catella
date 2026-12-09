@@ -686,7 +686,7 @@ class MethPrintExperiment:
         max_nmol: int | None = None,
         balance_strand: bool = False,
         seed: int | None = None,
-        chunk_size: int = 1000000,
+        chunk_size: int = 250000,
         tmp_dir: str | Path | None = None,
         max_cached_regions: int = 1,
         nworker: int = 1,
@@ -764,9 +764,10 @@ class MethPrintExperiment:
             Random number generator seed for downsampling when
             `max_nmol` is given; independent per data file when more
             than one is given.
-        chunk_size : int, default 1000000
+        chunk_size : int, default 250000
             Approximate number of rows read (and held in memory) per
-            streamed chunk.
+            streamed chunk. Larger values raise peak memory without
+            speeding up ingest.
         tmp_dir : str or Path, optional
             Directory for the scratch staging file backing the
             returned experiment's raw data (removed once the
