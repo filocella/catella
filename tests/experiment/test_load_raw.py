@@ -2537,3 +2537,96 @@ class TestEmptyMolecules:
         )
         assert message.endswith(f"in {test_file}")
         exp.close()
+
+
+def _ranged_rows(nmol=12):
+    rng = np.random.default_rng(3)
+    rows = []
+    for m in range(nmol):
+        chrom = "chr1" if m % 3 else "chr2"
+        strand = "+" if m % 2 else "-"
+        ref, read = 5 + 7 * m, 0
+        for _ in range(6):
+            code = "-" if rng.random() < 0.2 else "a"
+            qual = round(float(rng.random()), 3)
+            rows.append((f"m{m:02d}", read, ref, chrom, strand, qual, code))
+            ref += 40 if rng.random() < 0.3 else 3
+            read += 3
+    return rows
+
+
+class TestBoundedRanges:
+    def _load(self, data_file, chromsize, max_bytes, **kwargs):
+        target = "catella.experiment._ingest._MAX_CHUNK_BYTES"
+        with patch(target, max_bytes):
+            exp = MethPrintExperiment.load_raw(
+                chromsize=chromsize, test_file=data_file, **kwargs
+            )
+        snap = _raw_snapshot(exp, sorted(exp.regions))
+        extra = {}
+        for region in sorted(exp.regions):
+            src = exp.raw[region].test
+            extra[region] = (
+                None if src.gaps is None else src.gaps.tolist(),
+                None if src.gap_offset is None else src.gap_offset.tolist(),
+                None if src.mol_start is None else src.mol_start.tolist(),
+                list(src.mol_strand),
+            )
+        exp.close()
+        return snap, extra
+
+    def _assert_same(self, data_file, chromsize, **kwargs):
+        whole = self._load(data_file, chromsize, 1 << 30, **kwargs)
+        split = self._load(data_file, chromsize, 200, **kwargs)
+        _assert_snapshots_equal(split[0], whole[0])
+        assert split[1] == whole[1]
+
+    def _files(self, tmp_path, header=_GAP_HEADER):
+        return _extent_setup(
+            tmp_path,
+            _ranged_rows(),
+            header=header,
+            sizes={"chr1": 400, "chr2": 300},
+        )
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {},
+            {"max_nmol": 3, "seed": 7},
+            {"max_nmol": 4, "seed": 1, "balance_strand": True},
+            {"wrap": True},
+            {"mtase": "A"},
+        ],
+    )
+    def test_many_ranges_match_one(self, tmp_path, kwargs):
+        chromsize, data_file = self._files(tmp_path)
+        self._assert_same(data_file, chromsize, **kwargs)
+
+    def test_headerless_colidx(self, tmp_path):
+        chromsize, data_file = self._files(tmp_path, header="")
+        self._assert_same(data_file, chromsize, colidx=[0, 2, 3, 4, 5, 6])
+
+    def test_gzip_input(self, tmp_path):
+        chromsize, data_file = self._files(tmp_path)
+        gz_file = tmp_path / "t.tsv.gz"
+        with open(data_file, "rb") as src, gzip.open(gz_file, "wb") as dst:
+            dst.write(src.read())
+        self._assert_same(gz_file, chromsize)
+
+    def test_small_limit_splits_into_many_ranges(self, tmp_path):
+        from catella.experiment import _ingest
+
+        chromsize, data_file = self._files(tmp_path)
+        seen = []
+        real = _ingest._read_ranges
+
+        def spy(*args, **kwargs):
+            out = real(*args, **kwargs)
+            seen.append(out)
+            return out
+
+        with patch.object(_ingest, "_read_ranges", spy):
+            self._load(data_file, chromsize, 200)
+        assert seen
+        assert all(len(ranges) > 3 for ranges in seen)

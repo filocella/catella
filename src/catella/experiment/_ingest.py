@@ -1,6 +1,8 @@
 # _ingest.py
 
 import functools
+import itertools
+import math
 import os
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -83,6 +85,10 @@ _RAW_COLUMN_SPEC = {
 # Recognized methyltransferase labels: 'A' (any-context adenine,
 # e.g., EcoGII), 'CG' (CpG, e.g., M.SssI), 'GC' (GpC, e.g., M.CviPI).
 _VALID_MTASE = {"A", "CG", "GC"}
+
+# Largest byte range of a raw data file parsed at once; bounds memory,
+# since pyarrow reads ahead the whole input it is given.
+_MAX_CHUNK_BYTES = 256 * 1024 * 1024
 
 # File extension -> pyarrow compression codec, for _decompress_once.
 _COMPRESSION_EXTS = {
@@ -258,6 +264,103 @@ def _decompress_once(data_file, tmp_dir):
     return scratch_path
 
 
+def _header_columns(data_file, sep):
+    """Column names in the header row of `data_file`, as pandas reads them."""
+    return list(pd.read_csv(data_file, sep=sep, nrows=0).columns)
+
+
+def _read_ranges(data_file, sep, mol_col, has_header, nchunk):
+    """
+    Split the body of a raw data file into byte ranges at read starts.
+
+    Each range after the first starts at the first row of a read, so a
+    read whose rows are contiguous in the file falls in one range.
+
+    Parameters
+    ----------
+    data_file : str or pathlib.Path
+        The uncompressed raw data file.
+    sep : str
+        Field delimiter used in the file.
+    mol_col : int
+        Index of the column holding the read ID.
+    has_header : bool
+        Whether the first line is a header row, left out of the ranges.
+    nchunk : int
+        Number of ranges aimed for; fewer are returned if the file has
+        too few reads or lines.
+
+    Returns
+    -------
+    list of (int, int)
+        Half-open `[start, end)` byte offsets in file order, covering
+        the body without gaps; empty if the body is empty.
+    """
+    size = os.path.getsize(data_file)
+    delim = sep.encode()
+
+    def read_id(line):
+        fields = line.rstrip(b"\r\n").split(delim)
+        return fields[mol_col] if mol_col < len(fields) else b""
+
+    with open(data_file, "rb") as fh:
+        if has_header:
+            fh.readline()
+        cuts = [fh.tell()]
+        body = size - cuts[0]
+        for i in range(1, nchunk):
+            target = cuts[0] + body * i // nchunk
+            if target <= cuts[-1]:
+                continue
+            # Land on a line start, then skip past the read found there
+            fh.seek(target - 1)
+            fh.readline()
+            line = fh.readline()
+            if not line:
+                break
+            current = read_id(line)
+            while True:
+                pos = fh.tell()
+                line = fh.readline()
+                if not line or read_id(line) != current:
+                    break
+            if pos >= size:
+                break
+            cuts.append(pos)
+    cuts.append(size)
+    return [(a, b) for a, b in itertools.pairwise(cuts) if a < b]
+
+
+def _bounded_ranges(data_file, sep, colidx, name_for):
+    """
+    Byte ranges of at most about `_MAX_CHUNK_BYTES` covering the body
+    of a raw data file, cut at read starts (see `_read_ranges`).
+
+    Parameters
+    ----------
+    data_file : str or pathlib.Path
+        The uncompressed raw data file.
+    sep : str
+        Field delimiter used in the file.
+    colidx : list of int or None
+        As in `_resolve_modkit_schema`; None means the file has a
+        header row.
+    name_for : dict of str to str
+        As returned by `_resolve_modkit_schema`.
+
+    Returns
+    -------
+    list of (int, int)
+        As returned by `_read_ranges`.
+    """
+    if colidx is None:
+        mol_col = _header_columns(data_file, sep).index(name_for["mol_id"])
+    else:
+        mol_col = colidx[0]
+    nchunk = max(1, math.ceil(os.path.getsize(data_file) / _MAX_CHUNK_BYTES))
+    return _read_ranges(data_file, sep, mol_col, colidx is None, nchunk)
+
+
 def _resolve_modkit_schema(data_file, sep, colidx):
     """
     Determine how to stream-read a raw Modkit-style file with pyarrow.
@@ -294,9 +397,9 @@ def _resolve_modkit_schema(data_file, sep, colidx):
         If `colidx` has neither 6 nor 8 entries.
     """
     if colidx is None:
-        header_df = pd.read_csv(data_file, sep=sep, nrows=0)
         raw_by_modkit = {
-            str(c).lstrip("#").strip(): c for c in header_df.columns
+            str(c).lstrip("#").strip(): c
+            for c in _header_columns(data_file, sep)
         }
         name_for = {
             canon: raw_by_modkit[modkit]
@@ -535,6 +638,7 @@ def _iter_csv_chunks(
     needed_canonical,
     chunk_size,
     block_size,
+    ranges=None,
 ):
     """
     Stream a raw data file in row-chunks with canonical column names.
@@ -557,6 +661,11 @@ def _iter_csv_chunks(
         is yielded (the last chunk may be smaller).
     block_size : int
         Byte size of the underlying pyarrow read buffer per batch.
+    ranges : list of (int, int), optional
+        Byte ranges of the file body to read, in order (see
+        `_read_ranges`), each parsed separately so that memory is
+        bounded by the largest range; rows are yielded as one stream.
+        None reads the whole file at once.
 
     Yields
     ------
@@ -566,25 +675,37 @@ def _iter_csv_chunks(
     """
     include = [name_for[c] for c in needed_canonical]
     types = {name_for[c]: _CANONICAL_PA_TYPES[c] for c in needed_canonical}
-    read_opts = pyarrow_csv.ReadOptions(
-        block_size=block_size,
-        column_names=header_names,
-        autogenerate_column_names=False,
-    )
     parse_opts = pyarrow_csv.ParseOptions(delimiter=sep)
     convert_opts = pyarrow_csv.ConvertOptions(
         include_columns=include, column_types=types
     )
-    reader = pyarrow_csv.open_csv(
-        str(data_file),
-        read_options=read_opts,
-        parse_options=parse_opts,
-        convert_options=convert_opts,
-    )
     rename = {name_for[c]: c for c in needed_canonical}
 
+    def open_reader(source, column_names):
+        read_opts = pyarrow_csv.ReadOptions(
+            block_size=block_size,
+            column_names=column_names,
+            autogenerate_column_names=False,
+        )
+        return pyarrow_csv.open_csv(
+            source,
+            read_options=read_opts,
+            parse_options=parse_opts,
+            convert_options=convert_opts,
+        )
+
+    def batches():
+        if ranges is None:
+            yield from open_reader(str(data_file), header_names)
+            return
+        names = header_names or _header_columns(data_file, sep)
+        with pa.OSFile(str(data_file)) as fh:
+            for start, end in ranges:
+                data = fh.read_at(end - start, start)
+                yield from open_reader(pa.BufferReader(data), names)
+
     buf, buf_rows = [], 0
-    for batch in reader:
+    for batch in batches():
         buf.append(batch)
         buf_rows += batch.num_rows
         if buf_rows >= chunk_size:
@@ -616,6 +737,7 @@ def _scan_accepted_mols(
     mtase=None,
     labels_for=None,
     source=None,
+    ranges=None,
 ):
     """
     Determine, per region, which molecules are kept, their
@@ -672,6 +794,9 @@ def _scan_accepted_mols(
         with `mtase`. If None, only canonical calls are dropped.
     source : str or pathlib.Path, optional
         File name used in messages; defaults to `data_file`.
+    ranges : list of (int, int), optional
+        Byte ranges to read in order (see `_iter_csv_chunks`); None
+        reads the whole file at once.
 
     Returns
     -------
@@ -719,6 +844,7 @@ def _scan_accepted_mols(
         cols,
         chunk_size,
         block_size,
+        ranges,
     ):
         if "flag" in batch_df:
             batch_df = batch_df[_is_primary(batch_df)]
@@ -1040,6 +1166,7 @@ def _stream_rows_to_staging(
     labels_for=None,
     min_gap=None,
     source=None,
+    ranges=None,
 ):
     """
     Stream full rows, transform them, and append to per-region
@@ -1094,6 +1221,9 @@ def _stream_rows_to_staging(
     source : str or pathlib.Path, optional
         File name used in messages (e.g., the original of a
         decompressed `data_file`); defaults to `data_file`.
+    ranges : list of (int, int), optional
+        Byte ranges to read in order (see `_iter_csv_chunks`); None
+        reads the whole file at once.
 
     Returns
     -------
@@ -1142,6 +1272,7 @@ def _stream_rows_to_staging(
             needed,
             chunk_size,
             block_size,
+            ranges,
         )
     ):
         if "flag" in batch_df:
@@ -1994,6 +2125,7 @@ def _ingest_into(
     try:
         header_names, name_for = _resolve_modkit_schema(read_path, sep, colidx)
         graw.attrs[f"{name}_strand_source"] = _strand_source(name_for, colidx)
+        ranges = _bounded_ranges(read_path, sep, colidx, name_for)
         mol_maps = _scan_accepted_mols(
             read_path,
             header_names,
@@ -2011,6 +2143,7 @@ def _ingest_into(
             mtase=mtase,
             labels_for=labels_for,
             source=data_file,
+            ranges=ranges,
         )
         src_maps = _source_maps(mol_maps, region_map)
 
@@ -2058,6 +2191,7 @@ def _ingest_into(
             labels_for=labels_for,
             min_gap=min_gap,
             source=data_file,
+            ranges=ranges,
         )
         if gaps_bed and not wrap:
             gaps = _apply_bed_gaps(

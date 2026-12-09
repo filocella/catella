@@ -1,3 +1,4 @@
+import itertools
 import multiprocessing
 import os
 from concurrent.futures import ProcessPoolExecutor
@@ -9,10 +10,12 @@ import pytest
 from catella.experiment._ingest import (
     _ensure_fasta_index,
     _GapTracker,
+    _iter_csv_chunks,
     _keep_regions,
     _load_refseqs,
     _mol_strand_label,
     _read_chromsize,
+    _read_ranges,
     _resolve_modkit_schema,
     _whole_bases,
 )
@@ -139,6 +142,145 @@ class TestGapTracker:
         assert gaps == []
         assert offset == [0, 0, 0, 0]
         assert n_bad == 0
+
+
+_HEADER = "read_id\tref_position\tchrom\tref_strand\tmod_qual\tmod_code\n"
+
+
+def _rows_text(nrows_per_read, mol_col=0):
+    lines = []
+    for r, n in enumerate(nrows_per_read):
+        for i in range(n):
+            fields = [f"r{r}", str(10 * r + i), "chr1", "+", "0.5", "a"]
+            fields.insert(mol_col, fields.pop(0))
+            lines.append("\t".join(fields) + "\n")
+    return "".join(lines)
+
+
+def _line_starts(path):
+    data = path.read_bytes()
+    starts = {0}
+    starts.update(i + 1 for i, b in enumerate(data) if b == ord("\n"))
+    return data, starts
+
+
+def _read_id_at(data, offset, mol_col=0):
+    line = data[offset : data.index(b"\n", offset)]
+    return line.split(b"\t")[mol_col]
+
+
+def _read_id_before(data, offset, mol_col=0):
+    start = data.rindex(b"\n", 0, offset - 1) + 1 if offset > 1 else 0
+    return _read_id_at(data, start, mol_col)
+
+
+class TestReadRanges:
+    def test_ranges_tile_body_after_header(self, tmp_path):
+        f = _write(tmp_path / "d.tsv", _HEADER + _rows_text([3, 2, 4, 1, 5]))
+        ranges = _read_ranges(f, "\t", 0, True, 3)
+        assert ranges[0][0] == len(_HEADER)
+        assert ranges[-1][1] == os.path.getsize(f)
+        for (_, end), (start, _) in itertools.pairwise(ranges):
+            assert end == start
+        assert all(start < end for start, end in ranges)
+
+    def test_each_later_range_starts_a_new_read(self, tmp_path):
+        f = _write(tmp_path / "d.tsv", _HEADER + _rows_text([3, 2, 4, 1, 5]))
+        data, starts = _line_starts(f)
+        ranges = _read_ranges(f, "\t", 0, True, 4)
+        assert len(ranges) > 1
+        for start, _ in ranges[1:]:
+            assert start in starts
+            assert _read_id_at(data, start) != _read_id_before(data, start)
+
+    def test_reads_never_split_across_ranges(self, tmp_path):
+        f = _write(tmp_path / "d.tsv", _HEADER + _rows_text([7, 1, 9, 2, 6]))
+        data = f.read_bytes()
+        owner = {}
+        for i, (start, end) in enumerate(_read_ranges(f, "\t", 0, True, 5)):
+            for line in data[start:end].splitlines():
+                read = line.split(b"\t")[0]
+                assert owner.setdefault(read, i) == i
+
+    def test_more_chunks_than_reads(self, tmp_path):
+        f = _write(tmp_path / "d.tsv", _HEADER + _rows_text([2, 3]))
+        ranges = _read_ranges(f, "\t", 0, True, 50)
+        assert 1 <= len(ranges) <= 2
+        assert ranges[0][0] == len(_HEADER)
+        assert ranges[-1][1] == os.path.getsize(f)
+
+    def test_headerless_file_starts_at_zero(self, tmp_path):
+        f = _write(tmp_path / "d.tsv", _rows_text([3, 2, 4]))
+        ranges = _read_ranges(f, "\t", 0, False, 2)
+        assert ranges[0][0] == 0
+        assert ranges[-1][1] == os.path.getsize(f)
+
+    def test_read_id_in_later_column(self, tmp_path):
+        f = _write(tmp_path / "d.tsv", _rows_text([4, 3, 5, 2], mol_col=2))
+        data, starts = _line_starts(f)
+        ranges = _read_ranges(f, "\t", 2, False, 3)
+        assert len(ranges) > 1
+        for start, _ in ranges[1:]:
+            assert start in starts
+            assert _read_id_at(data, start, 2) != _read_id_before(
+                data, start, 2
+            )
+
+    def test_single_chunk_is_whole_body(self, tmp_path):
+        f = _write(tmp_path / "d.tsv", _HEADER + _rows_text([3, 2]))
+        assert _read_ranges(f, "\t", 0, True, 1) == [
+            (len(_HEADER), os.path.getsize(f))
+        ]
+
+    def test_empty_body_gives_no_ranges(self, tmp_path):
+        f = _write(tmp_path / "d.tsv", _HEADER)
+        assert _read_ranges(f, "\t", 0, True, 3) == []
+
+
+class TestIterCsvChunksRanges:
+    @pytest.mark.parametrize("nchunk", [1, 2, 5])
+    def test_ranges_match_whole_file_with_header(self, tmp_path, nchunk):
+        f = _write(tmp_path / "d.tsv", _HEADER + _rows_text([3, 2, 4, 1, 5]))
+        header, name_for = _resolve_modkit_schema(f, "\t", None)
+        whole = pd.concat(
+            _iter_csv_chunks(f, header, name_for, "\t", _REQUIRED, 4, 1 << 20)
+        ).reset_index(drop=True)
+        ranges = _read_ranges(f, "\t", 0, True, nchunk)
+        parts = pd.concat(
+            _iter_csv_chunks(
+                f, header, name_for, "\t", _REQUIRED, 4, 1 << 20, ranges
+            )
+        ).reset_index(drop=True)
+        pd.testing.assert_frame_equal(parts, whole)
+
+    def test_ranges_match_whole_file_headerless(self, tmp_path):
+        f = _write(tmp_path / "d.tsv", _rows_text([3, 2, 4, 1, 5]))
+        header, name_for = _resolve_modkit_schema(
+            f, "\t", [0, 1, 2, 3, 4, 5]
+        )
+        whole = pd.concat(
+            _iter_csv_chunks(f, header, name_for, "\t", _REQUIRED, 4, 1 << 20)
+        ).reset_index(drop=True)
+        ranges = _read_ranges(f, "\t", 0, False, 3)
+        parts = pd.concat(
+            _iter_csv_chunks(
+                f, header, name_for, "\t", _REQUIRED, 4, 1 << 20, ranges
+            )
+        ).reset_index(drop=True)
+        pd.testing.assert_frame_equal(parts, whole)
+
+    def test_chunks_reach_chunk_size_across_ranges(self, tmp_path):
+        f = _write(tmp_path / "d.tsv", _HEADER + _rows_text([2] * 10))
+        header, name_for = _resolve_modkit_schema(f, "\t", None)
+        ranges = _read_ranges(f, "\t", 0, True, 10)
+        sizes = [
+            len(c)
+            for c in _iter_csv_chunks(
+                f, header, name_for, "\t", _REQUIRED, 7, 1 << 20, ranges
+            )
+        ]
+        assert sum(sizes) == 20
+        assert all(s >= 7 for s in sizes[:-1])
 
 
 class TestResolveModkitSchema:
