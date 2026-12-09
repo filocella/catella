@@ -2952,3 +2952,46 @@ class TestView:
         assert result.exit_code == 0, result.output
         assert "raw_dir not found" in result.output
         assert "Dataset: " in result.output
+
+    def test_key_preview(self, tmp_path):
+        exp_file = self._make_exp_file(tmp_path)
+        result = runner.invoke(
+            app, ["view", str(exp_file), "--key", "meth_prob", "--head", "1"]
+        )
+        assert result.exit_code == 0, result.output
+        assert result.output.startswith("analysis/chr1/meth_prob  (3 x 20")
+        assert "first 1 row)" in result.output
+
+    def test_global_preview(self, tmp_path):
+        ds = make_dataset(tmp_path)
+        with SimDataset.load(ds._dataset_file) as loaded:
+            loaded.global_analysis["params"] = pd.DataFrame({"lnuc": [5]})
+            loaded.save()
+        result = runner.invoke(
+            app,
+            ["view", str(ds._dataset_file), "--key", "params", "--global"],
+        )
+        assert result.exit_code == 0, result.output
+        assert result.output.startswith("global_analysis/params")
+
+    @pytest.mark.parametrize(
+        ("flags", "msg"),
+        [
+            (["--global"], "--global requires --key"),
+            (["--head", "3"], "--head requires --key"),
+            (
+                ["--key", "k", "--global", "--region", "chr1"],
+                "--global and --region are mutually exclusive",
+            ),
+            (["--key", "zz"], "key 'zz' not found"),
+            (
+                ["--key", "meth_prob", "--head", "0"],
+                "head must be positive, got 0",
+            ),
+        ],
+    )
+    def test_option_errors(self, tmp_path, flags, msg):
+        exp_file = self._make_exp_file(tmp_path)
+        result = runner.invoke(app, ["view", str(exp_file), *flags])
+        assert result.exit_code != 0
+        assert msg in " ".join(_ANSI.sub("", result.output).split())

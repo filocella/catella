@@ -343,3 +343,131 @@ def _subsets_summary(obj, regions):
         for key, (count, kept, total) in totals.items()
     ]
     return _table(rows, ["name", "regions", "kept/total"])
+
+
+def preview(
+    obj: MethPrintExperiment | SimDataset,
+    key: str,
+    regions: list[str] | None = None,
+    use_global: bool = False,
+    head: int = 10,
+) -> str:
+    """
+    Show the first rows of one analysis entry.
+
+    Parameters
+    ----------
+    obj : MethPrintExperiment or SimDataset
+        The loaded object.
+    key : str
+        The analysis key.
+    regions : list of str, optional
+        The regions whose `analysis[region][key]` to show, up to
+        `_MAX_REGIONS` of them; regions without `key` are skipped with
+        a note. All regions if None. Ignored if `use_global` is True.
+    use_global : bool, default False
+        Show `global_analysis[key]` instead.
+    head : int, default 10
+        The number of rows to show. Only these rows are read from an
+        H5Array.
+
+    Returns
+    -------
+    str
+        The preview.
+
+    Raises
+    ------
+    ValueError
+        If `head` is not positive, a region is not in `obj`, or `key`
+        is not found; the message says where `key` is, if anywhere.
+    """
+    if head < 1:
+        raise ValueError(f"head must be positive, got {head}")
+    holders = [r for r in obj.regions if key in obj.analysis[r]]
+    if use_global:
+        if key in obj.global_analysis:
+            entry = obj.global_analysis[key]
+            return _preview_entry(f"global_analysis/{key}", entry, head)
+        if holders:
+            msg = (
+                f"key '{key}' not in global_analysis; found in analysis "
+                f"of regions {_truncate_names(holders)}; drop --global"
+            )
+            raise ValueError(msg)
+        raise ValueError(_not_found(obj, key))
+    selected = _select_regions(obj, regions)
+    have = [r for r in selected if r in holders]
+    if not have:
+        raise ValueError(_missing_message(obj, key, selected, holders))
+    parts = [
+        _preview_entry(f"analysis/{r}/{key}", obj.analysis[r][key], head)
+        for r in have[:_MAX_REGIONS]
+    ]
+    if len(have) > _MAX_REGIONS:
+        more = len(have) - _MAX_REGIONS
+        parts.append(f"... {more} more regions; pass --region")
+    missing = [r for r in selected if r not in holders]
+    if missing:
+        parts.append(f"{key} not in regions: {_truncate_names(missing)}")
+    return "\n\n".join(parts)
+
+
+def _missing_message(obj, key, selected, holders):
+    """Return the error message for `key` absent from `selected`."""
+    if key in obj.global_analysis:
+        return (
+            f"key '{key}' not in analysis; found in global_analysis; "
+            "pass --global"
+        )
+    if holders:
+        noun = "region" if len(selected) == 1 else "regions"
+        return (
+            f"key '{key}' not in analysis of {noun} "
+            f"{_truncate_names(selected)}"
+        )
+    return _not_found(obj, key)
+
+
+def _not_found(obj, key):
+    """Return the error message for `key` found nowhere in analysis."""
+    if any(key in obj.subsets[r] for r in obj.regions):
+        return (
+            f"'{key}' is a subset, not an analysis key; subsets are "
+            "shown in the listing"
+        )
+    return f"key '{key}' not found"
+
+
+def _preview_entry(label, entry, head):
+    """Format the first `head` rows of one entry under a header line."""
+    kind, shape, dtype = _entry_info(entry)
+    nrow = min(head, shape[0])
+    if kind == "H5Array":
+        df = pd.DataFrame(
+            entry[:nrow], index=entry.index[:nrow], columns=entry.columns
+        )
+    else:
+        df = entry.head(nrow)
+    if kind == "DataFrame" and shape[0] == 1:
+        df = df.T
+    info = _shape_text(shape) + ("" if dtype == "-" else f", {dtype}")
+    rows = f"first {nrow} row" + ("" if nrow == 1 else "s")
+    return f"{label}  ({info}; {rows})\n\n{_render(df, max(nrow, 60))}"
+
+
+def _render(df, max_rows, width=79):
+    """Render `df` on one block, dropping columns until it fits `width`."""
+    for ncol in range(10, 1, -1):
+        with pd.option_context(
+            "display.expand_frame_repr",
+            False,
+            "display.max_columns",
+            ncol,
+            "display.max_rows",
+            max_rows,
+        ):
+            lines = [line.rstrip() for line in str(df).splitlines()]
+        if max(len(line) for line in lines) <= width:
+            break
+    return "\n".join(lines)

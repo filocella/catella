@@ -1602,14 +1602,46 @@ def view(
             help="Region names to show (all if omitted)",
         ),
     ] = None,
+    key: Annotated[
+        str | None,
+        typer.Option(help="Analysis key whose first rows to show"),
+    ] = None,
+    use_global: Annotated[
+        bool,
+        typer.Option(
+            "--global", help="Show --key from global_analysis instead"
+        ),
+    ] = False,
+    head: Annotated[
+        int | None,
+        typer.Option(help="Rows of --key to show (default: 10)"),
+    ] = None,
 ):
     """
-    Show the metadata, regions, analysis and subsets of a file.
+    Show the metadata, regions, analysis and subsets of a file, or the
+    first rows of one analysis entry (--key).
     """
+    if use_global and key is None:
+        raise typer.BadParameter("--global requires --key")
+    if head is not None and key is None:
+        raise typer.BadParameter("--head requires --key")
+    if use_global and regions is not None:
+        raise typer.BadParameter(
+            "--global and --region are mutually exclusive"
+        )
     try:
         kind = SourceKind(_view.detect_kind(source_file))
         with _load_for_view(source_file, kind) as obj:
-            text = _view.describe(obj, source_file, regions=regions)
+            if key is None:
+                text = _view.describe(obj, source_file, regions=regions)
+            else:
+                text = _view.preview(
+                    obj,
+                    key,
+                    regions=regions,
+                    use_global=use_global,
+                    head=10 if head is None else head,
+                )
     except ValueError as err:
         raise typer.BadParameter(str(err)) from err
     typer.echo(text)

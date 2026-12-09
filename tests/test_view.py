@@ -1,6 +1,7 @@
 # test_view.py
 
 import json
+import re
 
 import h5py
 import numpy as np
@@ -8,6 +9,7 @@ import pandas as pd
 import pytest
 from catella import _view
 from catella.experiment.methdata import MethPrintExperiment
+from catella.h5_array import H5Array
 from catella.simulation.results import SimDataset
 
 from tests._helpers.exp import make_meth_exp
@@ -195,3 +197,136 @@ class TestDescribeDataset:
         regions = text.split("Regions")[1].splitlines()
         assert regions[1].split() == ["region", "nbp", "nmol", "llink"]
         assert regions[2].split() == ["chr1", "40", "6", "20"]
+
+
+class TestPreview:
+    def test_every_region(self, tmp_path):
+        path = _make_exp_file(tmp_path, nregion=3)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.preview(exp, "same")
+        for r in ("r0", "r1", "r2"):
+            assert f"analysis/{r}/same  (2 x 4; first 2 rows)" in text
+
+    def test_missing_regions_noted(self, tmp_path):
+        path = _make_exp_file(tmp_path, nregion=3)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.preview(exp, "partial")
+        assert "analysis/r0/partial" in text
+        assert "analysis/r1/partial" not in text
+        assert text.endswith("partial not in regions: r1, r2")
+
+    def test_regions_capped(self, tmp_path):
+        path = _make_exp_file(tmp_path, nregion=6)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.preview(exp, "same")
+        assert text.count("analysis/") == 5
+        assert "... 1 more regions; pass --region" in text
+
+    def test_region_filter(self, tmp_path):
+        path = _make_exp_file(tmp_path, nregion=3)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.preview(exp, "same", regions=["r2"])
+        assert text.count("analysis/") == 1
+        assert "analysis/r2/same" in text
+
+    def test_global_transposed(self, tmp_path):
+        path = _make_exp_file(tmp_path)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.preview(exp, "params", use_global=True)
+        assert text.startswith("global_analysis/params  (1 x 1; first 1 row)")
+        lines = text.splitlines()
+        assert any(line.split() == ["lnuc", "147"] for line in lines)
+
+    def test_duplicate_key_global_picks_global(self, tmp_path):
+        path = _make_exp_file(tmp_path)
+        with MethPrintExperiment.load(path) as exp:
+            exp.global_analysis["same"] = pd.DataFrame({"g": [7]})
+            text = _view.preview(exp, "same", use_global=True)
+            local = _view.preview(exp, "same")
+        assert text.startswith("global_analysis/same")
+        assert local.startswith("analysis/r0/same")
+
+    def test_head(self, tmp_path):
+        path = _make_exp_file(tmp_path)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.preview(exp, "full", head=2)
+        assert "(3 x 20; first 2 rows)" in text
+        labels = [line.split()[0] for line in text.splitlines()[3:] if line]
+        assert labels[:2] == ["0", "1"]
+        assert labels[2:] == ["[2"]
+
+    def test_head_beyond_rows(self, tmp_path):
+        path = _make_exp_file(tmp_path)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.preview(exp, "same", head=50)
+        assert "first 2 rows" in text
+
+    def test_h5array_labels_without_full_read(self, tmp_path, monkeypatch):
+        arr = H5Array.create(
+            (4, 3), index=["a", "b", "c", "d"], columns=["x", "y", "z"]
+        )
+        arr.write_batch(0, 4, np.arange(12.0).reshape(4, 3))
+        path = _make_exp_file(tmp_path)
+        with MethPrintExperiment.load(path) as exp:
+            exp.analysis["r0"]["arr"] = arr
+            monkeypatch.setattr(H5Array, "to_numpy", _raise)
+            text = _view.preview(exp, "arr", head=2)
+        assert "(4 x 3, float64; first 2 rows)" in text
+        lines = text.splitlines()
+        assert lines[2].split() == ["x", "y", "z"]
+        assert lines[3].split() == ["a", "0.0", "1.0", "2.0"]
+        assert lines[4].split()[0] == "b"
+        assert len(lines) == 5
+
+    def test_wide_entry_fits_width(self, tmp_path):
+        path = _make_exp_file(tmp_path)
+        with MethPrintExperiment.load(path) as exp:
+            exp.analysis["r0"]["wide"] = pd.DataFrame(np.zeros((2, 500)))
+            text = _view.preview(exp, "wide")
+        assert "..." in text
+        assert max(len(line) for line in text.splitlines()) <= 79
+
+    @pytest.mark.parametrize(
+        ("key", "kwargs", "msg"),
+        [
+            (
+                "params",
+                {},
+                (
+                    "key 'params' not in analysis; found in global_analysis; "
+                    "pass --global"
+                ),
+            ),
+            (
+                "same",
+                {"use_global": True},
+                (
+                    "key 'same' not in global_analysis; found in analysis of "
+                    "regions r0, r1; drop --global"
+                ),
+            ),
+            (
+                "partial",
+                {"regions": ["r1"]},
+                "key 'partial' not in analysis of region r1",
+            ),
+            (
+                "test_kept",
+                {},
+                "'test_kept' is a subset, not an analysis key",
+            ),
+            ("zz", {}, "key 'zz' not found"),
+            ("same", {"head": 0}, "head must be positive, got 0"),
+        ],
+    )
+    def test_errors(self, tmp_path, key, kwargs, msg):
+        path = _make_exp_file(tmp_path, nregion=2)
+        with (
+            MethPrintExperiment.load(path) as exp,
+            pytest.raises(ValueError, match=re.escape(msg)),
+        ):
+            _view.preview(exp, key, **kwargs)
+
+
+def _raise(*args, **kwargs):
+    raise AssertionError("full read")
