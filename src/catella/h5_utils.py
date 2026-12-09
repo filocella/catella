@@ -123,7 +123,11 @@ def fresh_tmp_dir(base_dir=None):
 
 def _encode_strings(values):
     # UTF-8 bytes, with the S<n> dtype sized to the longest value
-    return np.array(values.astype(str).str.encode("utf-8").tolist(), dtype="S")
+    values = values.astype(str)
+    try:
+        return values.to_numpy(dtype=object).astype("S")
+    except UnicodeEncodeError:
+        return np.array(values.str.encode("utf-8").tolist(), dtype="S")
 
 
 # Helper functions for loading and saving data frames in h5 files

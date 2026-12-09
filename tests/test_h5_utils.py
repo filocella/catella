@@ -72,6 +72,25 @@ class TestSaveLoadDf:
         assert loaded["b"].tolist() == ["naïve", "", "β"]
         assert loaded["c"].tolist() == ["", "", ""]
 
+    def test_string_width_counts_utf8_bytes(self, tmp_path):
+        df = pd.DataFrame({"b": ["a", "日本"]})
+        path = tmp_path / "df.h5"
+        with h5py.File(path, "w") as f:
+            h5_utils.save_df("df", df, f)
+        with h5py.File(path, "r") as f:
+            assert f["df/str_b"].dtype == np.dtype("S6")
+            loaded = h5_utils.load_df("df", f)
+        assert loaded["b"].tolist() == ["a", "日本"]
+
+    def test_object_column_with_ints_stored_as_text(self, tmp_path):
+        df = pd.DataFrame({"b": pd.Series(["x", 5, "yz"], dtype=object)})
+        path = tmp_path / "df.h5"
+        with h5py.File(path, "w") as f:
+            h5_utils.save_df("df", df, f)
+        with h5py.File(path, "r") as f:
+            loaded = h5_utils.load_df("df", f)
+        assert loaded["b"].tolist() == ["x", "5", "yz"]
+
     def test_old_vlen_float_layout_still_loads(self, tmp_path):
         dt = h5py.string_dtype(encoding="utf-8")
         path = tmp_path / "df.h5"
@@ -156,6 +175,19 @@ class TestAppendableDF:
             assert f["df/str_s"].dtype == np.dtype("S4")
             loaded = h5_utils.load_df("df", f)
         assert loaded["s"].tolist() == ["a", "abcd"]
+
+    def test_non_ascii_strings_round_trip_over_appends(self, tmp_path):
+        path = tmp_path / "df.h5"
+        self._write(
+            path,
+            [
+                pd.DataFrame({"i": [1], "x": [0.5], "s": ["β"]}),
+                pd.DataFrame({"i": [2, 3], "x": [1.5, 2.5], "s": ["ab", ""]}),
+            ],
+        )
+        with h5py.File(path, "r") as f:
+            loaded = h5_utils.load_df("df", f)
+        assert loaded["s"].tolist() == ["β", "ab", ""]
 
     def test_default_compression_is_gzip(self, tmp_path):
         path = tmp_path / "df.h5"
