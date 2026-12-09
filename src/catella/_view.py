@@ -1,0 +1,345 @@
+# _view.py
+
+import json
+from pathlib import Path
+
+import h5py
+import pandas as pd
+
+from catella.experiment.methdata import LazyRawDataMap, MethPrintExperiment
+from catella.h5_array import H5Array
+from catella.simulation.results import SimDataset
+
+_MAX_REGIONS = 5
+_INDENT = "  "
+
+
+def detect_kind(path: str | Path) -> str:
+    """
+    Detect whether an HDF5 file holds an experiment or a dataset.
+
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        The HDF5 file.
+
+    Returns
+    -------
+    str
+        "experiment" for a MethPrintExperiment file, "dataset" for a
+        SimDataset file.
+
+    Raises
+    ------
+    ValueError
+        If the file is not HDF5 or has neither layout.
+    """
+    msg = (
+        f"cannot detect file kind of {path}; expected a "
+        "MethPrintExperiment or SimDataset file"
+    )
+    try:
+        with h5py.File(str(path), "r") as f:
+            if "metadata" in f:
+                return "dataset"
+            if "raw_data" in f:
+                return "experiment"
+    except OSError as err:
+        raise ValueError(msg) from err
+    raise ValueError(msg)
+
+
+def describe(
+    obj: MethPrintExperiment | SimDataset,
+    path: str | Path,
+    regions: list[str] | None = None,
+) -> str:
+    """
+    Describe the contents of a loaded experiment or dataset.
+
+    Lists the metadata, the regions, the analysis entries and subsets
+    of each region, and the global analysis entries. With more than
+    `_MAX_REGIONS` selected regions, the per-region sections are
+    summarized across regions.
+
+    Parameters
+    ----------
+    obj : MethPrintExperiment or SimDataset
+        The loaded object.
+    path : str or pathlib.Path
+        The file `obj` was loaded from.
+    regions : list of str, optional
+        The regions to describe. All regions if None.
+
+    Returns
+    -------
+    str
+        The description.
+
+    Raises
+    ------
+    ValueError
+        If a region in `regions` is not in `obj`.
+    """
+    regions = _select_regions(obj, regions)
+    sizes = _region_sizes(obj)
+    is_exp = isinstance(obj, MethPrintExperiment)
+    parts = [f"{'Experiment' if is_exp else 'Dataset'}: {path}"]
+    parts.append(_section("Metadata", _kv_block(_metadata(obj, path))))
+    if not is_exp:
+        parts.append(_section("Settings", _kv_block(_settings(obj))))
+    parts.append(_section("Regions", _regions_table(obj, regions)))
+    if len(regions) <= _MAX_REGIONS:
+        for region in regions:
+            body = "\n".join(
+                [
+                    _section("Analysis", _analysis_table(obj, region)),
+                    _section("Subsets", _subsets_table(obj, region)),
+                ]
+            )
+            parts.append(_section(f"Region {region}", body))
+    else:
+        analysis = _analysis_summary(obj, regions, sizes)
+        parts.append(_section("Analysis", analysis))
+        parts.append(_section("Subsets", _subsets_summary(obj, regions)))
+    parts.append(_section("Global analysis", _global_table(obj)))
+    return "\n\n".join(parts)
+
+
+def _select_regions(obj, regions):
+    """Return `regions` checked against `obj`, or all its regions."""
+    available = list(obj.regions)
+    if regions is None:
+        return available
+    for region in regions:
+        if region not in available:
+            msg = (
+                f"region '{region}' not in file; available: "
+                f"{_truncate_names(available)}"
+            )
+            raise ValueError(msg)
+    return list(regions)
+
+
+def _truncate_names(names, n=_MAX_REGIONS):
+    """Join `names`, keeping the first `n` and counting the rest."""
+    names = list(names)
+    text = ", ".join(names[:n])
+    if len(names) > n:
+        text += f", ... {len(names) - n} more"
+    return text
+
+
+def _section(title, body):
+    """Return `body` indented under `title`."""
+    lines = body.splitlines() or ["(none)"]
+    return "\n".join([title, *(_INDENT + line for line in lines)])
+
+
+def _kv_block(pairs):
+    """Format `(key, value)` pairs as aligned lines."""
+    if not pairs:
+        return ""
+    width = max(len(key) for key, _ in pairs)
+    return "\n".join(f"{key:<{width}}  {value}" for key, value in pairs)
+
+
+def _table(rows, columns):
+    """Format `rows` as a table with `columns` headers, or ""."""
+    if not rows:
+        return ""
+    cells = [list(columns)] + [[_cell(v) for v in row] for row in rows]
+    widths = [max(len(row[i]) for row in cells) for i in range(len(columns))]
+    return "\n".join(
+        "  ".join(c.ljust(w) for c, w in zip(row, widths)).rstrip()
+        for row in cells
+    )
+
+
+def _cell(value):
+    """Format one table cell; missing values print as "-"."""
+    return "-" if value is None or pd.isna(value) else str(value)
+
+
+def _file_attrs(path, group):
+    """Return the attrs of `group` in the file at `path` ("" is root)."""
+    with h5py.File(str(path), "r") as f:
+        target = f[group] if group else f
+        return dict(target.attrs)
+
+
+def _metadata(obj, path):
+    """Return the file-level metadata of `obj` as `(key, value)` pairs."""
+    if isinstance(obj, MethPrintExperiment):
+        mtase = None if obj.mtase is None else ",".join(obj.mtase)
+        pairs = [
+            ("mtase", mtase),
+            ("wrap", obj.wrap),
+            ("strand_source", obj.strand_source),
+        ]
+        attrs = _file_attrs(path, "")
+        for key in ("filtered_from", "filter_subset"):
+            if attrs.get(key):
+                pairs.append((key, attrs[key]))
+        if attrs.get("filter_counts"):
+            counts = json.loads(attrs["filter_counts"])
+            text = ", ".join(f"{k}={v}" for k, v in counts.items())
+            pairs.append(("filter_counts", text))
+        return pairs
+    attrs = _file_attrs(path, "metadata")
+    raw_dir = attrs.get("raw_path", attrs.get("raw_dir"))
+    return [
+        ("method", obj.method),
+        ("nsim", obj.nsim),
+        ("seed", obj.seed),
+        ("nan_fill", obj.nan_fill),
+        ("occupy_read_ends", obj.occupy_read_ends),
+        ("has_edata", obj.has_edata),
+        ("raw_dir", raw_dir),
+    ]
+
+
+def _settings(ds):
+    """Return the non-None simulation settings as `(key, value)` pairs."""
+    pairs = []
+    for key, value in dict(ds.settings).items():
+        if value is None:
+            continue
+        if isinstance(value, dict):
+            value = "per region"
+        pairs.append((key, value))
+    return pairs
+
+
+def _exp_nmol(exp, region):
+    """Return the number of test molecules of `region`, or None."""
+    raw = exp._raw_data
+    # Count from the file without loading the region's calls
+    if isinstance(raw, LazyRawDataMap):
+        return raw.nmol(region, "test")
+    src = raw[region].sources.get("test")
+    return None if src is None else src.nmol
+
+
+def _region_sizes(obj):
+    """Return `{region: (nmol, nbp)}` of `obj`."""
+    if isinstance(obj, MethPrintExperiment):
+        nbp = obj.region_coords["nbp"]
+        return {r: (_exp_nmol(obj, r), int(nbp[r])) for r in obj.regions}
+    return {r: (int(obj.nmol[r]), int(obj.nbp[r])) for r in obj.regions}
+
+
+def _regions_table(obj, regions):
+    """Return the regions table, truncated past `_MAX_REGIONS` rows."""
+    shown = regions[:_MAX_REGIONS] if len(regions) > _MAX_REGIONS else regions
+    if isinstance(obj, MethPrintExperiment):
+        coords = obj.region_coords
+        rows = [
+            (
+                r,
+                coords.at[r, "ref_chrom"],
+                coords.at[r, "ref_start"],
+                coords.at[r, "ref_end"],
+                coords.at[r, "ref_strand"],
+                coords.at[r, "nbp"],
+                _exp_nmol(obj, r),
+            )
+            for r in shown
+        ]
+        columns = ["region", "chrom", "start", "end", "strand", "nbp"]
+        text = _table(rows, [*columns, "nmol (test)"])
+    else:
+        llink = dict(obj.settings)["llink"]
+        per_region = isinstance(llink, dict)
+        rows = [
+            (r, obj.nbp[r], obj.nmol[r], *([llink[r]] if per_region else []))
+            for r in shown
+        ]
+        columns = ["region", "nbp", "nmol", *(["llink"] if per_region else [])]
+        text = _table(rows, columns)
+    if len(regions) > len(shown):
+        more = len(regions) - len(shown)
+        text += f"\n... {more} more (pass --region to select)"
+    return text
+
+
+def _entry_info(entry):
+    """Return `(type, shape, dtype)` of an analysis entry."""
+    if isinstance(entry, H5Array):
+        return "H5Array", tuple(entry.shape), str(entry.dtype)
+    return "DataFrame", tuple(entry.shape), "-"
+
+
+def _shape_text(shape):
+    """Format a 2-D shape as `rows x cols`."""
+    return " x ".join(str(n) for n in shape)
+
+
+def _entries_table(entries):
+    """Format a mapping of key to analysis entry as a table."""
+    rows = []
+    for key, entry in entries.items():
+        kind, shape, dtype = _entry_info(entry)
+        rows.append((key, kind, _shape_text(shape), dtype))
+    return _table(rows, ["key", "type", "shape", "dtype"])
+
+
+def _analysis_table(obj, region):
+    """Return the analysis table of one region."""
+    return _entries_table(obj.analysis[region])
+
+
+def _global_table(obj):
+    """Return the global analysis table."""
+    return _entries_table(obj.global_analysis)
+
+
+def _subsets_table(obj, region):
+    """Return the subsets table of one region."""
+    rows = [
+        (key, int(arr.sum()), arr.size)
+        for key, arr in obj.subsets[region].items()
+    ]
+    return _table(rows, ["name", "kept", "total"])
+
+
+def _common(values):
+    """Return the single value of `values`, or "varies"."""
+    values = set(values)
+    return values.pop() if len(values) == 1 else "varies"
+
+
+def _analysis_summary(obj, regions, sizes):
+    """Return the analysis table summarized across `regions`."""
+    infos = {}
+    for region in regions:
+        for key, entry in obj.analysis[region].items():
+            infos.setdefault(key, {})[region] = _entry_info(entry)
+    rows = []
+    for key, by_region in infos.items():
+        kinds = [info[0] for info in by_region.values()]
+        shapes = {r: info[1] for r, info in by_region.items()}
+        dtypes = [info[2] for info in by_region.values()]
+        if len(set(shapes.values())) == 1:
+            shape = _shape_text(next(iter(shapes.values())))
+        elif all(shapes[r] == sizes[r] for r in shapes):
+            shape = "nmol x nbp"
+        else:
+            shape = "varies"
+        count = f"{len(by_region)}/{len(regions)}"
+        rows.append((key, _common(kinds), count, shape, _common(dtypes)))
+    return _table(rows, ["key", "type", "regions", "shape", "dtype"])
+
+
+def _subsets_summary(obj, regions):
+    """Return the subsets table summarized across `regions`."""
+    totals = {}
+    for region in regions:
+        for key, arr in obj.subsets[region].items():
+            count, kept, total = totals.get(key, (0, 0, 0))
+            totals[key] = (count + 1, kept + int(arr.sum()), total + arr.size)
+    rows = [
+        (key, f"{count}/{len(regions)}", f"{kept}/{total}")
+        for key, (count, kept, total) in totals.items()
+    ]
+    return _table(rows, ["name", "regions", "kept/total"])

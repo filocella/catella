@@ -1,0 +1,197 @@
+# test_view.py
+
+import json
+
+import h5py
+import numpy as np
+import pandas as pd
+import pytest
+from catella import _view
+from catella.experiment.methdata import MethPrintExperiment
+from catella.simulation.results import SimDataset
+
+from tests._helpers.exp import make_meth_exp
+from tests._helpers.sim import make_dataset, make_settings, make_tm_dataset
+
+
+def _make_exp_file(tmp_path, nregion=1):
+    names = [f"r{i}" for i in range(nregion)]
+    raw = {
+        r: make_meth_exp(nbp=20 + i, region=r)._raw_data[r]
+        for i, r in enumerate(names)
+    }
+    exp = MethPrintExperiment._create(_raw_data=raw)
+    for i, r in enumerate(names):
+        exp.analysis[r]["same"] = pd.DataFrame(np.zeros((2, 4)))
+        exp.analysis[r]["full"] = pd.DataFrame(np.zeros((3, 20 + i)))
+        exp.analysis[r]["odd"] = pd.DataFrame(np.zeros((i + 1, 2)))
+    exp.analysis["r0"]["partial"] = pd.DataFrame(np.zeros((1, 1)))
+    exp.subsets["r0"]["test_kept"] = np.array([True, False, True])
+    if nregion > 1:
+        exp.subsets["r1"]["test_kept"] = np.array([True, True, True])
+    exp.global_analysis["params"] = pd.DataFrame({"lnuc": [147]})
+    path = tmp_path / "exp.h5"
+    exp.save(path)
+    return path
+
+
+def _make_dataset_file(tmp_path, **kwargs):
+    ds = make_dataset(tmp_path, **kwargs)
+    return ds._dataset_file
+
+
+class TestDetectKind:
+    def test_experiment(self, tmp_path):
+        path = _make_exp_file(tmp_path)
+        assert _view.detect_kind(path) == "experiment"
+
+    def test_dataset(self, tmp_path):
+        path = _make_dataset_file(tmp_path)
+        assert _view.detect_kind(path) == "dataset"
+
+    def test_not_hdf5(self, tmp_path):
+        path = tmp_path / "x.h5"
+        path.write_text("hello")
+        with pytest.raises(ValueError, match="cannot detect file kind"):
+            _view.detect_kind(path)
+
+    def test_unknown_layout(self, tmp_path):
+        path = tmp_path / "x.h5"
+        with h5py.File(path, "w") as f:
+            f.create_group("other")
+        with pytest.raises(ValueError, match="cannot detect file kind"):
+            _view.detect_kind(path)
+
+
+class TestDescribeExperiment:
+    def test_listing_sections(self, tmp_path):
+        path = _make_exp_file(tmp_path)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.describe(exp, path)
+        assert text.startswith(f"Experiment: {path}")
+        for word in ("mtase", "wrap", "strand_source", "Regions"):
+            assert word in text
+        assert "Region r0" in text
+        assert "nmol (test)" in text
+        assert "params" in text.split("Global analysis")[1]
+
+    def test_region_detail_tables(self, tmp_path):
+        path = _make_exp_file(tmp_path)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.describe(exp, path)
+        lines = text.splitlines()
+        assert any(
+            line.split()[:3] == ["same", "DataFrame", "2"] for line in lines
+        )
+        assert any(line.split() == ["test_kept", "2", "3"] for line in lines)
+        assert "Settings" not in text
+
+    def test_empty_section_prints_none(self, tmp_path):
+        path = _make_exp_file(tmp_path, nregion=2)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.describe(exp, path, regions=["r1"])
+        assert "(none)" not in text
+        path = _make_dataset_file(tmp_path)
+        with SimDataset.load(path) as ds:
+            text = _view.describe(ds, path)
+        assert "(none)" in text.split("Global analysis")[1]
+
+    def test_filter_attrs_shown(self, tmp_path):
+        path = _make_exp_file(tmp_path)
+        with h5py.File(path, "a") as f:
+            f.attrs["filtered_from"] = "orig.h5"
+            f.attrs["filter_subset"] = "kept"
+            f.attrs["filter_counts"] = json.dumps({"r0": 2})
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.describe(exp, path)
+        assert "filtered_from" in text
+        assert "orig.h5" in text
+        assert "r0=2" in text
+
+    def test_region_filter(self, tmp_path):
+        path = _make_exp_file(tmp_path, nregion=3)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.describe(exp, path, regions=["r1"])
+        assert "Region r1" in text
+        assert "Region r0" not in text
+        assert "Global analysis" in text
+        assert "Metadata" in text
+
+    def test_unknown_region(self, tmp_path):
+        path = _make_exp_file(tmp_path)
+        with (
+            MethPrintExperiment.load(path) as exp,
+            pytest.raises(ValueError, match="region 'x' not in file"),
+        ):
+            _view.describe(exp, path, regions=["x"])
+
+
+class TestDescribeSummary:
+    @pytest.fixture
+    def text(self, tmp_path):
+        path = _make_exp_file(tmp_path, nregion=6)
+        with MethPrintExperiment.load(path) as exp:
+            return _view.describe(exp, path)
+
+    def test_no_per_region_groups(self, text):
+        assert "Region r0" not in text
+
+    def test_regions_truncated(self, text):
+        assert "... 1 more (pass --region to select)" in text
+        assert "r5" not in text.split("Regions")[1].split("Analysis")[0]
+
+    def test_shape_rule(self, text):
+        rows = {
+            line.split()[0]: line.split()
+            for line in text.split("\nAnalysis")[1].splitlines()[1:]
+            if line.strip()
+        }
+        assert rows["same"][2:6] == ["6/6", "2", "x", "4"]
+        assert rows["full"][2:6] == ["6/6", "nmol", "x", "nbp"]
+        assert rows["odd"][3] == "varies"
+        assert rows["partial"][2] == "1/6"
+
+    def test_subsets_summary(self, text):
+        section = text.split("\nSubsets")[1].split("Global analysis")[0]
+        assert section.split("\n")[2].split() == ["test_kept", "2/6", "5/6"]
+
+
+class TestTruncateNames:
+    def test_short(self):
+        assert _view._truncate_names(["a", "b"]) == "a, b"
+
+    def test_long(self):
+        names = [f"r{i}" for i in range(8)]
+        expected = "r0, r1, r2, r3, r4, ... 3 more"
+        assert _view._truncate_names(names) == expected
+
+
+class TestDescribeDataset:
+    def test_listing_sections(self, tmp_path):
+        path = _make_dataset_file(tmp_path)
+        with SimDataset.load(path) as ds:
+            text = _view.describe(ds, path)
+        assert text.startswith(f"Dataset: {path}")
+        for word in ("method", "nsim", "seed", "raw_dir", "has_edata"):
+            assert word in text
+        settings = text.split("Settings")[1].split("Regions")[0]
+        assert "lnuc" in settings
+        assert "llink" in settings
+
+    def test_none_settings_hidden(self, tmp_path):
+        path = make_tm_dataset(tmp_path)._dataset_file
+        with SimDataset.load(path) as ds:
+            text = _view.describe(ds, path)
+        settings = text.split("Settings")[1].split("Regions")[0]
+        assert "start_temp" not in settings
+        assert "emax" in settings
+
+    def test_per_region_llink(self, tmp_path):
+        settings = make_settings(llink={"chr1": 20})
+        path = _make_dataset_file(tmp_path, settings=settings)
+        with SimDataset.load(path) as ds:
+            text = _view.describe(ds, path)
+        assert "per region" in text.split("Settings")[1]
+        regions = text.split("Regions")[1].splitlines()
+        assert regions[1].split() == ["region", "nbp", "nmol", "llink"]
+        assert regions[2].split() == ["chr1", "40", "6", "20"]
