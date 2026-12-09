@@ -77,7 +77,7 @@ class TestColumns:
             assert row[f"frac_plus_{src}"] == pytest.approx(0.5)
             assert row[f"frac_minus_{src}"] == pytest.approx(0.5)
             assert row[f"frac_unmapped_{src}"] == 0.0
-            assert row[f"frac_masked_{src}"] == 0.0
+            assert row[f"frac_dropped_{src}"] == 0.0
 
     def test_rates(self, exp):
         row = exp.qc().iloc[0]
@@ -213,23 +213,23 @@ class TestBothStrands:
         assert exp.qc()["frac_both_test"].iloc[0] == 0.0
 
 
-class TestMask:
-    def test_mask_applies_to_all_columns(self, tmp_path):
+class TestSubset:
+    def test_subset_applies_to_all_columns(self, tmp_path):
         test = _mol("p", range(2), "+", 0.9) + _mol(
             "m", range(5, 10), "-", 0.1
         )
         e = _load(tmp_path, test)
         e.filter_dropout(thres_max=0.5)
-        row = e.qc(mask="kept", percentiles=[100]).iloc[0]
+        row = e.qc(subset="kept", percentiles=[100]).iloc[0]
         assert row["nmol"] == 1
-        assert row["frac_masked_test"] == pytest.approx(0.5)
+        assert row["frac_dropped_test"] == pytest.approx(0.5)
         assert row["frac_plus_test"] == 0.0
         assert row["dropout_test_p100"] == 0.0
         e.close()
 
-    def test_unknown_mask_raises(self, exp):
+    def test_unknown_subset_raises(self, exp):
         with pytest.raises(KeyError):
-            exp.qc(mask="bogus")
+            exp.qc(subset="bogus")
 
 
 class TestStorage:

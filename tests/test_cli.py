@@ -2327,7 +2327,7 @@ class TestPlotOccup:
              "--mask", "kept"],
         )
         assert result.exit_code == 0, result.output
-        assert seen["mask"] == "kept"
+        assert seen["subset"] == "kept"
 
     @pytest.mark.filterwarnings(
         "ignore:__array__ implementation doesn't accept a copy keyword"

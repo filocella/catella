@@ -332,7 +332,7 @@ def filter_dropout(
     regions: Annotated[
         str | None,
         typer.Option(
-            callback=csv_parser(str), help="Subset of regions to evaluate"
+            callback=csv_parser(str), help="Regions to evaluate"
         ),
     ] = None,
     thres_min: Annotated[
@@ -395,12 +395,12 @@ def filter_dropout(
         thres_max=thres_max,
         unmapped_strand=unmapped_strand,
         method=method,
-        mask=mask,
+        subset=mask,
         span=span,
         drop_others=drop_others,
     )
     if remove:
-        exp.save(out_file, mask=mask, regions=regions)
+        exp.save(out_file, subset=mask, regions=regions)
     else:
         exp.save(out_file)
 
@@ -427,7 +427,7 @@ def qc(
     regions: Annotated[
         str | None,
         typer.Option(
-            callback=csv_parser(str), help="Subset of regions to check"
+            callback=csv_parser(str), help="Regions to check"
         ),
     ] = None,
     percentiles: Annotated[
@@ -481,7 +481,7 @@ def qc(
         channels=channels,
         regions=regions,
         percentiles=percentiles,
-        mask=mask,
+        subset=mask,
         batch_size=batch_size,
         overwrite=overwrite,
         span=span,
@@ -569,7 +569,7 @@ def plot_dropout_ecdf(
         fontsize=fontsize,
         show=show,
         span=span,
-        mask=mask,
+        subset=mask,
     )
 
 
@@ -644,7 +644,7 @@ def compute_empirical_prob(
         batch_size=batch_size,
         percentile_sample_size=percentile_sample_size,
         seed=seed,
-        mask=mask,
+        subset=mask,
         span=span,
     )
     exp.save(out_file)
@@ -789,7 +789,7 @@ def compute_model_prob(
         norm_by_strand=norm_by_strand,
         span=span,
         batch_size=batch_size,
-        mask=mask,
+        subset=mask,
     )
     exp.save(out_file)
 
@@ -1195,7 +1195,7 @@ def sort_by_linkage(
             data_name=data_name,
             config_name=config_name,
             raw_which=raw_which,
-            mask=mask,
+            subset=mask,
             store_link_mat=store_link_mat,
             link_mat_name=link_mat_name,
             metric=metric,
@@ -1310,7 +1310,7 @@ def plot_config(
         regions=regions,
         name=name,
         mols=mols,
-        mask=mask,
+        subset=mask,
         run=run,
         time=time,
         max_rows=max_rows,
@@ -1410,7 +1410,7 @@ def plot_occup(
         out_file=out_file,
         occup_name=occup_name,
         mols=mols,
-        mask=mask,
+        subset=mask,
         cmap=cmap,
         plot_mean=plot_mean,
         plot_edata=plot_edata,
@@ -1551,7 +1551,7 @@ def plot_meth(
         regions=regions,
         raw_which=raw_which,
         data_name=key,
-        mask=mask,
+        subset=mask,
         emax=emax,
         max_rows=max_rows,
         downsample_how=downsample_how,

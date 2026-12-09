@@ -59,7 +59,7 @@ def _ratio(num, den):
 
 
 def _source_stats(
-    exp, region, src, site_masks, percentiles, mask, span="full"
+    exp, region, src, site_masks, percentiles, subset, span="full"
 ):
     """
     Molecule, strand, dropout and read-length statistics of one source.
@@ -76,8 +76,8 @@ def _source_stats(
         From `_channel_site_masks` (`_contexts.py`).
     percentiles : tuple of float
         Dropout percentiles to report.
-    mask : str or None
-        Dropout mask; masked molecules are left out.
+    subset : str or None
+        Dropout subset; dropped molecules are left out.
     span : {"full", "calls", "read"}, default "full"
         As in `filter_dropout`.
 
@@ -86,14 +86,14 @@ def _source_stats(
     dict
         `nmol` (kept molecules), `strand` (`frac_plus`/`frac_minus`/
         `frac_both`/`frac_unmapped` over kept molecules),
-        `frac_masked`, `dropout` (percentiles
+        `frac_dropped`, `dropout` (percentiles
         per channel name, plus "all" pooled; NaN molecules left out),
         and `frac_read` (see `_frac_read`).
     """
     raw = exp.raw[region]
     source = raw.sources[src]
     nmol_all = source.nmol
-    keep = exp.is_kept(region, which=src, mask=mask)
+    keep = exp.is_kept(region, which=src, subset=subset)
     strand = _source_mol_strand(source)
     kept = strand[keep]
 
@@ -119,7 +119,7 @@ def _source_stats(
     return {
         "nmol": int(keep.sum()),
         "strand": strand_fracs,
-        "frac_masked": _ratio((~keep).sum(), nmol_all),
+        "frac_dropped": _ratio((~keep).sum(), nmol_all),
         "dropout": dropout,
         "frac_read": _frac_read(source, keep, raw.nbp),
     }
@@ -146,7 +146,7 @@ def _frac_read(source, keep, nbp):
 
 
 def _channel_rates(
-    exp, region, codes, sources, mask, batch_size, span="full"
+    exp, region, codes, sources, subset, batch_size, span="full"
 ):
     """
     Pooled methylation rate per channel and source.
@@ -161,8 +161,8 @@ def _channel_rates(
         Channel codes, as from `_resolve_channels`.
     sources : list of str
         Sources present for `region`.
-    mask : str or None
-        Dropout mask; masked molecules are left out.
+    subset : str or None
+        Dropout subset; dropped molecules are left out.
     batch_size : int
         Molecules per streamed batch.
     span : {"full", "calls", "read"}, default "full"
@@ -178,7 +178,7 @@ def _channel_rates(
     rates = {}
     for src in sources:
         k, n = _streamed_call_count(
-            exp, region, src, ctx, assay, batch_size, mask, span=span
+            exp, region, src, ctx, assay, batch_size, subset, span=span
         )
         rates[src] = {
             CONTEXT_NAMES[c]: _ratio(k[ctx == c].sum(), n[ctx == c].sum())
@@ -214,7 +214,7 @@ def _site_cols(site_masks, parts):
 
 
 def _region_qc_rows(
-    exp, region, codes, percentiles, mask, batch_size, span="full"
+    exp, region, codes, percentiles, subset, batch_size, span="full"
 ):
     """
     QC table rows of one region.
@@ -229,8 +229,8 @@ def _region_qc_rows(
         Channel codes, as from `_resolve_channels`.
     percentiles : tuple of float
         Dropout percentiles to report.
-    mask : str or None
-        Dropout mask; masked molecules are left out.
+    subset : str or None
+        Dropout subset; dropped molecules are left out.
     batch_size : int
         Molecules per streamed batch.
     span : {"full", "calls", "read"}, default "full"
@@ -264,12 +264,12 @@ def _region_qc_rows(
     )
     stats = {
         s: _source_stats(
-            exp, region, s, site_masks, percentiles, mask, span
+            exp, region, s, site_masks, percentiles, subset, span
         )
         for s in sources
     }
     rates = _channel_rates(
-        exp, region, codes, sources, mask, batch_size, span
+        exp, region, codes, sources, subset, batch_size, span
     )
 
     names = list(site_masks)
@@ -285,7 +285,7 @@ def _region_qc_rows(
             for key, val in stats[s]["strand"].items():
                 row[f"{key}_{s}"] = val
         for s in sources:
-            row[f"frac_masked_{s}"] = stats[s]["frac_masked"]
+            row[f"frac_dropped_{s}"] = stats[s]["frac_dropped"]
         for s in sources:
             if stats[s]["frac_read"] is not None:
                 row[f"frac_read_{s}"] = stats[s]["frac_read"]

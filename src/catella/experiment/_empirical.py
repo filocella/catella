@@ -5,7 +5,7 @@ import pandas as pd
 
 from catella._batches import _row_batches
 from catella._jagged import _interval_mask
-from catella.experiment._dropout import _apply_keep_mask
+from catella.experiment._dropout import _nan_dropped_rows
 from catella.experiment._reads import _window_spanned
 from catella.h5_array import H5Array
 
@@ -108,18 +108,18 @@ def _smooth_source(
         )
         out_batch = res.to_numpy().T
         if keep is not None:
-            out_batch = _apply_keep_mask(out_batch, keep[start:stop])
+            out_batch = _nan_dropped_rows(out_batch, keep[start:stop])
         out.write_batch(start, stop, out_batch)
     return out
 
 
-def _masked_smoothed(exp, region, src, smoothed_name, mask, batch_size):
-    """Smoothed array of `src`, with dropout molecules set to nan."""
+def _subset_smoothed(exp, region, src, smoothed_name, subset, batch_size):
+    """Smoothed array of `src`, with dropped molecules set to nan."""
     arr = exp.analysis[region][f"{src}_{smoothed_name}"]
-    if mask is None:
+    if subset is None:
         return arr
-    keep = exp.is_kept(region, which=src, mask=mask)
-    return _apply_keep_mask(arr, keep, batch_size)
+    keep = exp.is_kept(region, which=src, subset=subset)
+    return _nan_dropped_rows(arr, keep, batch_size)
 
 
 def _control_means(arrs, labels, norm_by_strand, batch_size):

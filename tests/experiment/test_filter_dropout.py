@@ -114,8 +114,8 @@ class TestAContext:
             exp = _load(tmp_path, "AT", rows, mtase="A")
         exp.filter_dropout(which="test", thres_max=0.2)
         mol_id = exp.raw["chr1"].test.mol_id
-        mask = exp.subsets["chr1"]["test_kept"]
-        keep = dict(zip(mol_id, mask))
+        kept = exp.subsets["chr1"]["test_kept"]
+        keep = dict(zip(mol_id, kept))
         assert keep == {"plus_at_A": True, "minus_at_T": True}
         exp.close()
 
@@ -224,20 +224,20 @@ class TestThresholdRange:
         )
         return _load(tmp_path, refseq, rows, mtase="A")
 
-    def test_dropout_fractions_mask(self, tmp_path):
+    def test_dropout_fractions_subset(self, tmp_path):
         exp = self._make(tmp_path)
         exp.filter_dropout(thres_max=0.2)
         full = exp.dropout_fractions()[("chr1", "test", "A")]
-        got = exp.dropout_fractions(mask="kept")[("chr1", "test", "A")]
+        got = exp.dropout_fractions(subset="kept")[("chr1", "test", "A")]
         keep = exp.subsets["chr1"]["test_kept"]
         assert len(got) == keep.sum() == 2
         np.testing.assert_array_equal(got, full[keep])
         exp.close()
 
-    def test_dropout_fractions_missing_mask_raises(self, tmp_path):
+    def test_dropout_fractions_missing_subset_raises(self, tmp_path):
         exp = self._make(tmp_path)
-        with pytest.raises(KeyError, match="mask 'kept' not found"):
-            exp.dropout_fractions(mask="kept")
+        with pytest.raises(KeyError, match="subset 'kept' not found"):
+            exp.dropout_fractions(subset="kept")
         exp.close()
 
     def test_range_keeps_only_middle_dropout(self, tmp_path):
@@ -315,7 +315,7 @@ class TestBothStrands:
         exp.close()
 
 
-class TestWhichAndMaskName:
+class TestWhichAndSubsetName:
     def test_which_none_covers_all_present_channels(self, tmp_path):
         chromsize = tmp_path / "sizes.tsv"
         write_chromsize(chromsize, {"chr1": 2})
@@ -339,23 +339,23 @@ class TestWhichAndMaskName:
         assert "unmeth_kept" not in exp.subsets["chr1"]
         exp.close()
 
-    def test_custom_mask(self, tmp_path):
+    def test_custom_subset(self, tmp_path):
         exp = _load(
             tmp_path, "AT", [("m0", 0, "chr1", "+", 0.5, "a")], mtase="A"
         )
-        exp.filter_dropout(which="test", thres_max=0.2, mask="qc")
+        exp.filter_dropout(which="test", thres_max=0.2, subset="qc")
         assert "test_qc" in exp.subsets["chr1"]
         assert "test_kept" not in exp.subsets["chr1"]
         exp.close()
 
 
 class TestSaveLoadRoundTrip:
-    def test_mask_survives_save_and_load(self, tmp_path):
-        # Regression test: the mask's 'keep' column must round-trip
+    def test_subset_survives_save_and_load(self, tmp_path):
+        # Regression test: the subset's 'keep' column must round-trip
         # through save()/load() with correct bool semantics. A bool
         # column stored via h5_utils comes back as literal "True"/
         # "False" text (not bool), and casting that text to bool makes
-        # every entry truthy -- silently turning the mask into a
+        # every entry truthy -- silently turning the subset into a
         # no-op. filter_dropout stores 'keep' as int specifically to
         # avoid this.
         rows = [
@@ -377,7 +377,7 @@ class TestSaveLoadRoundTrip:
         assert [bool(v) for v in after] == [True, False]
 
         dense = exp2.to_dense(
-            "chr1", which="test", as_h5array=False, mask="kept"
+            "chr1", which="test", as_h5array=False, subset="kept"
         )
         assert not np.isnan(dense.loc[0]).all()
         assert np.isnan(dense.loc[1]).all()
@@ -409,18 +409,18 @@ class TestChannelSubset:
 
     def test_subset_narrows_evaluated_channels(self, tmp_path):
         exp = self._make(tmp_path)
-        exp.filter_dropout(thres_max=0.0, mask="full")
+        exp.filter_dropout(thres_max=0.0, subset="full")
         assert exp.subsets["chr1"]["test_full"].tolist() == [False]
-        exp.filter_dropout(channels=["A"], thres_max=0.0, mask="a_only")
+        exp.filter_dropout(channels=["A"], thres_max=0.0, subset="a_only")
         assert exp.subsets["chr1"]["test_a_only"].tolist() == [True]
         exp.close()
 
     def test_default_none_is_one_channel_per_mtase(self, tmp_path):
         exp = self._make(tmp_path)
         exp.filter_dropout(
-            channels=["A", "CG"], thres_max=0.0, mask="explicit"
+            channels=["A", "CG"], thres_max=0.0, subset="explicit"
         )
-        exp.filter_dropout(thres_max=0.0, mask="implicit")
+        exp.filter_dropout(thres_max=0.0, subset="implicit")
         explicit = exp.subsets["chr1"]["test_explicit"].tolist()
         implicit = exp.subsets["chr1"]["test_implicit"].tolist()
         assert explicit == implicit == [False]
@@ -543,7 +543,7 @@ class TestDropOthers:
             np.testing.assert_array_equal(exp.subsets["chr1"][key], value)
         exp.close()
 
-    def test_stale_mask_overwritten(self, tmp_path):
+    def test_stale_subset_overwritten(self, tmp_path):
         exp = self._make(tmp_path)
         exp.subsets["chr2"]["test_kept"] = [True, True]
         exp.filter_dropout(regions=["chr1"], drop_others=True)
@@ -561,7 +561,7 @@ class TestDropOthers:
         exp = self._make(tmp_path)
         exp.filter_dropout(regions=["chr1"], which="test", drop_others=True)
         exp.filter_dropout(
-            regions=["chr1"], which="unmeth", mask="u", drop_others=True
+            regions=["chr1"], which="unmeth", subset="u", drop_others=True
         )
         assert set(exp.subsets["chr2"]) == {"test_kept", "unmeth_u"}
         exp.close()
@@ -570,7 +570,7 @@ class TestDropOthers:
         exp = self._make(tmp_path)
         exp.filter_dropout(regions=["chr1"], drop_others=True)
         with pytest.warns(UserWarning, match=r"\['chr2'\]; skipped"):
-            assert exp._mask_regions(exp.regions, "kept") == ("chr1",)
+            assert exp._subset_regions(exp.regions, "kept") == ("chr1",)
         exp.close()
 
     def test_without_regions_warns_and_does_nothing_extra(self, tmp_path):
@@ -578,7 +578,7 @@ class TestDropOthers:
         exp = _load(tmp_path, "AAAA", rows, mtase="A")
         exp.filter_dropout(thres_max=0.5)
         with pytest.warns(UserWarning, match="no effect without regions"):
-            exp.filter_dropout(thres_max=0.5, mask="b", drop_others=True)
+            exp.filter_dropout(thres_max=0.5, subset="b", drop_others=True)
         np.testing.assert_array_equal(
             exp.subsets["chr1"]["test_b"], exp.subsets["chr1"]["test_kept"]
         )
@@ -700,18 +700,18 @@ class TestIsKept:
         assert not got[mol_id.index("mol_full")]
         exp.close()
 
-    def test_custom_mask(self, tmp_path):
+    def test_custom_subset(self, tmp_path):
         exp = self._make(tmp_path)
-        exp.filter_dropout(thres_max=0.2, mask="strict")
+        exp.filter_dropout(thres_max=0.2, subset="strict")
         exp.filter_dropout(thres_max=1.0)
-        strict = exp.is_kept("chr1", mask="strict")
+        strict = exp.is_kept("chr1", subset="strict")
         loose = exp.is_kept("chr1")
         assert strict.sum() < loose.sum()
         exp.close()
 
     def test_none_keeps_every_molecule(self, tmp_path):
         exp = self._make(tmp_path)
-        got = exp.is_kept("chr1", mask=None)
+        got = exp.is_kept("chr1", subset=None)
         assert got.dtype == bool
         assert got.tolist() == [True] * len(exp.raw["chr1"].test.mol_id)
         exp.close()
@@ -729,7 +729,7 @@ class TestIsKept:
             exp.is_kept("chr1", which="meth")
         exp.close()
 
-    def test_mask_stored_in_masks_not_analysis(self, tmp_path):
+    def test_subset_stored_in_subsets_not_analysis(self, tmp_path):
         exp = self._make(tmp_path)
         exp.filter_dropout()
         assert "test_kept" in exp.subsets["chr1"]

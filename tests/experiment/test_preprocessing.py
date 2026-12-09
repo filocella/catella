@@ -640,39 +640,39 @@ class TestEmpiricalProbResmooth:
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert prob.shape == (6, 10)
 
-    def test_mask_not_required_to_match_smooth(self):
-        # mask is reapplied fresh every call, independent of what
+    def test_subset_not_required_to_match_smooth(self):
+        # subset is reapplied fresh every call, independent of what
         # smooth() itself used -- not a "stale smoothing" mismatch.
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
         exp.subsets["chr1"]["test_kept"] = [True, False, True, True]
         ana = MethPrintAnalysis()
         ana.smooth(
             lwin=2, exp=exp, nan_method="none", batch_size=100
-        )  # no mask
+        )  # no subset
         ana.empirical_prob(
             exp=exp,
             lnuc=2,
             batch_size=100,
             percentile_sample_size=1000,
-            mask="kept",
+            subset="kept",
         )
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert np.isnan(prob[1]).all()
 
 
-class TestMaskName:
-    def test_smooth_nans_masked_rows(self):
+class TestSubsetName:
+    def test_smooth_nans_dropped_rows(self):
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
         exp.subsets["chr1"]["test_kept"] = [True, False, True, False]
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=2, exp=exp, batch_size=100, mask="kept")
+        ana.smooth(lwin=2, exp=exp, batch_size=100, subset="kept")
         arr = exp.analysis["chr1"]["test_smoothed"].to_numpy()
         assert np.isnan(arr[1]).all()
         assert np.isnan(arr[3]).all()
         assert not np.isnan(arr[0]).all()
         assert not np.isnan(arr[2]).all()
 
-    def test_smooth_no_mask_unaffected(self):
+    def test_smooth_no_subset_unaffected(self):
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
         exp.subsets["chr1"]["test_kept"] = [True, False, True, False]
         ana = MethPrintAnalysis()
@@ -680,15 +680,15 @@ class TestMaskName:
         arr = exp.analysis["chr1"]["test_smoothed"].to_numpy()
         assert not np.isnan(arr[1]).all()
 
-    def test_smooth_missing_mask_raises(self):
+    def test_smooth_missing_subset_raises(self):
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
         ana = MethPrintAnalysis()
         with pytest.raises(KeyError):
             ana.smooth(
-                lwin=2, exp=exp, batch_size=100, mask="nonexistent"
+                lwin=2, exp=exp, batch_size=100, subset="nonexistent"
             )
 
-    def test_meth_prob_masks_test_output(self):
+    def test_meth_prob_subsets_test_output(self):
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
         exp.subsets["chr1"]["test_kept"] = [True, False, True, False]
         ana = MethPrintAnalysis()
@@ -697,23 +697,24 @@ class TestMaskName:
             lnuc=2,
             batch_size=100,
             percentile_sample_size=1000,
-            mask="kept",
+            subset="kept",
         )
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert np.isnan(prob[1]).all()
         assert np.isnan(prob[3]).all()
 
-    def test_meth_prob_masks_even_when_smooth_ran_unmasked_first(self):
+    def test_meth_prob_subsets_even_when_smooth_ran_without_first(self):
         # Regression test: meth_prob only triggers smooth() itself when
         # no smoothed array exists yet. If smooth() already ran without
-        # a mask, meth_prob(mask=...) must still mask its output
-        # by applying the mask directly, not just by forwarding.
+        # a subset, meth_prob(subset=...) must still drop rows from its
+        # output by applying the subset directly, not just by
+        # forwarding.
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
         exp.subsets["chr1"]["test_kept"] = [True, False, True, True]
         ana = MethPrintAnalysis()
         ana.smooth(
             lwin=2, exp=exp, nan_method="none", batch_size=100
-        )  # no mask
+        )  # no subset
         smoothed_before = exp.analysis["chr1"]["test_smoothed"].to_numpy()
         assert not np.isnan(smoothed_before[1]).all()
 
@@ -722,16 +723,16 @@ class TestMaskName:
             lnuc=2,
             batch_size=100,
             percentile_sample_size=1000,
-            mask="kept",
+            subset="kept",
         )
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert np.isnan(prob[1]).all()
 
-    def test_meth_prob_excludes_masked_controls_from_pooling(self):
+    def test_meth_prob_excludes_dropped_controls_from_pooling(self):
         cols = ["mol_index", "pos", "strand", "mod_qual", "mod_code"]
         # meth control mol0 -> low values that would corrupt the
         # control average/percentile if included; mol1 -> the "real"
-        # signal. mol0 is masked out.
+        # signal. mol0 is dropped.
         meth_df = pd.DataFrame(
             [
                 (0, 0, "+", 0.1, 0),
@@ -759,7 +760,7 @@ class TestMaskName:
         unmeth_mol_id = np.array(["u0"], dtype=object)
         test_mol_id = np.array(["t0"], dtype=object)
 
-        raw_masked = MethPrintData._create(
+        raw_subset = MethPrintData._create(
             region="chr1",
             nbp=2,
             test_mol_id=test_mol_id,
@@ -769,12 +770,12 @@ class TestMaskName:
             unmeth_mol_id=unmeth_mol_id,
             unmeth_data=unmeth_df,
         )
-        exp_masked = MethPrintExperiment._create(
-            _raw_data={"chr1": raw_masked}
+        exp_subset = MethPrintExperiment._create(
+            _raw_data={"chr1": raw_subset}
         )
-        exp_masked.subsets["chr1"]["test_kept"] = [True]
-        exp_masked.subsets["chr1"]["meth_kept"] = [False, True]
-        exp_masked.subsets["chr1"]["unmeth_kept"] = [True]
+        exp_subset.subsets["chr1"]["test_kept"] = [True]
+        exp_subset.subsets["chr1"]["meth_kept"] = [False, True]
+        exp_subset.subsets["chr1"]["unmeth_kept"] = [True]
 
         # Reference: meth control physically only has the kept molecule.
         raw_ref = MethPrintData._create(
@@ -799,11 +800,11 @@ class TestMaskName:
 
         ana = MethPrintAnalysis()
         ana.empirical_prob(
-            exp=exp_masked,
+            exp=exp_subset,
             lnuc=1,
             batch_size=100,
             percentile_sample_size=1000,
-            mask="kept",
+            subset="kept",
         )
         ana.empirical_prob(
             exp=exp_reference,
@@ -812,9 +813,9 @@ class TestMaskName:
             percentile_sample_size=1000,
         )
 
-        prob_masked = exp_masked.analysis["chr1"]["meth_prob"].to_numpy()
+        prob_subset = exp_subset.analysis["chr1"]["meth_prob"].to_numpy()
         prob_reference = exp_reference.analysis["chr1"]["meth_prob"].to_numpy()
-        np.testing.assert_allclose(prob_masked[0], prob_reference[0])
+        np.testing.assert_allclose(prob_subset[0], prob_reference[0])
 
 
 class TestSaveLoadRoundTrip:
@@ -956,30 +957,30 @@ class TestSortByLinkage:
         _, want = utils.compute_linkage(smoothed)
         np.testing.assert_allclose(link_mats["chr1"], want)
 
-    def test_mask_works_with_and_without_fill_nan(self):
+    def test_subset_works_with_and_without_fill_nan(self):
         exp = _make_experiment(nmol=6, nbp=10)
         keep = np.array([i not in (1, 3) for i in range(6)])
         exp.subsets["chr1"]["meth_drop"] = keep
         ana = MethPrintAnalysis()
 
         link_mats = ana.sort_by_linkage(
-            exp=exp, raw_which="meth", mask="drop", batch_size=2
+            exp=exp, raw_which="meth", subset="drop", batch_size=2
         )
         assert np.isfinite(link_mats["chr1"]).all()
         link_mats = ana.sort_by_linkage(
             exp=exp,
             raw_which="meth",
-            mask="drop",
+            subset="drop",
             batch_size=2,
             fill_nan="mean",
         )
         assert len(link_mats["chr1"]) == 5
 
-    def test_mask_without_raw_which_raises(self):
+    def test_subset_without_raw_which_raises(self):
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
         with pytest.raises(ValueError):
-            ana.sort_by_linkage(exp=exp, mask="drop", batch_size=2)
+            ana.sort_by_linkage(exp=exp, subset="drop", batch_size=2)
 
     def test_fill_nan_avoids_crash_on_all_nan_row(self):
         exp = _make_experiment(nmol=5, nbp=6)
@@ -1269,7 +1270,7 @@ class TestModelProb:
         background = np.nanmean(prob[:, 0])
         assert planted < background
 
-    def test_mask_excludes_dropped_molecules(self):
+    def test_subset_excludes_dropped_molecules(self):
         exp = _make_footprint_experiment(
             with_controls=True,
             nmol=20,
@@ -1285,19 +1286,19 @@ class TestModelProb:
         exp.subsets["chr1"]["unmeth_drop"] = keep_ctrl
 
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7, mask="drop")
+        ana.model_prob(exp=exp, lnuc=30, batch_size=7, subset="drop")
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert np.isnan(prob[1]).all()
         assert np.isnan(prob[3]).all()
         assert not np.isnan(prob[0]).all()
 
-    def test_missing_mask_raises(self):
+    def test_missing_subset_raises(self):
         exp = _make_footprint_experiment(
             with_controls=True, nmol=10, meth_nmol=10, unmeth_nmol=10, lnuc=30
         )
         ana = MethPrintAnalysis()
         with pytest.raises(KeyError):
-            ana.model_prob(exp=exp, lnuc=30, mask="nonexistent")
+            ana.model_prob(exp=exp, lnuc=30, subset="nonexistent")
 
     def test_closes_transient_scratch_files(self):
         # with_controls=False also exercises the no-control EM

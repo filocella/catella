@@ -269,7 +269,7 @@ def _iter_read_sites(
     assay,
     *,
     batch_size,
-    mask,
+    subset,
     span="full",
     q_thres=None,
 ):
@@ -296,9 +296,9 @@ def _iter_read_sites(
         From `_strand_assay_masks`.
     batch_size : int
         Number of molecules processed per batch.
-    mask : str or None
+    subset : str or None
         If given, molecules flagged as dropout by
-        `filter_dropout(mask=mask)` are not kept.
+        `filter_dropout(subset=subset)` are not kept.
     span : {"full", "calls", "read"}, default "full"
         Forwarded to `_read_sites`; "read" uses the read extents
         stored at ingest (`{which}_mol_start`/`{which}_mol_end`).
@@ -338,7 +338,7 @@ def _iter_read_sites(
                 f"region '{region}' has none; reload the raw data with "
                 "load_raw and wrap=False"
             )
-    keep_all = exp.is_kept(region, which=which, mask=mask)
+    keep_all = exp.is_kept(region, which=which, subset=subset)
     labels_all = _mol_strand(exp, region, which)
     n_strand = {s: (keep_all & (labels_all == s)).sum() for s in "+-"}
     total = n_strand["+"] + n_strand["-"]

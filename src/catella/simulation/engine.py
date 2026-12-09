@@ -248,7 +248,7 @@ class SimManager:
             an experiment (such as MNase-seq). If multiple regions are
             provided, this must be a mapping of {region_name: data}. Data
             can be NumPy arrays or Pandas DataFrames. Molecules that span
-            no base pair (e.g., masked by `filter_dropout`) have no data
+            no base pair (e.g., dropped by `filter_dropout`) have no data
             and are not simulated; see `SimDataset.no_data`. Nan beyond
             the last start position (`nbp - lnuc`) is ignored. Exactly
             one of `meth_prob` and `exp` must be given.
@@ -512,7 +512,7 @@ class SimManager:
         max_nmol: int | None = None,
         seed: int | None = None,
         batch_size: int = 20000,
-        mask: str | None = None,
+        subset: str | None = None,
         llink_evid_name: str | None = None,
         fill_nan: str | float | None = None,
         occupy_read_ends: bool = True,
@@ -556,9 +556,9 @@ class SimManager:
             Seed for the random sample of `max_nmol`.
         batch_size : int, default 20000
             Number of molecules read (and held in memory) per batch.
-        mask : str, optional
+        subset : str, optional
             If given, excludes molecules dropped by
-            `filter_dropout(mask=mask)` on the "test" source,
+            `filter_dropout(subset=subset)` on the "test" source,
             without modifying `exp`.
         llink_evid_name : str, optional
             If given, stores the evidence of each candidate in
@@ -588,8 +588,8 @@ class SimManager:
         TypeError
             If `settings` is neither a path nor a SimSettings object.
         KeyError
-            If `prob_name` or the mask named `mask` is missing for a
-            region.
+            If `prob_name` or the subset named `subset` is missing for
+            a region.
 
         Warns
         -----
@@ -613,7 +613,7 @@ class SimManager:
             max_nmol=max_nmol,
             seed=seed,
             batch_size=batch_size,
-            mask=mask,
+            subset=subset,
             nworker=self.nworker,
             llink_evid_name=llink_evid_name,
             fill_nan=fill_nan,
@@ -630,7 +630,7 @@ class SimManager:
         batch_size: int = 20000,
         percentile_sample_size: int = 100000,
         seed: int | None = None,
-        mask: str | None = None,
+        subset: str | None = None,
     ) -> float:
         """
         Estimate a data-driven `SimSettings.start_temp` value.
@@ -662,9 +662,9 @@ class SimManager:
             `regions`, used to estimate the percentile.
         seed : int, optional
             Seed for the random number generator used for subsampling.
-        mask : str, optional
+        subset : str, optional
             If given, excludes molecules dropped by
-            `filter_dropout(mask=mask)` on the "test" source,
+            `filter_dropout(subset=subset)` on the "test" source,
             without modifying `exp`.
 
         Returns
@@ -675,8 +675,8 @@ class SimManager:
         Raises
         ------
         KeyError
-            If `mask` is given but not found for some region; checked
-            before any work. A region whose mask keeps no test molecule
+            If `subset` is given but not found for some region; checked
+            before any work. A region whose subset keeps no test molecule
             is skipped with a warning.
         """
         if isinstance(regions, str):
@@ -685,8 +685,8 @@ class SimManager:
             resolved_regions = tuple(regions)
         else:
             resolved_regions = exp.regions
-        if mask is not None:
-            resolved_regions = exp._mask_regions(resolved_regions, mask)
+        if subset is not None:
+            resolved_regions = exp._subset_regions(resolved_regions, subset)
 
         rng = np.random.default_rng(seed)
         target_per_region = max(
@@ -698,8 +698,8 @@ class SimManager:
             if isinstance(arr, pd.DataFrame):
                 arr = arr.to_numpy()
             keep = None
-            if mask is not None:
-                keep = exp.is_kept(region, mask=mask)
+            if subset is not None:
+                keep = exp.is_kept(region, subset=subset)
             n_total = arr.shape[0]
             if n_total == 0:
                 continue

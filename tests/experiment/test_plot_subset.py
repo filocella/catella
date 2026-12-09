@@ -1,4 +1,4 @@
-# test_plot_mask.py
+# test_plot_subset.py
 
 import catella
 import numpy as np
@@ -53,7 +53,7 @@ def _sources(exp, **kwargs):
         "raw_which": None,
         "data_name": None,
         "mols": None,
-        "mask": "kept",
+        "subset": "kept",
         "link_mat": None,
     }
     args.update(kwargs)
@@ -81,7 +81,7 @@ class TestDataName:
         full = exp.analysis["chr1"]["meth_prob"].to_numpy()
         np.testing.assert_array_equal(src["data"], full[[0, 2, 3]])
 
-    def test_meth_prob_uses_test_mask(self, tmp_path):
+    def test_meth_prob_uses_test_subset(self, tmp_path):
         exp = _load(tmp_path)
         exp.subsets["chr1"]["meth_kept"] = [False, False]
         (src,) = _sources(exp, data_name="meth_prob")
@@ -95,7 +95,7 @@ class TestDataName:
 
 
 class TestRawWhich:
-    def test_control_mask_used(self, tmp_path):
+    def test_control_subset_used(self, tmp_path):
         exp = _load(tmp_path)
         exp.subsets["chr1"]["meth_kept"] = [False, True]
         (src,) = _sources(exp, raw_which="meth")
@@ -121,7 +121,7 @@ class TestRawWhich:
         exp.subsets["chr2"]["meth_kept"] = [False, False]
         out = tmp_path / "filtered.h5"
         with pytest.warns(UserWarning):
-            exp.save(out, mask="kept")
+            exp.save(out, subset="kept")
         filtered = catella.MethPrintExperiment.load(out)
         filtered.subsets["chr2"]["test_kept"] = [True, True, True]
         with pytest.raises(ValueError, match="no 'meth' data available"):
@@ -144,20 +144,20 @@ class TestRawWhich:
 
 
 class TestDendro:
-    def test_none_off_with_mask(self):
+    def test_none_off_with_subset(self):
         assert _resolve_dendro(None, "kept", "link") is False
         assert _resolve_dendro(None, None, "link") is True
 
-    def test_true_with_mask_and_link_raises(self):
+    def test_true_with_subset_and_link_raises(self):
         with pytest.raises(ValueError, match="dendro=False"):
             _resolve_dendro(True, "kept", "link")
 
-    def test_true_with_mask_without_link_ok(self):
+    def test_true_with_subset_without_link_ok(self):
         assert _resolve_dendro(True, "kept", None) is True
 
 
 class TestPlotMeth:
-    def test_stored_linkage_and_mask_without_dendro(self, tmp_path):
+    def test_stored_linkage_and_subset_without_dendro(self, tmp_path):
         exp = _load(tmp_path)
         catella.sort_by_linkage(exp=exp, data_name="meth_prob")
         fig = catella.plot_meth(
@@ -166,12 +166,12 @@ class TestPlotMeth:
             data_name="meth_prob",
             coords=True,
             link_mat="meth_prob_linkage",
-            mask="kept",
+            subset="kept",
             show=False,
         )
         assert fig is not None
 
-    def test_energy_with_mask(self, tmp_path, monkeypatch):
+    def test_energy_with_subset(self, tmp_path, monkeypatch):
         exp = _load(tmp_path)
         seen = {}
 
@@ -184,7 +184,7 @@ class TestPlotMeth:
             exp=exp,
             regions=exp.regions,
             data_name="meth_prob",
-            mask="kept",
+            subset="kept",
             show=False,
         )
         assert seen["rows"] == [3, 3]

@@ -181,7 +181,7 @@ def _streamed_call_count(
     ctx,
     assay,
     batch_size,
-    mask,
+    subset,
     by_strand=False,
     span="full",
     call_stats=None,
@@ -208,7 +208,7 @@ def _streamed_call_count(
         From `_strand_assay_masks`.
     batch_size : int
         Number of molecules processed per batch.
-    mask : str or None
+    subset : str or None
         Forwarded to `_iter_read_sites`.
     by_strand : bool, default False
         If True, counts are accumulated separately per strand from a
@@ -249,7 +249,7 @@ def _streamed_call_count(
         ctx,
         assay,
         batch_size=batch_size,
-        mask=mask,
+        subset=subset,
         span=span,
         q_thres=q_thres,
     )

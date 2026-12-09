@@ -29,9 +29,9 @@ from catella.experiment._dropout import _source_mol_strand
 from catella.experiment._empirical import (
     _clip_bounds,
     _control_means,
-    _masked_smoothed,
     _smooth_source,
     _span_spec,
+    _subset_smoothed,
     _write_empirical_prob,
 )
 from catella.experiment._eta import (
@@ -75,7 +75,7 @@ class MethPrintAnalysis:
         nan_method: str = "mean",
         fill_edge: float | str = np.nan,
         batch_size: int = 20000,
-        mask: str | None = None,
+        subset: str | None = None,
     ):
         """
         Smooth methylation signals across an experiment using a rolling
@@ -106,13 +106,13 @@ class MethPrintAnalysis:
             See `catella.mapping.CoordsTransform.fill_edge`.
         batch_size : int, default 20000
             Number of molecules processed (and held in memory) per batch.
-        mask : str, optional
+        subset : str, optional
             If given, molecules flagged as dropout by a prior
-            `MethPrintExperiment.filter_dropout(mask=mask)`
+            `MethPrintExperiment.filter_dropout(subset=subset)`
             call are set to all-NaN in the smoothed output, per
             source. Looked up as `exp.subsets[region][f"{source}_
-            {mask}"]` (see `MethPrintExperiment.is_kept`). A region
-            whose mask keeps no test molecule is skipped with a
+            {subset}"]` (see `MethPrintExperiment.is_kept`). A region
+            whose subset keeps no test molecule is skipped with a
             warning and gets no output.
 
         Raises
@@ -120,14 +120,14 @@ class MethPrintAnalysis:
         ValueError
             If `nan_method` is not "mean", "interpolate", or "none".
             If `fill_edge` is a literal float outside the data range.
-            If `mask` keeps no test molecule in any region.
+            If `subset` keeps no test molecule in any region.
         KeyError
-            If `mask` is given but not found for some region; checked
+            If `subset` is given but not found for some region; checked
             before any work.
 
         Notes
         -----
-        Re-running a filter under the same `mask` name does not update
+        Re-running a filter under the same `subset` name does not update
         earlier results; recompute them.
 
         Scratch files backing the resulting `H5Array` objects are
@@ -144,13 +144,13 @@ class MethPrintAnalysis:
             )
         self._smooth(
             exp,
-            exp._mask_regions(exp.regions, mask),
+            exp._subset_regions(exp.regions, subset),
             lwin=lwin,
             name=name,
             nan_method=nan_method,
             fill_edge=fill_edge,
             batch_size=batch_size,
-            mask=mask,
+            subset=subset,
         )
 
     def _smooth(
@@ -163,10 +163,10 @@ class MethPrintAnalysis:
         nan_method,
         fill_edge,
         batch_size,
-        mask,
+        subset,
     ):
         """
-        Smooth `regions`, already checked against `mask`; see `smooth`.
+        Smooth `regions`, already checked against `subset`; see `smooth`.
         """
         exp.global_analysis[f"{name}_params"] = pd.DataFrame(
             [
@@ -174,7 +174,7 @@ class MethPrintAnalysis:
                     "lwin": lwin,
                     "nan_method": nan_method,
                     "fill_edge": fill_edge,
-                    "mask": mask or "",
+                    "subset": subset or "",
                 }
             ]
         )
@@ -192,8 +192,8 @@ class MethPrintAnalysis:
                     continue
                 source = raw.sources[src]
                 keep = (
-                    exp.is_kept(region, which=src, mask=mask)
-                    if mask is not None
+                    exp.is_kept(region, which=src, subset=subset)
+                    if subset is not None
                     else None
                 )
                 exp.analysis[region][f"{src}_{name}"] = _smooth_source(
@@ -219,7 +219,7 @@ class MethPrintAnalysis:
         batch_size: int = 20000,
         percentile_sample_size: int = 100000,
         seed: int | None = None,
-        mask: str | None = None,
+        subset: str | None = None,
         span: str = "full",
     ):
         """
@@ -288,15 +288,15 @@ class MethPrintAnalysis:
         seed : int, optional
             Seed for the random number generator used for percentile
             subsampling.
-        mask : str, optional
+        subset : str, optional
             If given, molecules flagged as dropout by a prior
-            `MethPrintExperiment.filter_dropout(mask=mask)`
+            `MethPrintExperiment.filter_dropout(subset=subset)`
             call are excluded (set to NaN) from the test signal and
             from control-based normalization statistics, per source --
             applied fresh on every call, regardless of whether this
-            call's `mask` matches what `smooth` itself last used.
+            call's `subset` matches what `smooth` itself last used.
             Also passed through to `smooth` if smoothing is triggered
-            lazily. A region whose mask keeps no test molecule is
+            lazily. A region whose subset keeps no test molecule is
             skipped with a warning and gets no output.
         span : {"full", "calls", "read"}, default "full"
             As in `model_prob`: windows with no position inside the
@@ -313,14 +313,14 @@ class MethPrintAnalysis:
             produce it, or it was not smoothed with `nan_method="none"`.
             If `norm_by_strand` is True but molecules with unmapped strands
             ('.') or with calls on both strands exist.
-            If `mask` keeps no test molecule in any region.
+            If `subset` keeps no test molecule in any region.
         KeyError
-            If `mask` is given but not found for some region; checked
+            If `subset` is given but not found for some region; checked
             before any work.
 
         Notes
         -----
-        Re-running a filter under the same `mask` name does not update
+        Re-running a filter under the same `subset` name does not update
         earlier results; recompute them.
 
         The scratch file backing the resulting probability `H5Array`,
@@ -331,14 +331,14 @@ class MethPrintAnalysis:
         """
 
         _check_span(span)
-        regions = exp._mask_regions(exp.regions, mask)
+        regions = exp._subset_regions(exp.regions, subset)
         span_specs = {
             region: _span_spec(exp.raw[region], region, span)
             for region in regions
         }
         tmp_dir = exp.resolve_tmp_dir()
         lnuc = self._ensure_smoothed(
-            exp, regions, lnuc, smoothed_name, resmooth, batch_size, mask
+            exp, regions, lnuc, smoothed_name, resmooth, batch_size, subset
         )
         end_idx = -(lnuc - 1) if lnuc > 1 else None
         sample_kw = {
@@ -354,8 +354,8 @@ class MethPrintAnalysis:
             has_controls = raw.meth is not None and raw.unmeth is not None
             srcs = ("test", "meth", "unmeth") if has_controls else ("test",)
             arrs = {
-                src: _masked_smoothed(
-                    exp, region, src, smoothed_name, mask, batch_size
+                src: _subset_smoothed(
+                    exp, region, src, smoothed_name, subset, batch_size
                 )
                 for src in srcs
             }
@@ -405,13 +405,20 @@ class MethPrintAnalysis:
                     "norm_by_strand": norm_by_strand,
                     "fill_edge": fill_edge,
                     "span": span,
-                    "mask": mask or "",
+                    "subset": subset or "",
                 }
             ]
         )
 
     def _ensure_smoothed(
-        self, exp, regions, lnuc, smoothed_name, resmooth, batch_size, mask
+        self,
+        exp,
+        regions,
+        lnuc,
+        smoothed_name,
+        resmooth,
+        batch_size,
+        subset,
     ):
         """
         Smooth with `nan_method="none"` unless a matching cached result
@@ -422,10 +429,10 @@ class MethPrintAnalysis:
         exp : MethPrintExperiment
             The experiment object containing raw data and analysis maps.
         regions : sequence of str
-            The regions to smooth, already checked against `mask`.
+            The regions to smooth, already checked against `subset`.
         lnuc : int or None
             Requested window size; None uses the cached one.
-        smoothed_name, resmooth, batch_size, mask
+        smoothed_name, resmooth, batch_size, subset
             As in `empirical_prob`. The cached result is reused only if
             every region in `regions` has `test_{smoothed_name}`.
 
@@ -467,7 +474,7 @@ class MethPrintAnalysis:
                 nan_method="none",
                 fill_edge=np.nan,
                 batch_size=batch_size,
-                mask=mask,
+                subset=subset,
             )
             return lnuc
 
@@ -479,7 +486,7 @@ class MethPrintAnalysis:
                 )
             if cached_params["nan_method"].iloc[0] != "none":
                 mismatched.append("nan_method")
-            # mask is not compared: it is reapplied to the output
+            # subset is not compared: it is reapplied to the output
             # on every call.
             if mismatched:
                 raise ValueError(
@@ -512,7 +519,7 @@ class MethPrintAnalysis:
         norm_by_strand: bool = False,
         span: str = "full",
         batch_size: int = 20000,
-        mask: str | None = None,
+        subset: str | None = None,
     ):
         """
         Convert multi-channel methylation footprinting calls into a
@@ -645,7 +652,7 @@ class MethPrintAnalysis:
             "calls" restricts each molecule to its first to last call;
             with base callers that omit confident canonical calls,
             this trims protected ends of the molecule. Pass the same
-            `span` to `filter_dropout` for a `mask`, or it may
+            `span` to `filter_dropout` for a `subset`, or it may
             drop partial reads. Under every span, sites
             inside internal gaps recorded by `load_raw` (see
             `min_gap`) are not read. Windows with no position inside
@@ -654,11 +661,11 @@ class MethPrintAnalysis:
         batch_size : int, default 20000
             Number of molecules processed (and held in memory) per
             batch.
-        mask : str, optional
+        subset : str, optional
             If given, molecules flagged as dropout by a prior
-            `MethPrintExperiment.filter_dropout(mask=mask)`
+            `MethPrintExperiment.filter_dropout(subset=subset)`
             call are excluded from rate calibration, eta estimation,
-            and the output, per source. A region whose mask keeps no
+            and the output, per source. A region whose subset keeps no
             test molecule is skipped with a warning and gets no output.
 
         Raises
@@ -673,10 +680,10 @@ class MethPrintAnalysis:
             `exp.mtase`, if `eta` is a dict with an unrecognized channel
             name, if `span` is not recognized, or if `norm_by_strand` is
             True but molecules with unmapped strands ('.') or with calls
-            on both strands exist, or if `mask` keeps no test molecule
+            on both strands exist, or if `subset` keeps no test molecule
             in any region.
         KeyError
-            If `mask` is given but not found for some region; checked
+            If `subset` is given but not found for some region; checked
             before any work.
 
         Warns
@@ -693,7 +700,7 @@ class MethPrintAnalysis:
 
         Notes
         -----
-        Re-running a filter under the same `mask` name does not update
+        Re-running a filter under the same `subset` name does not update
         earlier results; recompute them.
 
         Position `i` in the result summarizes the window
@@ -731,7 +738,7 @@ class MethPrintAnalysis:
             )
         if q_thres is not None and not 0.0 < q_thres <= 1.0:
             raise ValueError(f"q_thres must be in (0, 1], got {q_thres}")
-        regions = exp._mask_regions(exp.regions, mask)
+        regions = exp._subset_regions(exp.regions, subset)
         tmp_dir = exp.resolve_tmp_dir()
 
         channels = _resolve_channels(exp, channels)
@@ -747,7 +754,7 @@ class MethPrintAnalysis:
             "max_iters": max_iters,
             "tol": tol,
             "batch_size": batch_size,
-            "mask": mask,
+            "subset": subset,
             "norm_by_strand": norm_by_strand,
             "channels": channels,
             "span": span,
@@ -796,7 +803,7 @@ class MethPrintAnalysis:
                     "fill_edge": fill_edge,
                     "norm_by_strand": norm_by_strand,
                     "span": span,
-                    "mask": mask or "",
+                    "subset": subset or "",
                 }
             ]
         )
@@ -824,7 +831,7 @@ class MethPrintAnalysis:
                 fill_edge=fill_edge,
                 norm_by_strand=norm_by_strand,
                 batch_size=batch_size,
-                mask=mask,
+                subset=subset,
                 span=span,
                 tmp_dir=tmp_dir,
                 q_thres=q_thres,
@@ -847,7 +854,7 @@ class MethPrintAnalysis:
         regions: str | Iterable[str] | None = None,
         data_name: str = "test_smoothed",
         raw_which: str | None = None,
-        mask: str | None = None,
+        subset: str | None = None,
         store_link_mat: bool = True,
         link_mat_name: str | None = None,
         metric: str = "euclidean",
@@ -884,13 +891,13 @@ class MethPrintAnalysis:
             table instead of `exp.analysis`, via
             `exp.to_dense(region, which=raw_which)`. Takes priority
             over `data_name`.
-        mask : str, optional
+        subset : str, optional
             Only used with `raw_which`. If given, forwarded to
-            `exp.to_dense(region, which=raw_which, mask=mask)`
+            `exp.to_dense(region, which=raw_which, subset=subset)`
             so molecules flagged as dropout by a prior
-            `filter_dropout(mask=mask)` call are excluded
+            `filter_dropout(subset=subset)` call are excluded
             (returned as all-NaN rows). Checked on every region before
-            any work; a region whose mask keeps no test molecule is
+            any work; a region whose subset keeps no test molecule is
             skipped with a warning.
         store_link_mat : bool, default True
             Whether to also persist each region's linkage matrix
@@ -924,17 +931,17 @@ class MethPrintAnalysis:
         Raises
         ------
         ValueError
-            If `mask` is given but `raw_which` is None.
+            If `subset` is given but `raw_which` is None.
         KeyError
             If `raw_which` is None, `data_name` is not `"test_smoothed"`
             (its default), and not found in `exp.analysis[region]` for
             some region.
         """
-        if mask is not None and raw_which is None:
-            raise ValueError("'mask' requires 'raw_which' to be given")
-        regions = exp._mask_regions(
+        if subset is not None and raw_which is None:
+            raise ValueError("'subset' requires 'raw_which' to be given")
+        regions = exp._subset_regions(
             _normalize_regions(regions, default_regions=exp.regions),
-            mask,
+            subset,
             which=raw_which or "test",
         )
         tmp_dir = exp.resolve_tmp_dir()
@@ -948,7 +955,7 @@ class MethPrintAnalysis:
                     which=raw_which,
                     as_h5array=True,
                     batch_size=batch_size,
-                    mask=mask,
+                    subset=subset,
                 )
                 base_name = raw_which
                 owns_data = True

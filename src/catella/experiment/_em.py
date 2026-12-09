@@ -20,7 +20,7 @@ def _streamed_window_count(
     assay,
     lbin,
     batch_size,
-    mask,
+    subset,
     by_strand=False,
     channels=None,
     span="full",
@@ -53,7 +53,7 @@ def _streamed_window_count(
         Bin width (bp) of the non-overlapping windows.
     batch_size : int
         Number of molecules processed per batch.
-    mask : str or None
+    subset : str or None
         Forwarded to `_iter_read_sites`.
     by_strand : bool, default False
         If True, `K`/`N`/`codes` are accumulated separately per strand
@@ -117,7 +117,7 @@ def _streamed_window_count(
         ctx,
         assay,
         batch_size=batch_size,
-        mask=mask,
+        subset=subset,
         span=span,
         q_thres=q_thres,
     )

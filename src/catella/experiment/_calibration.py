@@ -334,7 +334,7 @@ def _controls_calibration(
     tol,
     min_rel_contrast,
     batch_size,
-    mask,
+    subset,
     channels,
     span,
     q_thres=None,
@@ -360,7 +360,7 @@ def _controls_calibration(
     strata : tuple
         `("+", "-")` to calibrate each strand, or `(None,)` to pool.
     nu, rho_leak, lbin, max_iters, tol, min_rel_contrast, batch_size,
-    mask, channels, span, q_thres
+    subset, channels, span, q_thres
         As in `_region_calibration`.
 
     Returns
@@ -390,7 +390,7 @@ def _controls_calibration(
             ctx,
             assay,
             batch_size,
-            mask,
+            subset,
             by_strand=by_strand,
             span=span,
             call_stats=call_stats[src],
@@ -418,7 +418,7 @@ def _controls_calibration(
                 assay,
                 lbin,
                 batch_size,
-                mask,
+                subset,
                 by_strand=by_strand,
                 channels=channels,
                 span=span,
@@ -486,7 +486,7 @@ def _em_calibration(
     tol,
     min_rel_contrast,
     batch_size,
-    mask,
+    subset,
     channels,
     span,
     q_thres=None,
@@ -507,7 +507,7 @@ def _em_calibration(
     strata : tuple
         `("+", "-")` to calibrate each strand, or `(None,)` to pool.
     lbin, max_iters, tol, min_rel_contrast,
-    batch_size, mask, channels, span, q_thres
+    batch_size, subset, channels, span, q_thres
         As in `_region_calibration`.
 
     Returns
@@ -523,7 +523,7 @@ def _em_calibration(
         assay,
         lbin,
         batch_size,
-        mask,
+        subset,
         by_strand=by_strand,
         channels=channels,
         span=span,
@@ -565,7 +565,7 @@ def _region_calibration(
     max_iters,
     tol,
     batch_size,
-    mask,
+    subset,
     min_rel_contrast=0.2,
     norm_by_strand=False,
     channels=None,
@@ -590,7 +590,7 @@ def _region_calibration(
         As in `model_prob`.
     batch_size : int
         Number of molecules processed per batch.
-    mask : str or None
+    subset : str or None
         Forwarded to the streamed counting helpers.
     norm_by_strand : bool, default False
         Whether to calibrate separately per strand. If True, the
@@ -661,7 +661,7 @@ def _region_calibration(
         "tol": tol,
         "min_rel_contrast": min_rel_contrast,
         "batch_size": batch_size,
-        "mask": mask,
+        "subset": subset,
         "channels": channels,
         "span": span,
         "q_thres": q_thres,

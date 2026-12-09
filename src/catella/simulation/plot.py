@@ -183,9 +183,9 @@ def _check_edata(dataset, plot_edata):
         )
 
 
-def _dataset_keeps(dataset, regions, mask):
+def _dataset_keeps(dataset, regions, subset):
     """
-    Keep flags of `mask` per region of `dataset`, with empty regions
+    Keep flags of `subset` per region of `dataset`, with empty regions
     left out.
 
     Parameters
@@ -194,45 +194,45 @@ def _dataset_keeps(dataset, regions, mask):
         The plotted dataset.
     regions : list of str
         The regions to plot.
-    mask : str or None
-        The mask name; None keeps every molecule.
+    subset : str or None
+        The subset name; None keeps every molecule.
 
     Returns
     -------
     dict of str to np.ndarray or None
-        Region -> bool flags (None without `mask`), in the order of
+        Region -> bool flags (None without `subset`), in the order of
         `regions`.
 
     Raises
     ------
     KeyError
-        If some region has no mask named `mask`.
+        If some region has no subset named `subset`.
     ValueError
-        If `mask` keeps no molecule in any region.
+        If `subset` keeps no molecule in any region.
 
     Warns
     -----
     UserWarning
         If regions are left out for having no kept molecule.
     """
-    if mask is None:
+    if subset is None:
         return dict.fromkeys(regions)
-    key = f"test_{mask}"
+    key = f"test_{subset}"
     missing = [r for r in regions if key not in dataset.subsets[r]]
     if missing:
         raise KeyError(
-            f"mask '{mask}' not found for regions {missing}; set "
+            f"subset '{subset}' not found for regions {missing}; set "
             f"dataset.subsets[region]['{key}'] (e.g. from exp.subsets), "
-            "or pass mask=None"
+            "or pass subset=None"
         )
     keeps = {r: dataset.subsets[r][key] for r in regions}
     empty = [r for r in regions if not keeps[r].any()]
     if len(empty) == len(regions):
         raise ValueError(
-            f"no molecules kept by '{mask}' in any of regions {empty}"
+            f"no molecules kept by '{subset}' in any of regions {empty}"
         )
     if empty:
-        _warn(f"no molecules kept by '{mask}' in regions {empty}; skipped")
+        _warn(f"no molecules kept by '{subset}' in regions {empty}; skipped")
     return {r: k for r, k in keeps.items() if r not in empty}
 
 
@@ -768,7 +768,7 @@ class SimPlot:
         regions: str | Iterable[str],
         name: str | None = None,
         mols: Iterable[int] | dict | None = None,
-        mask: str | None = None,
+        subset: str | None = None,
         run: int | None = None,
         time: int | None = None,
         max_rows: int | None = None,
@@ -816,12 +816,12 @@ class SimPlot:
             Molecules to show, in this order (all if None). The y-axis
             counts rows, not molecule indices. With several regions, a
             dict keyed by region (regions not in it show all molecules).
-        mask : str, optional
-            Name of a mask in `dataset.subsets` (stored as
-            `f"test_{mask}"`); molecules it drops are left out, after
+        subset : str, optional
+            Name of a subset in `dataset.subsets` (stored as
+            `f"test_{subset}"`); molecules it drops are left out, after
             any `link_mat` ordering and before `max_rows`, so the mean,
             energy and `exp` overlay cover the kept molecules only. A
-            region whose mask keeps no molecule is skipped with a
+            region whose subset keeps no molecule is skipped with a
             warning.
         run : int, optional
             MCMC run or TM sample to show; 0 if None. Only used if
@@ -864,7 +864,7 @@ class SimPlot:
         dendro : bool, optional
             Whether to draw the dendrogram of `link_mat`. If False, the
             rows are still put in its leaf order. None (default) draws
-            it unless `mask` is given.
+            it unless `subset` is given.
         sharex : bool, default False
             If True, all panels span the length of the longest region,
             so they share one bp scale. If False, each panel spans its
@@ -911,13 +911,13 @@ class SimPlot:
             for a region, if `coords` does not match a region (see
             `plot_samples`), or for invalid arguments of
             `SimAnalysis.extract_config`, if `dendro` is True with
-            `mask` and `link_mat`, or if `mask` keeps no molecule in
+            `subset` and `link_mat`, or if `subset` keeps no molecule in
             any region or none of `mols`. With `exp`, also if
             `meth_thres` or `overlay_alpha` is not in [0, 1], if rows
             would be merged with "mean" or "max", or for invalid
             arguments of `SimAnalysis.extract_meth_occup`.
         KeyError
-            If no calls are stored under `name` for a region, if `mask`
+            If no calls are stored under `name` for a region, if `subset`
             is not found for a region, or, with `exp`, as in
             `SimAnalysis.extract_meth_occup`.
         IndexError
@@ -928,7 +928,7 @@ class SimPlot:
         UserWarning
             If rendering the plot is estimated to need more than 1 GB of
             memory (pass `max_rows` or `mols` to reduce it), if more
-            than 10 regions are plotted in one figure, or if `mask`
+            than 10 regions are plotted in one figure, or if `subset`
             skips regions.
 
         Notes
@@ -938,13 +938,13 @@ class SimPlot:
         colorbar of the occupied share is shown if any panel is merged
         with "mean"; 0/1 panels then use its ends.
         """
-        dendro = _resolve_dendro(dendro, mask, link_mat)
+        dendro = _resolve_dendro(dendro, subset, link_mat)
         regions = _region_list(regions)
         mols = {
             r: None if m is None else [int(i) for i in m]
             for r, m in _per_region(mols, regions, "mols").items()
         }
-        keeps = _dataset_keeps(dataset, regions, mask)
+        keeps = _dataset_keeps(dataset, regions, subset)
         regions = list(keeps)
         if isinstance(link_mat, str):
             link_mat = _stored_link_mat(dataset.analysis, link_mat, regions)
@@ -992,7 +992,7 @@ class SimPlot:
                 link_mat=link_mat[region],
                 meth=meth,
                 keep=keeps[region],
-                mask=mask,
+                subset=subset,
             )
             for region in regions
         ]
@@ -1060,14 +1060,14 @@ class SimPlot:
         link_mat,
         meth=None,
         keep=None,
-        mask=None,
+        subset=None,
     ):
         """
         Read the footprints of one region for `plot_config`.
 
         `meth` holds the `exp`, `prob_name`, `sites` and `meth_thres` of
         the methylation overlay, or is None for no overlay. `keep` (the
-        flags of mask `mask`, or None) removes molecules after the leaf
+        flags of `subset`, or None) removes molecules after the leaf
         order.
 
         Returns
@@ -1090,7 +1090,8 @@ class SimPlot:
             link_mat, order = _leaf_order(link_mat, len(mol_ids), mols)
             mol_ids = [int(m) for m in order]
         if keep is not None:
-            mol_ids = [int(m) for m in _kept_ids(keep, mol_ids, region, mask)]
+            kept = _kept_ids(keep, mol_ids, region, subset)
+            mol_ids = [int(m) for m in kept]
         ntotal = len(mol_ids)
         if (
             meth is not None
@@ -1348,7 +1349,7 @@ class SimPlot:
         time: int | None = None,
         occup_name: str = "occup",
         mols: Iterable[int] | dict | None = None,
-        mask: str | None = None,
+        subset: str | None = None,
         cmap: str | None = None,
         out_file: str | Path | None = None,
         plot_mean: bool = False,
@@ -1389,15 +1390,15 @@ class SimPlot:
         mols : iterable of int or dict, optional
             Molecule indices to display, restricting the heatmap (and,
             if `plot_edata` is True, the sequence-energy average) to
-            this subset. If None (default), all molecules are shown.
-            The y-axis reflects positions within this subset (0..n),
+            these molecules. If None (default), all molecules are
+            shown. The y-axis reflects positions among them (0..n),
             not the original molecule indices. With several regions, a
             dict keyed by region (regions not in it show all molecules).
-        mask : str, optional
-            Name of a mask in `dataset.subsets` (stored as
-            `f"test_{mask}"`); molecules it drops are left out, after
+        subset : str, optional
+            Name of a subset in `dataset.subsets` (stored as
+            `f"test_{subset}"`); molecules it drops are left out, after
             any `link_mat` ordering, so the mean, energy and `exp`
-            overlay cover the kept molecules only. A region whose mask
+            overlay cover the kept molecules only. A region whose subset
             keeps no molecule is skipped with a warning.
         cmap : str, optional
             Matplotlib colormap name to use for this plot. If None,
@@ -1424,7 +1425,7 @@ class SimPlot:
         dendro : bool, optional
             Whether to draw the dendrogram of `link_mat`. If False, the
             rows are still put in its leaf order. None (default) draws
-            it unless `mask` is given.
+            it unless `subset` is given.
         sharex : bool, default False
             If True, all panels span the length of the longest region,
             so they share one bp scale. If False, each panel spans its
@@ -1467,30 +1468,30 @@ class SimPlot:
             combined with `mols` or does not match the number of
             molecules, if no linkage is stored under a str `link_mat`
             for a region, if `coords` does not match a region (see
-            `plot_samples`), if `dendro` is True with `mask` and
-            `link_mat`, or if `mask` keeps no molecule in any region or
+            `plot_samples`), if `dendro` is True with `subset` and
+            `link_mat`, or if `subset` keeps no molecule in any region or
             none of `mols`. With `exp`, also if `meth_thres` or
             `overlay_alpha` is not in [0, 1], or for invalid arguments
             of `SimAnalysis.extract_meth_occup`.
         KeyError
-            If `mask` is not found for a region, or, with `exp`, as in
+            If `subset` is not found for a region, or, with `exp`, as in
             `SimAnalysis.extract_meth_occup`.
 
         Warns
         -----
         UserWarning
             If rendering the plot is estimated to need more than 1 GB of
-            memory (pass `mols` to plot a subset), if more than 10
-            regions are plotted in one figure, or if `mask` skips
+            memory (pass `mols` to plot fewer molecules), if more than 10
+            regions are plotted in one figure, or if `subset` skips
             regions.
         """
-        dendro = _resolve_dendro(dendro, mask, link_mat)
+        dendro = _resolve_dendro(dendro, subset, link_mat)
         regions = _region_list(regions)
         mols = {
             r: None if m is None else list(m)
             for r, m in _per_region(mols, regions, "mols").items()
         }
-        keeps = _dataset_keeps(dataset, regions, mask)
+        keeps = _dataset_keeps(dataset, regions, subset)
         regions = list(keeps)
         if isinstance(link_mat, str):
             link_mat = _stored_link_mat(dataset.analysis, link_mat, regions)
@@ -1513,7 +1514,7 @@ class SimPlot:
                 for r in regions
             ),
             max(dataset.nbp[r] for r in regions),
-            "consider passing 'mols' to plot a subset",
+            "consider passing 'mols' to plot fewer molecules",
         )
         show_dendro = dendro and any(link_mat[r] is not None for r in regions)
         extra_rows = [
@@ -1554,7 +1555,7 @@ class SimPlot:
                 meth=meth,
                 overlay_alpha=overlay_alpha,
                 keep=keeps[region],
-                mask=mask,
+                subset=subset,
             )
             missing = missing or region_missing
         if meth is None:
@@ -1582,7 +1583,7 @@ class SimPlot:
         meth=None,
         overlay_alpha=0.35,
         keep=None,
-        mask=None,
+        subset=None,
     ):
         """
         Draw the occupancy of one region into the axes of `panel`
@@ -1592,8 +1593,8 @@ class SimPlot:
         `meth` holds the `exp`, `prob_name`, `sites` and `meth_thres` of
         the methylation overlay, or is None for no overlay; with it, the
         calls are drawn under the occupancy, which is drawn at opacity
-        `overlay_alpha` times the occupancy. `keep` (the flags of mask
-        `mask`, or None) removes molecules after the leaf order.
+        `overlay_alpha` times the occupancy. `keep` (the flags of
+        `subset`, or None) removes molecules after the leaf order.
 
         Returns
         -------
@@ -1622,7 +1623,7 @@ class SimPlot:
         if link_mat is not None:
             link_mat, ids = _leaf_order(link_mat, occup.shape[0], ids)
         if keep is not None:
-            ids = _kept_ids(keep, ids, region, mask)
+            ids = _kept_ids(keep, ids, region, subset)
         if ids is not None:
             occup = np.asarray(occup)[ids]
         mol_ids = (

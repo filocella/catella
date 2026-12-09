@@ -198,7 +198,7 @@ def _accumulate_eta_source(
     theta_acc,
     informative,
     batch_size,
-    mask,
+    subset,
     stats,
     max_lag,
     channels,
@@ -230,7 +230,7 @@ def _accumulate_eta_source(
         From `_region_calibration` (see `_strand_assay_masks`).
     batch_size : int
         Number of molecules processed per batch.
-    mask : str or None
+    subset : str or None
         Forwarded to `_iter_read_sites`.
     stats : dict
         Per-channel accumulators, updated in place. Both strands'
@@ -255,7 +255,7 @@ def _accumulate_eta_source(
         ctx,
         assay,
         batch_size=batch_size,
-        mask=mask,
+        subset=subset,
         span=span,
         q_thres=q_thres,
     )
@@ -330,7 +330,7 @@ def _estimate_channel_eta(exp, regions, calib_kwargs, channels, *, max_lag):
             "meth" if has_controls else "test",
             *calib,
             calib_kwargs["batch_size"],
-            calib_kwargs["mask"],
+            calib_kwargs["subset"],
             stats,
             max_lag,
             channels,

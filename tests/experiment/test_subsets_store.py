@@ -154,17 +154,17 @@ class TestSaveLoad:
 
 
 class TestIsKeptFallback:
-    def test_source_without_mask_keeps_all(self, tmp_path):
+    def test_source_without_subset_keeps_all(self, tmp_path):
         exp = _load(tmp_path)
         exp.subsets["chr1"]["test_kept"] = [True, False, True, True]
         got = exp.is_kept("chr1", which="unmeth")
         assert got.tolist() == [True, True]
         exp.close()
 
-    def test_region_without_mask_raises(self, tmp_path):
+    def test_region_without_subset_raises(self, tmp_path):
         exp = _load(tmp_path)
         exp.subsets["chr1"]["test_kept"] = [True, False, True, True]
-        with pytest.raises(KeyError, match="mask 'kept' not found"):
+        with pytest.raises(KeyError, match="subset 'kept' not found"):
             exp.is_kept("chr2")
         exp.close()
 

@@ -1468,7 +1468,7 @@ class SimDataset:
         The molecules that were not simulated for lack of data.
 
         A molecule has no data if it spans no base pair (see
-        `spanned`), e.g. a molecule masked by `filter_dropout`. Such
+        `spanned`), e.g. a molecule dropped by `filter_dropout`. Such
         molecules have no raw files, and their analysis results are nan.
 
         Returns

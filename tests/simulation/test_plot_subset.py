@@ -1,4 +1,4 @@
-# test_plot_mask.py
+# test_plot_subset.py
 
 from types import SimpleNamespace
 
@@ -54,11 +54,11 @@ class TestDatasetKeeps:
     def _stub(self, subsets):
         return SimpleNamespace(subsets=subsets)
 
-    def test_no_mask_keeps_all_regions(self):
+    def test_no_subset_keeps_all_regions(self):
         got = _dataset_keeps(self._stub({}), ["a", "b"], None)
         assert got == {"a": None, "b": None}
 
-    def test_missing_mask_lists_regions(self):
+    def test_missing_subset_lists_regions(self):
         stub = self._stub({"a": {"test_kept": np.array([True])}, "b": {}})
         with pytest.raises(KeyError, match=r"\['b'\]"):
             _dataset_keeps(stub, ["a", "b"], "kept")
@@ -86,7 +86,7 @@ class TestPlotOccup:
         link = _link()
         _, order = _leaf_order(link, NMOL)
         fig = catella.plot_occup(
-            dataset, regions="chr1", link_mat=link, mask="kept", show=False
+            dataset, regions="chr1", link_mat=link, subset="kept", show=False
         )
         ids = [int(i) for i in order if KEEP[i]]
         full = dataset.analysis["chr1"]["occup"].to_numpy()
@@ -95,15 +95,15 @@ class TestPlotOccup:
     def test_rows_removed_without_linkage(self, tmp_path):
         dataset = _dataset(tmp_path)
         fig = catella.plot_occup(
-            dataset, regions="chr1", mask="kept", show=False
+            dataset, regions="chr1", subset="kept", show=False
         )
         full = dataset.analysis["chr1"]["occup"].to_numpy()
         np.testing.assert_array_equal(_heatmap(fig), full[np.array(KEEP)])
 
-    def test_mols_and_mask_intersected(self, tmp_path):
+    def test_mols_and_subset_intersected(self, tmp_path):
         dataset = _dataset(tmp_path)
         fig = catella.plot_occup(
-            dataset, regions="chr1", mols=[1, 2, 5], mask="kept", show=False
+            dataset, regions="chr1", mols=[1, 2, 5], subset="kept", show=False
         )
         full = dataset.analysis["chr1"]["occup"].to_numpy()
         np.testing.assert_array_equal(_heatmap(fig), full[[2, 5]])
@@ -112,38 +112,38 @@ class TestPlotOccup:
         dataset = _dataset(tmp_path)
         with pytest.raises(ValueError, match="no molecules left"):
             catella.plot_occup(
-                dataset, regions="chr1", mols=[1, 4], mask="kept", show=False
+                dataset, regions="chr1", mols=[1, 4], subset="kept", show=False
             )
 
-    def test_missing_mask_raises(self, tmp_path):
+    def test_missing_subset_raises(self, tmp_path):
         dataset = _dataset(tmp_path)
         with pytest.raises(KeyError, match="'other' not found"):
             catella.plot_occup(
-                dataset, regions="chr1", mask="other", show=False
+                dataset, regions="chr1", subset="other", show=False
             )
 
-    def test_dendro_with_mask_and_link_raises(self, tmp_path):
+    def test_dendro_with_subset_and_link_raises(self, tmp_path):
         dataset = _dataset(tmp_path)
         with pytest.raises(ValueError, match="dendro=False"):
             catella.plot_occup(
                 dataset,
                 regions="chr1",
                 link_mat=_link(),
-                mask="kept",
+                subset="kept",
                 dendro=True,
                 show=False,
             )
 
-    def test_no_dendrogram_by_default_with_mask(self, tmp_path):
+    def test_no_dendrogram_by_default_with_subset(self, tmp_path):
         dataset = _dataset(tmp_path)
-        masked = catella.plot_occup(
-            dataset, regions="chr1", link_mat=_link(), mask="kept",
+        kept = catella.plot_occup(
+            dataset, regions="chr1", link_mat=_link(), subset="kept",
             show=False,
         )
         full = catella.plot_occup(
             dataset, regions="chr1", link_mat=_link(), show=False
         )
-        assert len(masked.axes) < len(full.axes)
+        assert len(kept.axes) < len(full.axes)
 
 
 def _spy_config(monkeypatch):
@@ -162,7 +162,7 @@ class TestPlotConfig:
     def test_reads_kept_molecules(self, tmp_path, monkeypatch):
         dataset = _dataset(tmp_path)
         seen = _spy_config(monkeypatch)
-        got = _panel(dataset, keep=np.array(KEEP), mask="kept")
+        got = _panel(dataset, keep=np.array(KEEP), subset="kept")
         assert seen["mols"] == [0, 2, 3, 5]
         assert got["matrix"].shape[0] == 4
         calls = np.where(got["matrix"] < 0, np.nan, got["matrix"])
@@ -173,23 +173,23 @@ class TestPlotConfig:
         link = _link(seed=1)
         _, order = _leaf_order(link, NMOL)
         seen = _spy_config(monkeypatch)
-        _panel(dataset, link_mat=link, keep=np.array(KEEP), mask="kept")
+        _panel(dataset, link_mat=link, keep=np.array(KEEP), subset="kept")
         assert seen["mols"] == [int(i) for i in order if KEEP[i]]
 
-    def test_stride_after_mask(self, tmp_path, monkeypatch):
+    def test_stride_after_subset(self, tmp_path, monkeypatch):
         dataset = _dataset(tmp_path)
         seen = _spy_config(monkeypatch)
-        _panel(dataset, max_rows=2, keep=np.array(KEEP), mask="kept")
+        _panel(dataset, max_rows=2, keep=np.array(KEEP), subset="kept")
         assert seen["mols"] == [0, 3]
 
-    def test_api_with_stored_linkage_and_mask(self, tmp_path):
+    def test_api_with_stored_linkage_and_subset(self, tmp_path):
         dataset = _dataset(tmp_path)
         dataset.analysis["chr1"]["occup_linkage"] = pd.DataFrame(_link())
         fig = catella.plot_config(
             dataset,
             regions="chr1",
             link_mat="occup_linkage",
-            mask="kept",
+            subset="kept",
             show=False,
         )
         assert _heatmap(fig).shape[0] == sum(KEEP)

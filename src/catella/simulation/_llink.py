@@ -170,7 +170,7 @@ def _llink_evidence(
     max_nmol=None,
     seed=None,
     batch_size=20000,
-    mask=None,
+    subset=None,
     nworker=1,
     fill_nan=None,
     occupy_read_ends=True,
@@ -202,11 +202,11 @@ def _llink_evidence(
         Seed for the random sample of `max_nmol`.
     batch_size : int, default 20000
         Number of molecules read (and held in memory) per batch.
-    mask : str, optional
+    subset : str, optional
         If given, excludes molecules dropped by
-        `filter_dropout(mask=mask)` on the "test" source. Checked on
-        every region before any work; a region whose mask keeps no
-        molecule is skipped with a warning.
+        `filter_dropout(subset=subset)` on the "test" source. Checked
+        on every region before any work; a region whose subset keeps
+        no molecule is skipped with a warning.
     nworker : int, default 1
         Number of parallel processes to spawn. The result does not
         depend on it.
@@ -234,7 +234,7 @@ def _llink_evidence(
     TypeError
         If `settings` is neither a path nor a SimSettings object.
     KeyError
-        If `prob_name` or the mask named `mask` is missing.
+        If `prob_name` or the subset named `subset` is missing.
     """
     settings = _resolve_settings(settings)
     candidates = _resolve_llinks(llinks)
@@ -253,16 +253,16 @@ def _llink_evidence(
         regions = exp.regions
     elif isinstance(regions, str):
         regions = (regions,)
-    if mask is not None:
-        regions = exp._mask_regions(regions, mask)
+    if subset is not None:
+        regions = exp._subset_regions(regions, subset)
 
     rng = np.random.default_rng(seed)
     selected = {}
     for region in regions:
         arr = _region_array(exp, region, prob_name)
         keep = None
-        if mask is not None:
-            keep = exp.is_kept(region, mask=mask)
+        if subset is not None:
+            keep = exp.is_kept(region, subset=subset)
         rows = _region_rows(
             arr,
             keep,

@@ -129,14 +129,14 @@ class TestSortByLinkage:
 
         assert "test_linkage" in exp.analysis["chr1"]
 
-    def test_experiment_dispatch_with_mask(self):
+    def test_experiment_dispatch_with_subset(self):
         exp = _make_experiment()
         keep = np.zeros(6, dtype=bool)
         keep[0] = True
         exp.subsets["chr1"]["test_drop"] = keep
 
         link_mats = catella.sort_by_linkage(
-            exp=exp, raw_which="test", mask="drop", fill_nan="mean"
+            exp=exp, raw_which="test", subset="drop", fill_nan="mean"
         )
 
         assert len(link_mats["chr1"]) == 5
@@ -156,10 +156,10 @@ class TestSortByLinkage:
                 exp=_make_experiment(), config_name="best_match"
             )
 
-    def test_mask_with_dataset_raises(self, tmp_path):
+    def test_subset_with_dataset_raises(self, tmp_path):
         dataset = _make_dataset(tmp_path)
         with pytest.raises(ValueError):
-            catella.sort_by_linkage(dataset=dataset, mask="drop")
+            catella.sort_by_linkage(dataset=dataset, subset="drop")
 
     def test_store_link_mat_false_skips_persistence(self, tmp_path):
         dataset = _make_dataset(tmp_path)
@@ -318,20 +318,20 @@ class TestPlotDropoutEcdf:
                 self._make(), regions="chr1", which="meth", show=False
             )
 
-    def test_mask_writes_figure(self, tmp_path):
+    def test_subset_writes_figure(self, tmp_path):
         exp = self._make()
         exp.subsets["chr1"]["test_kept"] = [True, False] * 3
         out_file = tmp_path / "ecdf.png"
         catella.plot_dropout_ecdf(
-            exp, regions="chr1", mask="kept", out_file=out_file,
+            exp, regions="chr1", subset="kept", out_file=out_file,
             show=False,
         )
         assert out_file.exists()
 
-    def test_missing_mask_raises(self):
-        with pytest.raises(KeyError, match="mask 'kept' not found"):
+    def test_missing_subset_raises(self):
+        with pytest.raises(KeyError, match="subset 'kept' not found"):
             catella.plot_dropout_ecdf(
-                self._make(), regions="chr1", mask="kept", show=False
+                self._make(), regions="chr1", subset="kept", show=False
             )
 
 
@@ -384,17 +384,17 @@ class TestComputeEmpiricalProb:
         catella.compute_empirical_prob(exp, lnuc=3)
         assert "meth_prob" in exp.analysis["chr1"]
 
-    def test_mask_excludes_dropped_molecules(self):
+    def test_subset_excludes_dropped_molecules(self):
         exp = _make_experiment(nmol=6, nbp=10, seed=3)
         keep = np.array([1, 0, 1, 0, 1, 0], dtype=np.int8)
         exp.subsets["chr1"]["test_kept"] = keep
 
         catella.compute_empirical_prob(
-            exp=exp, lnuc=3, mask="kept"
+            exp=exp, lnuc=3, subset="kept"
         )
 
         # Last lnuc-1 columns have no full window to summarize and
-        # are NaN regardless of masking; only check the filled columns.
+        # are NaN regardless of the subset; only check the filled columns.
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()[:, : 10 - 3 + 1]
         assert np.isnan(prob[keep == 0]).all()
         assert not np.isnan(prob[keep == 1]).any()
@@ -583,7 +583,7 @@ class TestEstimateStartTemp:
         )
         assert a == pytest.approx(b)
 
-    def test_mask_excludes_dropped_molecules(self):
+    def test_subset_excludes_dropped_molecules(self):
         exp = _make_experiment(nmol=6, nbp=4, seed=5)
         rng = np.random.default_rng(3)
         known = rng.uniform(0.4, 0.6, size=(6, 4))
@@ -592,26 +592,26 @@ class TestEstimateStartTemp:
         keep = np.array([0, 1, 1, 1, 1, 1], dtype=np.int8)
         exp.subsets["chr1"]["test_kept"] = keep
 
-        masked = catella.estimate_start_temp(
+        kept = catella.estimate_start_temp(
             exp,
             percentile=90.0,
             percentile_sample_size=100,
             seed=0,
-            mask="kept",
+            subset="kept",
         )
-        unmasked = catella.estimate_start_temp(
+        full = catella.estimate_start_temp(
             exp, percentile=90.0, percentile_sample_size=100, seed=0
         )
 
         expected = np.nanpercentile(np.abs(logit(known[keep == 1])), 90.0)
-        assert masked == pytest.approx(expected)
-        assert masked < unmasked
+        assert kept == pytest.approx(expected)
+        assert kept < full
 
-    def test_missing_mask_raises_key_error(self):
+    def test_missing_subset_raises_key_error(self):
         exp = _make_experiment(nmol=6, nbp=4, seed=5)
         exp.analysis["chr1"]["meth_prob"] = pd.DataFrame(np.full((6, 4), 0.5))
         with pytest.raises(KeyError):
-            catella.estimate_start_temp(exp, mask="missing")
+            catella.estimate_start_temp(exp, subset="missing")
 
     def test_nan_and_inf_logit_values_do_not_raise(self):
         exp = _make_experiment(nmol=4, nbp=3, seed=5)

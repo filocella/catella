@@ -362,7 +362,7 @@ def _dropout_fracs(cov, names):
     return frac, pooled
 
 
-def _apply_keep_mask(data, keep, batch_size=20000):
+def _nan_dropped_rows(data, keep, batch_size=20000):
     """
     Set rows for `keep=False` molecules entirely to NaN.
 
@@ -379,7 +379,7 @@ def _apply_keep_mask(data, keep, batch_size=20000):
     Returns
     -------
     pd.DataFrame, np.ndarray, or H5Array
-        `data` with masked-out rows set to NaN. `H5Array` is rewritten
+        `data` with dropped rows set to NaN. `H5Array` is rewritten
         on disk in place; `pd.DataFrame`/`np.ndarray` is copied (a
         `to_numpy()` result may be a read-only view).
     """

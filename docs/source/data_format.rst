@@ -280,14 +280,14 @@ read from: ``ref_mod_strand``, ``ref_strand``, ``colidx``, or
                                     molecule of <source>; True if kept
 
 Subsets (``exp.subsets[region]``, e.g. ``test_kept`` from
-``filter_dropout``) flag which molecules to keep; pass ``mask=<name>``
-to downstream steps to apply them.
+``filter_dropout``) flag which molecules to keep; pass
+``subset=<name>`` to downstream steps to apply them.
 
-``save(exp_file, mask=<name>, regions=[...])`` (either or both) writes
-a new file holding only the molecules the mask keeps (``mol_index``
-renumbered) of the given regions, with empty ``analysis``,
-``global_analysis`` and ``subsets`` groups and three more top-level
-attributes: ``filtered_from`` (the source file, or ``""``),
+``save(exp_file, subset=<name>, regions=[...])`` (either or both)
+writes a new file holding only the molecules the subset keeps
+(``mol_index`` renumbered) of the given regions, with empty
+``analysis``, ``global_analysis`` and ``subsets`` groups and three
+more top-level attributes:``filtered_from`` (the source file, or ``""``),
 ``filter_subset`` (the subset name, or ``""``), and ``filter_counts``
 (JSON, ``{region: {source: [nkept, nmol]}}`` over the saved regions;
 a control left out has ``nkept`` 0).
@@ -317,7 +317,7 @@ Common ``analysis[region]`` keys produced by the processing pipeline:
    * - ``meth_prob`` (or a user-chosen ``prob_name``)
      - Final normalized methylation probability matrix, ``(n_mol,
        nbp)``, values in ``[0, 1]`` (``NaN`` at un-computable trailing
-       positions or dropout-masked rows).
+       positions or rows dropped by ``subset``).
    * - ``<prob_name>_theta``
      - DataFrame, one row per bp position: ``pos`` (integer, the
        column index of the probability matrix; the folded coordinate
@@ -346,7 +346,7 @@ Common ``global_analysis`` keys:
    * - ``<smoothed_name>_params``
      - DataFrame (1 row): ``lwin`` (``lnuc`` in older files),
        ``nan_method``, ``fill_edge``,
-       ``mask``.
+       ``subset``.
    * - ``<prob_name>_eta``
      - DataFrame (1 row): ``eta_<channel>`` per selected channel
        (e.g. ``eta_A``, ``eta_GCH``, ``eta_HCG``, ``eta_GCG``, or
@@ -361,7 +361,7 @@ Common ``global_analysis`` keys:
        selected channel names), ``eta_max_lag``, ``nu`` and
        ``rho_leak`` (nan when fitted), ``min_rel_contrast``,
        ``lnuc``, ``lbin``, ``max_iters``, ``tol``, ``fill_edge``, ``norm_by_strand``,
-       ``mask``).
+       ``subset``).
    * - ``<prob_name>_calib``
      - DataFrame, one row per region (and, if ``norm_by_strand``,
        per strand, adding a ``strand`` column): ``region``,

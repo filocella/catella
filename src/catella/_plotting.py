@@ -86,7 +86,7 @@ def _leaf_order(link_mat, nrow, mols=None):
     nrow : int
         The number of rows (molecules) of the plotted data.
     mols : iterable of int, optional
-        The plot's molecule subset; must be None with a linkage, which
+        The molecules to plot; must be None with a linkage, which
         covers every molecule.
 
     Returns
@@ -116,7 +116,7 @@ def _leaf_order(link_mat, nrow, mols=None):
     return link_mat, order
 
 
-def _kept_ids(keep, ids, region, mask):
+def _kept_ids(keep, ids, region, subset):
     """
     Molecule ids of `ids` (all if None) that `keep` flags, in order.
 
@@ -128,8 +128,8 @@ def _kept_ids(keep, ids, region, mask):
         Molecule ids in display order (e.g. leaf order).
     region : str
         Region identifier, for the error message.
-    mask : str
-        The mask name, for the error message.
+    subset : str
+        The subset name, for the error message.
 
     Returns
     -------
@@ -147,26 +147,26 @@ def _kept_ids(keep, ids, region, mask):
     if not len(ids):
         raise ValueError(
             f"no molecules left to plot in region '{region}' after "
-            f"mask '{mask}'"
+            f"subset '{subset}'"
         )
     return ids
 
 
-def _resolve_dendro(dendro, mask, link_mat):
+def _resolve_dendro(dendro, subset, link_mat):
     """
-    Resolve `dendro`: None draws the dendrogram unless `mask` is given.
+    Resolve `dendro`: None draws the dendrogram unless `subset` is given.
 
     Raises
     ------
     ValueError
-        If `dendro` is True with both `mask` and `link_mat`.
+        If `dendro` is True with both `subset` and `link_mat`.
     """
     if dendro is None:
-        return mask is None
-    if dendro and mask is not None and link_mat is not None:
+        return subset is None
+    if dendro and subset is not None and link_mat is not None:
         raise ValueError(
-            "dendro cannot be combined with mask, as the dendrogram "
-            "would include the molecules the mask removes; pass "
+            "dendro cannot be combined with subset, as the dendrogram "
+            "would include the molecules the subset leaves out; pass "
             "dendro=False"
         )
     return dendro

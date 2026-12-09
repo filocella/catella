@@ -179,7 +179,7 @@ def compute_empirical_prob(
     batch_size: int = 20000,
     percentile_sample_size: int = 100000,
     seed: int | None = None,
-    mask: str | None = None,
+    subset: str | None = None,
     span: str = "full",
 ) -> MethPrintExperiment:
     """
@@ -232,15 +232,15 @@ def compute_empirical_prob(
     seed : int, optional
         Seed for the random number generator used for percentile
         subsampling.
-    mask : str, optional
+    subset : str, optional
         If given, molecules flagged as dropout by a prior
-        `filter_dropout(mask=mask)` call are excluded from
+        `filter_dropout(subset=subset)` call are excluded from
         both the smoothing step and the probability calculation, per
         source: set to all-NaN in the smoothed signal, and excluded
         (set to NaN) from the test signal, control-based normalization
         statistics, and the resulting probabilities. Checked on every
         region before any work (missing -> KeyError); a region whose
-        mask keeps no test molecule is skipped with a warning.
+        subset keeps no test molecule is skipped with a warning.
     span : {"full", "calls", "read"}, default "full"
         As in `compute_model_prob`: windows outside the span or inside
         a gap are nan.
@@ -264,7 +264,7 @@ def compute_empirical_prob(
         batch_size=batch_size,
         percentile_sample_size=percentile_sample_size,
         seed=seed,
-        mask=mask,
+        subset=subset,
         span=span,
     )
 
@@ -296,7 +296,7 @@ def compute_model_prob(
     norm_by_strand: bool = False,
     span: str = "full",
     batch_size: int = 20000,
-    mask: str | None = None,
+    subset: str | None = None,
 ) -> MethPrintExperiment:
     """
     Compute methylation probabilities via a calibrated log-odds model.
@@ -403,12 +403,12 @@ def compute_model_prob(
     batch_size : int, default 20000
         Number of molecules processed (and held in memory) per
         batch.
-    mask : str, optional
+    subset : str, optional
         If given, molecules flagged as dropout by a prior
-        `filter_dropout(mask=mask)` call are excluded from
+        `filter_dropout(subset=subset)` call are excluded from
         rate calibration, eta estimation, and the output, per source.
         Checked on every region before any work (missing -> KeyError);
-        a region whose mask keeps no test molecule is skipped with a
+        a region whose subset keeps no test molecule is skipped with a
         warning.
 
     Returns
@@ -467,7 +467,7 @@ def compute_model_prob(
         norm_by_strand=norm_by_strand,
         span=span,
         batch_size=batch_size,
-        mask=mask,
+        subset=subset,
     )
 
     # Save the results
@@ -486,7 +486,7 @@ def estimate_start_temp(
     batch_size: int = 20000,
     percentile_sample_size: int = 100000,
     seed: int | None = None,
-    mask: str | None = None,
+    subset: str | None = None,
 ) -> float:
     """
     Estimate a data-driven `SimSettings.start_temp` value.
@@ -518,10 +518,10 @@ def estimate_start_temp(
         `regions`, used to estimate the percentile.
     seed : int, optional
         Seed for the random number generator used for subsampling.
-    mask : str, optional
+    subset : str, optional
         If given, excludes molecules dropped by
-        `filter_dropout(mask=mask)` on the "test" source,
-        without modifying `exp`. A region whose mask keeps no test
+        `filter_dropout(subset=subset)` on the "test" source,
+        without modifying `exp`. A region whose subset keeps no test
         molecule is skipped with a warning.
 
     Returns
@@ -532,7 +532,7 @@ def estimate_start_temp(
     Raises
     ------
     KeyError
-        If `mask` is given but no matching mask is found for a
+        If `subset` is given but no matching subset is found for a
         region's "test" source.
     """
     manager = SimManager(verbose=False)
@@ -544,7 +544,7 @@ def estimate_start_temp(
         batch_size=batch_size,
         percentile_sample_size=percentile_sample_size,
         seed=seed,
-        mask=mask,
+        subset=subset,
     )
 
 
@@ -558,7 +558,7 @@ def estimate_llink(
     max_nmol: int | None = None,
     seed: int | None = None,
     batch_size: int = 20000,
-    mask: str | None = None,
+    subset: str | None = None,
     nworker: int = 1,
     llink_evid_name: str | None = None,
     fill_nan: str | float | None = None,
@@ -602,10 +602,10 @@ def estimate_llink(
         Seed for the random sample of `max_nmol`.
     batch_size : int, default 20000
         Number of molecules read (and held in memory) per batch.
-    mask : str, optional
+    subset : str, optional
         If given, excludes molecules dropped by
-        `filter_dropout(mask=mask)` on the "test" source,
-        without modifying `exp`. A region whose mask keeps no test
+        `filter_dropout(subset=subset)` on the "test" source,
+        without modifying `exp`. A region whose subset keeps no test
         molecule is skipped with a warning.
     nworker : int, default 1
         Number of parallel processes to spawn. The estimate does not
@@ -638,7 +638,7 @@ def estimate_llink(
     TypeError
         If `settings` is neither a path nor a SimSettings object.
     KeyError
-        If `prob_name` or the mask named `mask` is missing for a
+        If `prob_name` or the subset named `subset` is missing for a
         region.
 
     Warns
@@ -663,7 +663,7 @@ def estimate_llink(
         max_nmol=max_nmol,
         seed=seed,
         batch_size=batch_size,
-        mask=mask,
+        subset=subset,
         llink_evid_name=llink_evid_name,
         fill_nan=fill_nan,
         occupy_read_ends=occupy_read_ends,
@@ -680,7 +680,7 @@ def filter_dropout(
     thres_max: float = 1.0,
     unmapped_strand: str = "union",
     method: str = "separate",
-    mask: str = "kept",
+    subset: str = "kept",
     span: str = "full",
     drop_others: bool = False,
 ) -> None:
@@ -689,7 +689,7 @@ def filter_dropout(
 
     Thin wrapper around `MethPrintExperiment.filter_dropout`. To write
     a file without the dropped molecules, call
-    `exp.save(exp_file, mask=mask)` afterwards.
+    `exp.save(exp_file, subset=subset)` afterwards.
 
     Parameters
     ----------
@@ -703,7 +703,7 @@ def filter_dropout(
         `exp.mtase` label, or every assayed channel unmerged if both
         "GC" and "CG" are present.
     regions : str or list of str, optional
-        Subset of `exp.regions` to evaluate. None (default) evaluates
+        Regions of `exp.regions` to evaluate. None (default) evaluates
         every region.
     thres_min : float, default 0.0
         Min allowed no-signal fraction (per channel, or of the pooled
@@ -720,14 +720,14 @@ def filter_dropout(
         clear `thres_min`/`thres_max` per channel. "aggregate": site
         counts pooled across channels into one fraction first.
         Irrelevant for a single channel.
-    mask : str, default "kept"
-        Name of the mask, stored in `exp.subsets[region]` as
-        `f"{source}_{mask}"`.
+    subset : str, default "kept"
+        Name of the subset, stored in `exp.subsets[region]` as
+        `f"{source}_{subset}"`.
     span : {"full", "calls", "read"}, default "full"
         As in `compute_model_prob`; pass the same value.
     drop_others : bool, default False
-        If True, regions not in `regions` get a mask that drops every
-        molecule, so steps run with `mask` skip them. Needs `regions`.
+        If True, regions not in `regions` get a subset that drops every
+        molecule, so steps run with `subset` skip them. Needs `regions`.
 
     Raises
     ------
@@ -742,7 +742,7 @@ def filter_dropout(
         thres_max=thres_max,
         unmapped_strand=unmapped_strand,
         method=method,
-        mask=mask,
+        subset=subset,
         span=span,
         drop_others=drop_others,
     )
@@ -754,7 +754,7 @@ def qc(
     channels: str | list | None = None,
     regions: str | list | None = None,
     percentiles: float | list = (50,),
-    mask: str | None = None,
+    subset: str | None = None,
     batch_size: int = 20000,
     overwrite: bool = False,
     span: str = "full",
@@ -774,12 +774,12 @@ def qc(
         Channels to summarize, as in `compute_model_prob`. None uses
         every assayed channel, unmerged.
     regions : str or list of str, optional
-        Subset of `exp.regions`. None (default) uses all.
+        Regions of `exp.regions`. None (default) uses all.
     percentiles : float or list of float, default (50,)
         Dropout percentiles to report, each in [0, 100].
-    mask : str, optional
-        Mask from `filter_dropout(mask=...)`. Masked molecules
-        are left out of every column except `frac_masked_<src>`.
+    subset : str, optional
+        Subset from `filter_dropout(subset=...)`. Dropped molecules
+        are left out of every column except `frac_dropped_<src>`.
     batch_size : int, default 20000
         Molecules per batch when counting calls.
     overwrite : bool, default False
@@ -798,13 +798,13 @@ def qc(
     ValueError
         As in `MethPrintExperiment.qc`.
     KeyError
-        If `mask` is not found for some source.
+        If `subset` is not found for some source.
     """
     return exp.qc(
         channels=channels,
         regions=regions,
         percentiles=percentiles,
-        mask=mask,
+        subset=subset,
         batch_size=batch_size,
         overwrite=overwrite,
         span=span,
@@ -825,7 +825,7 @@ def plot_dropout_ecdf(
     fontsize: float | None = None,
     show: bool = True,
     span: str = "full",
-    mask: str | None = None,
+    subset: str | None = None,
 ):
     """
     Plot the empirical CDF of dropout rate per group.
@@ -866,9 +866,9 @@ def plot_dropout_ecdf(
         Whether to display the plot using `plt.show()`.
     span : {"full", "calls", "read"}, default "full"
         As in `filter_dropout`.
-    mask : str, optional
-        If given, only the molecules this mask keeps are plotted. A
-        region whose mask keeps no test molecule is left out with a
+    subset : str, optional
+        If given, only the molecules this subset keeps are plotted. A
+        region whose subset keeps no test molecule is left out with a
         warning.
 
     Returns
@@ -884,12 +884,12 @@ def plot_dropout_ecdf(
         unknown region or one with no matching entries in the result,
         or `split_by` is invalid.
     KeyError
-        If `mask` is given but not found for some region.
+        If `subset` is given but not found for some region.
     """
     regions = [regions] if isinstance(regions, str) else list(regions)
-    if mask is not None:
+    if subset is not None:
         regions = list(
-            exp._mask_regions(regions, mask, which=which or "test")
+            exp._subset_regions(regions, subset, which=which or "test")
         )
     fractions = exp.dropout_fractions(
         which=which,
@@ -897,7 +897,7 @@ def plot_dropout_ecdf(
         regions=regions,
         unmapped_strand=unmapped_strand,
         span=span,
-        mask=mask,
+        subset=subset,
     )
     methplot = _plotter(MethPlot, fontsize)
     return methplot.plot_dropout_ecdf(
@@ -961,7 +961,7 @@ def run(
         experiment (such as MNase-seq). If multiple regions are provided,
         this must be a mapping of {region_name: data}. Data can be NumPy
         arrays or Pandas DataFrames. Molecules that span no base pair
-        (e.g., masked by `filter_dropout`) have no data and are not
+        (e.g., dropped by `filter_dropout`) have no data and are not
         simulated; see `SimDataset.no_data`. Molecules that are nan at
         only some start positions are handled by `fill_nan`. Exactly one
         of `meth_prob` and `exp` must be given.
@@ -982,7 +982,7 @@ def run(
     seed : int, optional
         Seed for the random number generator to ensure reproducibility.
     mols : IndexType | Mapping[str, IndexType], default slice(None
-        Specific molecule indices to subset for the simulation.
+        Specific molecule indices to simulate.
     store_edata : bool, default True
         Whether to store the data energy of each molecule (derived from
         the methylation data) in the output dataset file.
@@ -1423,7 +1423,7 @@ def plot_config(
     regions: str | Iterable[str],
     name: str | None = None,
     mols: Iterable[int] | dict | None = None,
-    mask: str | None = None,
+    subset: str | None = None,
     run: int | None = None,
     time: int | None = None,
     max_rows: int | None = None,
@@ -1471,12 +1471,12 @@ def plot_config(
         Molecules to show, in this order (all if None). The y-axis counts
         rows, not molecule indices. With several regions, a dict keyed by
         region (regions not in it show all molecules).
-    mask : str, optional
-        Name of a mask in `dataset.subsets` (stored as `f"test_{mask}"`,
+    subset : str, optional
+        Name of a subset in `dataset.subsets` (stored as `f"test_{subset}"`,
         e.g. copied from `exp.subsets`); molecules it drops are left out,
         after any `link_mat` ordering and before `max_rows`, so the
         mean, energy and `exp` overlay cover the kept molecules only. A
-        region whose mask keeps no molecule is skipped with a warning.
+        region whose subset keeps no molecule is skipped with a warning.
     run : int, optional
         MCMC run or TM sample to show; 0 if None. Only used if `name` is
         None.
@@ -1517,7 +1517,7 @@ def plot_config(
     dendro : bool, optional
         Whether to draw the dendrogram of `link_mat`. If False, the rows
         are still put in its leaf order. None (default) draws it unless
-        `mask` is given; True with `mask` and `link_mat` raises.
+        `subset` is given; True with `subset` and `link_mat` raises.
     sharex : bool, default False
         If True, all panels span the length of the longest region, so they
         share one bp scale. If False, each panel spans its own region.
@@ -1569,13 +1569,13 @@ def plot_config(
         `link_mat` for a region, if `coords` does not match a region
         (missing, other `nbp`, no coordinates, or folded with `wrap`),
         for invalid arguments of `extract_config`, if `dendro` is True
-        with `mask` and `link_mat`, or if `mask` keeps no molecule in
+        with `subset` and `link_mat`, or if `subset` keeps no molecule in
         any region or none of `mols`. With `exp`, also if `meth_thres`
         or `overlay_alpha` is not in [0, 1], if rows would be merged
         with "mean" or "max", or for invalid arguments of
         `SimAnalysis.extract_meth_occup`.
     KeyError
-        If no calls are stored under `name` for a region, if `mask` is
+        If no calls are stored under `name` for a region, if `subset` is
         not found for a region, or, with `exp`, as in
         `SimAnalysis.extract_meth_occup`.
     IndexError
@@ -1586,7 +1586,7 @@ def plot_config(
     UserWarning
         If rendering the plot is estimated to need more than 1 GB of
         memory (pass `max_rows` or `mols` to reduce it), if more than
-        10 regions are plotted in one figure, or if `mask` skips
+        10 regions are plotted in one figure, or if `subset` skips
         regions.
     """
     return _plotter(SimPlot, fontsize).plot_config(
@@ -1594,7 +1594,7 @@ def plot_config(
         regions=regions,
         name=name,
         mols=mols,
-        mask=mask,
+        subset=subset,
         run=run,
         time=time,
         max_rows=max_rows,
@@ -1625,7 +1625,7 @@ def plot_occup(
     out_file: str | Path | None = None,
     occup_name: str = "occup",
     mols: Iterable[int] | dict | None = None,
-    mask: str | None = None,
+    subset: str | None = None,
     cmap: str | None = None,
     plot_mean: bool = False,
     plot_edata: bool = False,
@@ -1667,15 +1667,15 @@ def plot_occup(
         This should match the `occup_name` used by `compute_occup`.
     mols : iterable of int or dict, optional
         Molecule indices to display, restricting the heatmap (and, if
-        `plot_edata` is True, the sequence-energy average) to this
-        subset. If None (default), all molecules are shown. With several
+        `plot_edata` is True, the sequence-energy average) to these
+        molecules. If None (default), all molecules are shown. With several
         regions, a dict keyed by region (regions not in it show all
         molecules).
-    mask : str, optional
-        Name of a mask in `dataset.subsets` (stored as `f"test_{mask}"`,
+    subset : str, optional
+        Name of a subset in `dataset.subsets` (stored as `f"test_{subset}"`,
         e.g. copied from `exp.subsets`); molecules it drops are left out,
         after any `link_mat` ordering, so the mean, energy and `exp`
-        overlay cover the kept molecules only. A region whose mask keeps
+        overlay cover the kept molecules only. A region whose subset keeps
         no molecule is skipped with a warning.
     cmap : str, optional
         Matplotlib colormap name to use for this plot. If None, the
@@ -1699,7 +1699,7 @@ def plot_occup(
     dendro : bool, optional
         Whether to draw the dendrogram of `link_mat`. If False, the rows
         are still put in its leaf order. None (default) draws it unless
-        `mask` is given; True with `mask` and `link_mat` raises.
+        `subset` is given; True with `subset` and `link_mat` raises.
     sharex : bool, default False
         If True, all panels span the length of the longest region, so
         they share one bp scale. If False, each panel spans its own
@@ -1744,20 +1744,20 @@ def plot_occup(
         is provided for computation, if `mols` or `link_mat` is not a
         dict with several regions, if no linkage is stored under a str
         `link_mat` for a region, if `coords` does not match a region
-        (see `plot_config`), if `dendro` is True with `mask` and
-        `link_mat`, or if `mask` keeps no molecule in any region or none
+        (see `plot_config`), if `dendro` is True with `subset` and
+        `link_mat`, or if `subset` keeps no molecule in any region or none
         of `mols`. With `exp`, also if `meth_thres` or `overlay_alpha`
         is not in [0, 1], or for invalid arguments of
         `SimAnalysis.extract_meth_occup`.
     KeyError
-        If `mask` is not found for a region, or, with `exp`, as in
+        If `subset` is not found for a region, or, with `exp`, as in
         `SimAnalysis.extract_meth_occup`.
 
     Warns
     -----
     UserWarning
         If more than 10 regions are plotted in one figure, if rendering
-        is estimated to need more than 1 GB of memory, or if `mask`
+        is estimated to need more than 1 GB of memory, or if `subset`
         skips regions.
 
     Notes
@@ -1772,7 +1772,7 @@ def plot_occup(
         time=time,
         occup_name=occup_name,
         mols=mols,
-        mask=mask,
+        subset=subset,
         cmap=cmap,
         out_file=out_file,
         plot_mean=plot_mean,
@@ -1902,7 +1902,7 @@ def plot_meth(
     raw_which: str | None = None,
     data_name: str | None = None,
     mols: int | Sequence[int] | dict | None = None,
-    mask: str | None = None,
+    subset: str | None = None,
     emax: float | None = None,
     max_rows: int | None = None,
     downsample_how: str = "mean",
@@ -1952,7 +1952,7 @@ def plot_meth(
     raw_which : {"test", "unmeth", "meth"}, optional
         Which raw table to plot per region. Calls
         `exp.to_dense(region, which=raw_which, mols=mols,
-        mask=mask)` internally.
+        subset=subset)` internally.
     data_name : str, optional
         Key of a dense array to plot per region, read from
         `exp.analysis[region][data_name]` (e.g., "meth_prob").
@@ -1960,12 +1960,12 @@ def plot_meth(
         Molecule index/indices to include; only with `raw_which`. See
         `MethPrintExperiment.to_dense`. With several regions, a dict keyed
         by region (regions not in it show all molecules).
-    mask : str, optional
-        Name of a mask (see `MethPrintExperiment.subsets`); molecules it
+    subset : str, optional
+        Name of a subset (see `MethPrintExperiment.subsets`); molecules it
         drops are left out of the panels, after any `link_mat`
-        ordering. With `raw_which`, the mask of that source is used;
-        with `data_name`, the test mask, so the array must have one row
-        per test molecule. A region whose mask keeps no molecule is
+        ordering. With `raw_which`, the subset of that source is used;
+        with `data_name`, the test subset, so the array must have one row
+        per test molecule. A region whose subset keeps no molecule is
         skipped with a warning.
     emax : float, optional
         For "energy" only: clamp energy to [-emax, emax] (matching
@@ -2009,7 +2009,7 @@ def plot_meth(
     dendro : bool, optional
         Whether to draw the dendrogram of `link_mat`. If False, the rows
         are still put in its leaf order. None (default) draws it unless
-        `mask` is given; True with `mask` and `link_mat` raises.
+        `subset` is given; True with `subset` and `link_mat` raises.
     sharex : bool, default False
         If True, all panels span the widest region, so they share
         one bp scale. If False, each panel spans its own.
@@ -2041,10 +2041,10 @@ def plot_meth(
         If `value` is not "prob" or "energy"; if neither `data` nor
         `exp` and `regions` with exactly one of `raw_which`/`data_name`
         are given; if `data` is combined with any of `exp`/`regions`/
-        `raw_which`/`data_name`/`mols`/`mask`; if `mols` is given
+        `raw_which`/`data_name`/`mols`/`subset`; if `mols` is given
         without `raw_which`; if "energy" is combined with
         `raw_which`/`mols`; if `emax` is given with "prob"; for an
-        invalid `mask` or `dendro` (see `MethPlot.plot_meth_prob`); if
+        invalid `subset` or `dendro` (see `MethPlot.plot_meth_prob`); if
         `mols` or `link_mat` is not a dict with
         several regions; if a str `link_mat` is given with `data` or no
         linkage is stored under it for a region; or if `coords` is given
@@ -2052,14 +2052,14 @@ def plot_meth(
         (missing region, other `nbp`, no coordinates, or folded with
         `wrap`).
     KeyError
-        If `mask` is not found for some region.
+        If `subset` is not found for some region.
 
     Warns
     -----
     UserWarning
         If more than 10 regions are plotted in one figure, if
         rendering is estimated to need more than 1 GB of memory, or if
-        `mask` skips regions.
+        `subset` skips regions.
     """
     if value not in ("prob", "energy"):
         raise ValueError(f'value must be "prob" or "energy", got {value!r}')
@@ -2090,12 +2090,12 @@ def plot_meth(
             data,
             raw_which=raw_which,
             mols=mols,
-            mask=mask,
+            subset=subset,
             **kwargs,
         )
     if raw_which is not None or mols is not None:
         raise ValueError('value="energy" does not support raw_which or mols')
-    return methplot.plot_meth_energy(data, emax=emax, mask=mask, **kwargs)
+    return methplot.plot_meth_energy(data, emax=emax, subset=subset, **kwargs)
 
 
 def downsample(
@@ -2149,7 +2149,7 @@ def sort_by_linkage(
     data_name: str | None = None,
     config_name: str | None = None,
     raw_which: str | None = None,
-    mask: str | None = None,
+    subset: str | None = None,
     store_link_mat: bool = True,
     link_mat_name: str | None = None,
     metric: str = "euclidean",
@@ -2197,10 +2197,10 @@ def sort_by_linkage(
     raw_which : {"test", "meth", "unmeth"}, optional
         Only used with `exp`. If given, clusters raw long-form data
         instead of an `exp.analysis` entry.
-    mask : str, optional
+    subset : str, optional
         Only used with `exp` and `raw_which`. If given, molecules
-        flagged as dropout by a prior `filter_dropout(mask=
-        mask)` call are all-nan rows.
+        flagged as dropout by a prior `filter_dropout(subset=
+        subset)` call are all-nan rows.
     store_link_mat : bool, default True
         Whether to also persist each region's linkage matrix into
         `.analysis[region][link_mat_name]`.
@@ -2227,7 +2227,7 @@ def sort_by_linkage(
     Raises
     ------
     ValueError
-        If neither or both of `dataset`/`exp` are given, if `mask`
+        If neither or both of `dataset`/`exp` are given, if `subset`
         is given with `dataset` or `config_name` with `exp`, or if both
         `data_name` and `config_name` are given.
     """
@@ -2248,13 +2248,13 @@ def sort_by_linkage(
     if regions is not None:
         kwargs["regions"] = regions
     if dataset is not None:
-        if mask is not None:
-            raise ValueError("'mask' is only used with 'exp'")
+        if subset is not None:
+            raise ValueError("'subset' is only used with 'exp'")
         return SimAnalysis().sort_by_linkage(
             dataset=dataset, config_name=config_name, **kwargs
         )
     if raw_which is not None:
         kwargs["raw_which"] = raw_which
-    if mask is not None:
-        kwargs["mask"] = mask
+    if subset is not None:
+        kwargs["subset"] = subset
     return MethPrintAnalysis().sort_by_linkage(exp=exp, **kwargs)

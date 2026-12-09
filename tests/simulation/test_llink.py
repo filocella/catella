@@ -55,7 +55,7 @@ def _exp(arrays):
         _raw_data=raw,
     )
     exp.is_kept = partial(MethPrintExperiment.is_kept, exp)
-    exp._mask_regions = partial(MethPrintExperiment._mask_regions, exp)
+    exp._subset_regions = partial(MethPrintExperiment._subset_regions, exp)
     return exp
 
 
@@ -194,12 +194,12 @@ class TestEvidence:
                 fill_nan="median",
             )
 
-    def test_mask_excludes_molecules(self):
+    def test_subset_excludes_molecules(self):
         probs = _random_probs()
         exp = _exp({"c": probs})
         keep = np.array([True, False] * 4)
         exp.subsets["c"]["test_dm"] = keep
-        got = _llink_evidence(exp, _settings(), llinks=[5], mask="dm")
+        got = _llink_evidence(exp, _settings(), llinks=[5], subset="dm")
         want = _llink_evidence(
             _exp({"c": probs[keep]}), _settings(), llinks=[5]
         )
@@ -208,10 +208,10 @@ class TestEvidence:
             want["evidence"].iloc[0]
         )
 
-    def test_missing_mask_raises(self):
+    def test_missing_subset_raises(self):
         with pytest.raises(KeyError):
             _llink_evidence(
-                _exp({"c": _random_probs()}), _settings(), mask="dm"
+                _exp({"c": _random_probs()}), _settings(), subset="dm"
             )
 
     def test_missing_prob_name_raises(self):
