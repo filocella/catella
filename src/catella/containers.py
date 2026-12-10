@@ -7,15 +7,15 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from catella.h5_array import H5Array
+from catella.h5_array import _LABEL_SUFFIXES, H5Array
 
 
 class AnalysisMap(MutableMapping):
     """
     Analysis results of one region, or of all regions, keyed by name.
 
-    Values are checked when set. Saved with the owning experiment or
-    dataset and restored when it is loaded.
+    Keys and values are checked when set. Saved with the owning
+    experiment or dataset and restored when it is loaded.
 
     Parameters
     ----------
@@ -23,6 +23,12 @@ class AnalysisMap(MutableMapping):
         Initial entries.
     **kwargs
         More initial entries, by name.
+
+    Notes
+    -----
+    A key must be a str without "/" (which would nest HDF5 groups) and
+    must not end in "__index" or "__columns" (reserved for H5Array
+    labels).
     """
 
     def __init__(self, data: dict[str, Any] | None = None, **kwargs):
@@ -37,7 +43,7 @@ class AnalysisMap(MutableMapping):
         return self._data[key]
 
     def __setitem__(self, key: str, value: Any) -> None:
-        # Strict type enforcement
+        _check_analysis_key(key)
         if not isinstance(value, (pd.DataFrame, H5Array)):
             raise TypeError(
                 f"value for key '{key}' must be a pandas DataFrame or H5Array"
@@ -56,6 +62,28 @@ class AnalysisMap(MutableMapping):
     def __repr__(self) -> str:
         # Clean repr showing keys only (since DataFrames are huge)
         return f"{self.__class__.__name__}(keys={list(self._data.keys())})"
+
+
+def _check_analysis_key(key):
+    """
+    Check that `key` can name an analysis entry in an HDF5 file.
+
+    Raises
+    ------
+    TypeError
+        If `key` is not a str.
+    ValueError
+        If `key` contains "/" or ends in a label suffix of H5Array.
+    """
+    if not isinstance(key, str):
+        raise TypeError(f"key must be a str, got {type(key).__name__}")
+    if "/" in key:
+        raise ValueError(f"key '{key}' must not contain '/'")
+    if key.endswith(_LABEL_SUFFIXES):
+        raise ValueError(
+            f"key '{key}' must not end in '__index' or '__columns'; these "
+            "are reserved for H5Array labels"
+        )
 
 
 _SUBSET_SOURCES = ("test", "unmeth", "meth")
