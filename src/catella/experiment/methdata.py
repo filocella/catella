@@ -63,6 +63,7 @@ from catella.experiment._ingest import (
     _normalize_mtase,
     _read_chromsize,
     _read_coords,
+    _read_pool,
     _write_coords,
 )
 from catella.experiment._qc import _check_percentiles, _region_qc_rows
@@ -704,8 +705,8 @@ class MethPrintExperiment:
         data if requested, and splits signals by region into a
         staging HDF5 file that the returned experiment lazily loads
         (see `load`). If more than one of `test_file`/`unmeth_file`/
-        `meth_file` is given, each is read independently (see
-        `nworker`) and merged afterward.
+        `meth_file` is given, each is read independently and merged
+        afterward.
 
         Parameters
         ----------
@@ -779,9 +780,12 @@ class MethPrintExperiment:
             Maximum number of regions' raw data kept in memory at
             once by the returned experiment (forwarded to `load`).
         nworker : int, default 1
-            Maximum number of threads used to read test/unmeth/meth
-            files concurrently. Only relevant when more than one is
-            given; never changes the resulting data.
+            Number of processes reading each raw data file; files are
+            read one after another, each split into up to `nworker`
+            parts of at least 64 MB. Assumes each read's rows are
+            contiguous (as in modkit output; otherwise the file is
+            read in one process). Peak memory grows by about 1 GB per
+            process. Never changes the resulting data.
         min_gap : int or None, default 20
             Minimum net deletion (bp) inside a read recorded as an
             internal gap, a stretch the read did not measure (see
@@ -832,7 +836,7 @@ class MethPrintExperiment:
             has molecules but none with a kept call, or if a read
             has two calls of the same `mod_code` at one position, or
             if `balance_strand` is True and a molecule has calls on
-            both strands.
+            both strands, or if `nworker` is not a positive integer.
         TypeError
             If `regions` has an unsupported type or mixes names and
             tuples.
@@ -854,7 +858,9 @@ class MethPrintExperiment:
             mismatches over a reference A with `mtase` 'A'). Also if
             molecules are dropped for having no kept call (only
             canonical calls, or none accepted by `mtase`); these are
-            dropped before `max_nmol` sampling.
+            dropped before `max_nmol` sampling. Also if `nworker` is
+            above 1 and a file's rows of one read are not contiguous;
+            that file is then streamed in one process.
 
         Notes
         -----
@@ -870,6 +876,14 @@ class MethPrintExperiment:
         `min_gap` between consecutive rows marks the stretch between
         them as a gap.
         """
+        if (
+            isinstance(nworker, bool)
+            or not isinstance(nworker, Integral)
+            or nworker < 1
+        ):
+            raise ValueError(
+                f"nworker must be a positive integer, got {nworker!r}"
+            )
         if min_gap is not None and (
             isinstance(min_gap, bool)
             or not isinstance(min_gap, Integral)
@@ -959,7 +973,12 @@ class MethPrintExperiment:
         }
 
         try:
-            with h5py.File(tmp_file, "w") as h5stream:
+            with (
+                _read_pool(nworker, ingest_kwargs) as pool,
+                h5py.File(tmp_file, "w") as h5stream,
+            ):
+                ingest_kwargs["nworker"] = nworker
+                ingest_kwargs["pool"] = pool
                 graw = h5stream.create_group("raw_data")
                 h5stream.create_group("analysis")
                 h5stream.create_group("global_analysis")
@@ -981,7 +1000,7 @@ class MethPrintExperiment:
                         _keep_regions([found], sizes)
                 else:
                     ingested = _ingest_sources(
-                        files, nworker=nworker, seed=seed, **ingest_kwargs
+                        files, seed=seed, **ingest_kwargs
                     )
                     keep = None
                     if kind == "regions":

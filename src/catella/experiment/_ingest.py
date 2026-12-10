@@ -1,11 +1,13 @@
 # _ingest.py
 
+import contextlib
 import functools
 import itertools
 import math
+import multiprocessing as mp
 import os
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import h5py
@@ -89,6 +91,9 @@ _VALID_MTASE = {"A", "CG", "GC"}
 # Largest byte range of a raw data file parsed at once; bounds memory,
 # since pyarrow reads ahead the whole input it is given.
 _MAX_CHUNK_BYTES = 256 * 1024 * 1024
+
+# Smallest part of a raw data file worth a worker process of its own.
+_MIN_PART_BYTES = 64 * 1024 * 1024
 
 # File extension -> pyarrow compression codec, for _decompress_once.
 _COMPRESSION_EXTS = {
@@ -331,10 +336,11 @@ def _read_ranges(data_file, sep, mol_col, has_header, nchunk):
     return [(a, b) for a, b in itertools.pairwise(cuts) if a < b]
 
 
-def _bounded_ranges(data_file, sep, colidx, name_for):
+def _file_parts(data_file, sep, colidx, name_for, nworker=1):
     """
-    Byte ranges of at most about `_MAX_CHUNK_BYTES` covering the body
-    of a raw data file, cut at read starts (see `_read_ranges`).
+    Split the body of a raw data file into parts, one per worker, of
+    byte ranges of at most about `_MAX_CHUNK_BYTES`, cut at read starts
+    (see `_read_ranges`).
 
     Parameters
     ----------
@@ -347,18 +353,29 @@ def _bounded_ranges(data_file, sep, colidx, name_for):
         header row.
     name_for : dict of str to str
         As returned by `_resolve_modkit_schema`.
+    nworker : int, default 1
+        Maximum number of parts; a part has at least about
+        `_MIN_PART_BYTES`, so smaller files have fewer parts.
 
     Returns
     -------
-    list of (int, int)
-        As returned by `_read_ranges`.
+    list of list of (int, int)
+        The byte ranges of each part, in file order; concatenated, as
+        returned by `_read_ranges`.
     """
     if colidx is None:
         mol_col = _header_columns(data_file, sep).index(name_for["mol_id"])
     else:
         mol_col = colidx[0]
-    nchunk = max(1, math.ceil(os.path.getsize(data_file) / _MAX_CHUNK_BYTES))
-    return _read_ranges(data_file, sep, mol_col, colidx is None, nchunk)
+    size = os.path.getsize(data_file)
+    nparts = max(1, min(nworker, size // _MIN_PART_BYTES))
+    nchunk = max(1, math.ceil(size / _MAX_CHUNK_BYTES))
+    nchunk = math.ceil(nchunk / nparts) * nparts
+    ranges = _read_ranges(data_file, sep, mol_col, colidx is None, nchunk)
+    bounds = np.linspace(0, len(ranges), nparts + 1).round().astype(int)
+    return [
+        ranges[a:b] for a, b in itertools.pairwise(bounds.tolist()) if a < b
+    ]
 
 
 def _resolve_modkit_schema(data_file, sep, colidx):
@@ -1739,7 +1756,7 @@ def _stream_in_parts(
     labels_for=None,
     min_gap=None,
     source=None,
-    map_fn=map,
+    pool=None,
 ):
     """
     `_stream_rows_to_staging`, with the file streamed in parts (e.g., in
@@ -1754,9 +1771,11 @@ def _stream_in_parts(
         Byte ranges of each part, in file order (see `_read_ranges`).
     tmp_dir : str or pathlib.Path
         Directory for the private part files, removed when done.
-    map_fn : callable, default map
-        Called as `map_fn(func, part_paths, parts)` to stream the parts;
-        must return the results in order (e.g., `Executor.map`).
+    pool : concurrent.futures.Executor, optional
+        Pool from `_read_pool`, set up with the same `sep`,
+        `chunk_size`, `block_size`, `wrap`, `region_map`,
+        `chrom_sizes`, labels and `min_gap`, to stream the parts in
+        parallel. None streams them one after another in this process.
     Other parameters are as in `_stream_rows_to_staging`.
 
     Returns
@@ -1780,24 +1799,39 @@ def _stream_in_parts(
             fd, path = tempfile.mkstemp(suffix=".part.h5", dir=tmp_dir)
             os.close(fd)
             paths.append(path)
-        task = functools.partial(
-            _stream_part,
-            data_file=data_file,
-            header_names=header_names,
-            name_for=name_for,
-            sep=sep,
-            chunk_size=chunk_size,
-            block_size=block_size,
-            wrap=wrap,
-            mol_maps=mol_maps,
-            region_map=region_map,
-            src_maps=src_maps,
-            chrom_sizes=chrom_sizes,
-            labels_for=labels_for,
-            min_gap=min_gap,
-        )
+        if pool is None:
+            task = functools.partial(
+                _stream_part,
+                data_file=data_file,
+                header_names=header_names,
+                name_for=name_for,
+                sep=sep,
+                chunk_size=chunk_size,
+                block_size=block_size,
+                wrap=wrap,
+                mol_maps=mol_maps,
+                region_map=region_map,
+                src_maps=src_maps,
+                chrom_sizes=chrom_sizes,
+                labels_for=labels_for,
+                min_gap=min_gap,
+            )
+            part_states = map(task, paths, parts)
+        else:
+            file_args = {
+                "data_file": data_file,
+                "header_names": header_names,
+                "name_for": name_for,
+                "mol_maps": {
+                    r: {"index": m["index"]} for r, m in mol_maps.items()
+                },
+                "src_maps": src_maps,
+            }
+            part_states = pool.map(
+                _stream_part_task, itertools.repeat(file_args), paths, parts
+            )
         state = _StreamState(_new_trackers(wrap, min_gap, name_for, src_maps))
-        for part_state in map_fn(task, paths, parts):
+        for part_state in part_states:
             state.merge(part_state)
         for path in paths:
             with h5py.File(path, "r") as h5part:
@@ -1809,6 +1843,130 @@ def _stream_in_parts(
     return _finish_stream(
         state, chrom_sizes, data_file if source is None else source
     )
+
+
+def _make_labels_for(mtase, refseq_by_region, count_5hmc):
+    """
+    Cached region name -> labels (see `_region_labels`), or None
+    without `mtase`.
+    """
+    if mtase is None:
+        return None
+    refseqs = refseq_by_region or {}
+
+    @functools.cache
+    def labels_for(region):
+        return _region_labels(mtase, refseqs.get(region), count_5hmc)
+
+    return labels_for
+
+
+# Inputs shared by all tasks of a worker process, set by _init_reader
+_reader = {}
+
+
+def _reader_static(ingest_kwargs):
+    """
+    The inputs of `_ingest_into` that parts are read with, shared by
+    all files (see `_init_reader`).
+    """
+    keys = (
+        "sep",
+        "chunk_size",
+        "block_size",
+        "wrap",
+        "chrom_sizes",
+        "min_gap",
+        "mtase",
+        "refseq_by_region",
+        "count_5hmc",
+    )
+    static = {key: ingest_kwargs[key] for key in keys}
+    sizes, coords = ingest_kwargs["sizes"], ingest_kwargs["coords"]
+    static["region_map"] = _RegionMap([coords[r] for r in sizes])
+    return static
+
+
+def _init_reader(static):
+    """Set up a worker process of `_read_pool` with `static`."""
+    _reader.clear()
+    _reader.update(static)
+    _reader["labels_for"] = _make_labels_for(
+        static["mtase"], static["refseq_by_region"], static["count_5hmc"]
+    )
+
+
+def _scan_part_task(file_args, ranges):
+    """`_scan_chunk` over one part, in a worker of `_read_pool`."""
+    return _scan_chunk(
+        file_args["data_file"],
+        file_args["header_names"],
+        file_args["name_for"],
+        _reader["sep"],
+        _reader["chunk_size"],
+        _reader["block_size"],
+        _reader["region_map"],
+        chrom_sizes=_reader["chrom_sizes"],
+        extents=not _reader["wrap"],
+        labels_for=_reader["labels_for"],
+        ranges=ranges,
+        track_mols=True,
+    )
+
+
+def _stream_part_task(file_args, part_path, ranges):
+    """`_stream_part` over one part, in a worker of `_read_pool`."""
+    return _stream_part(
+        part_path,
+        ranges,
+        data_file=file_args["data_file"],
+        header_names=file_args["header_names"],
+        name_for=file_args["name_for"],
+        sep=_reader["sep"],
+        chunk_size=_reader["chunk_size"],
+        block_size=_reader["block_size"],
+        wrap=_reader["wrap"],
+        mol_maps=file_args["mol_maps"],
+        region_map=_reader["region_map"],
+        src_maps=file_args["src_maps"],
+        chrom_sizes=_reader["chrom_sizes"],
+        labels_for=_reader["labels_for"],
+        min_gap=_reader["min_gap"],
+    )
+
+
+@contextlib.contextmanager
+def _read_pool(nworker, ingest_kwargs):
+    """
+    Pool of spawned worker processes reading parts of raw data files.
+
+    Parameters
+    ----------
+    nworker : int
+        Number of worker processes.
+    ingest_kwargs : dict
+        Keyword arguments of `_ingest_into` shared by all files; those
+        the parts are read with are sent once to each worker.
+
+    Yields
+    ------
+    concurrent.futures.ProcessPoolExecutor or None
+        The pool, or None if `nworker` is 1. On exit, pending tasks are
+        cancelled and the workers stopped.
+    """
+    if nworker <= 1:
+        yield None
+        return
+    pool = ProcessPoolExecutor(
+        max_workers=nworker,
+        mp_context=mp.get_context("spawn"),
+        initializer=_init_reader,
+        initargs=(_reader_static(ingest_kwargs),),
+    )
+    try:
+        yield pool
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
 
 
 def _whole_bases(chunks):
@@ -2572,10 +2730,16 @@ def _ingest_into(
     chrom_sizes=None,
     min_overlap=0,
     count_5hmc=False,
+    nworker=1,
+    pool=None,
 ):
     """
     Resolve, scan, and stream one raw data file into the `raw_data`
     group of a staging HDF5 file.
+
+    With `pool`, a file of more than one part (see `_file_parts`) is
+    scanned and streamed in parallel, part by part; the result is the
+    same as when read in this process.
 
     Parameters
     ----------
@@ -2598,21 +2762,26 @@ def _ingest_into(
     chrom_sizes : dict of str to int, optional
         Reference chromosome -> length (bp), bounding rows; None
         bounds them below by 0 only.
+    nworker : int, default 1
+        Number of workers of `pool`.
+    pool : concurrent.futures.Executor, optional
+        Pool from `_read_pool` with the same other parameters; None
+        reads the file in this process.
     Other parameters are as in `MethPrintExperiment.load_raw`.
 
     Returns
     -------
     set of str
         Regions found in the file, already filtered to `sizes`.
+
+    Warns
+    -----
+    UserWarning
+        If the file is read in parts but some read's rows are not
+        contiguous; its rows are then streamed in this process.
     """
     region_map = _RegionMap([coords[r] for r in sizes])
-    labels_for = None
-    if mtase is not None:
-        refseqs = refseq_by_region or {}
-
-        @functools.cache
-        def labels_for(region):
-            return _region_labels(mtase, refseqs.get(region), count_5hmc)
+    labels_for = _make_labels_for(mtase, refseq_by_region, count_5hmc)
 
     print(f"Reading {data_file} ...")
     scratch_path = _decompress_once(data_file, tmp_dir)
@@ -2620,26 +2789,56 @@ def _ingest_into(
     try:
         header_names, name_for = _resolve_modkit_schema(read_path, sep, colidx)
         graw.attrs[f"{name}_strand_source"] = _strand_source(name_for, colidx)
-        ranges = _bounded_ranges(read_path, sep, colidx, name_for)
-        mol_maps = _scan_accepted_mols(
-            read_path,
-            header_names,
-            name_for,
-            sep,
-            chunk_size,
-            block_size,
-            max_nmol,
-            rng,
-            region_map,
-            balance_strand=balance_strand,
-            chrom_sizes=chrom_sizes,
-            extents=not wrap,
-            min_overlap=min_overlap,
-            mtase=mtase,
-            labels_for=labels_for,
-            source=data_file,
-            ranges=ranges,
+        parts = _file_parts(
+            read_path, sep, colidx, name_for, 1 if pool is None else nworker
         )
+        ranges = list(itertools.chain.from_iterable(parts))
+        if len(parts) > 1:
+            file_args = {
+                "data_file": read_path,
+                "header_names": header_names,
+                "name_for": name_for,
+            }
+            state, contiguous = _merge_scan(
+                pool.map(_scan_part_task, itertools.repeat(file_args), parts)
+            )
+            mol_maps = _finish_scan(
+                state,
+                data_file,
+                region_map,
+                max_nmol,
+                rng,
+                balance_strand=balance_strand,
+                extents=not wrap,
+                min_overlap=min_overlap,
+                mtase=mtase,
+            )
+            if not contiguous:
+                _warn(
+                    f"rows of some reads in {data_file} are not contiguous; "
+                    "streaming it in one process"
+                )
+                parts = [ranges]
+        else:
+            mol_maps = _scan_accepted_mols(
+                read_path,
+                header_names,
+                name_for,
+                sep,
+                chunk_size,
+                block_size,
+                max_nmol,
+                rng,
+                region_map,
+                balance_strand=balance_strand,
+                chrom_sizes=chrom_sizes,
+                extents=not wrap,
+                min_overlap=min_overlap,
+                mtase=mtase,
+                labels_for=labels_for,
+                source=data_file,
+                ranges=ranges,
+            )
         src_maps = _source_maps(mol_maps, region_map)
 
         dt = h5py.string_dtype(encoding="utf-8")
@@ -2670,7 +2869,7 @@ def _ingest_into(
             )
             gdatas[region] = gdata
 
-        gaps = _stream_rows_to_staging(
+        stream_args = (
             read_path,
             header_names,
             name_for,
@@ -2682,12 +2881,21 @@ def _ingest_into(
             appenders,
             region_map,
             src_maps,
-            chrom_sizes=chrom_sizes,
-            labels_for=labels_for,
-            min_gap=min_gap,
-            source=data_file,
-            ranges=ranges,
         )
+        stream_kwargs = {
+            "chrom_sizes": chrom_sizes,
+            "labels_for": labels_for,
+            "min_gap": min_gap,
+            "source": data_file,
+        }
+        if len(parts) > 1:
+            gaps = _stream_in_parts(
+                *stream_args, parts, tmp_dir, pool=pool, **stream_kwargs
+            )
+        else:
+            gaps = _stream_rows_to_staging(
+                *stream_args, ranges=ranges, **stream_kwargs
+            )
         if gaps_bed and not wrap:
             gaps = _apply_bed_gaps(
                 gaps,
@@ -2715,9 +2923,8 @@ def _ingest_file(name, data_file, *, tmp_dir, **kwargs):
     independent of any other source file.
 
     Used when more than one of `test_file`/`unmeth_file`/`meth_file`
-    is given to `MethPrintExperiment.load_raw`, so each file's read
-    can proceed with zero shared mutable state, whether called
-    sequentially or concurrently from a thread pool.
+    is given to `MethPrintExperiment.load_raw`; the private files are
+    merged afterward.
 
     Parameters
     ----------
@@ -2754,17 +2961,15 @@ def _ingest_file(name, data_file, *, tmp_dir, **kwargs):
     return name, regions, private_path
 
 
-def _ingest_sources(files, *, nworker, seed, **kwargs):
+def _ingest_sources(files, *, seed, **kwargs):
     """
-    Ingest several raw data files into private staging files, each
-    with an independent random number generator.
+    Ingest several raw data files, one after another, into private
+    staging files, each with an independent random number generator.
 
     Parameters
     ----------
     files : list of (str, str or pathlib.Path)
         `(name, data_file)` per source, test first.
-    nworker : int
-        Maximum number of threads reading files concurrently.
     seed : int or None
         Seed spawning one independent generator per file, used only
         if `kwargs["max_nmol"]` is not None.
@@ -2781,25 +2986,14 @@ def _ingest_sources(files, *, nworker, seed, **kwargs):
     else:
         children = np.random.SeedSequence(seed).spawn(len(files))
         rngs = [np.random.default_rng(child) for child in children]
-    tasks = [(name, f, rng) for (name, f), rng in zip(files, rngs)]
-
-    def ingest(task):
-        name, data_file, rng = task
+    results = []
+    for (name, data_file), rng in zip(files, rngs):
         with _deferred_warnings() as pending:
-            result = _ingest_file(name, data_file, rng=rng, **kwargs)
-        return result, pending
-
-    if nworker > 1:
-        workers = min(nworker, len(tasks))
-        with ThreadPoolExecutor(max_workers=workers) as executor:
-            done = list(executor.map(ingest, tasks))
-    else:
-        done = [ingest(task) for task in tasks]
-    # Re-issued in file order, attributed to the caller
-    for _, pending in done:
+            results.append(_ingest_file(name, data_file, rng=rng, **kwargs))
+        # Re-issued attributed to the caller
         for message, category in pending:
             _warn(message, category)
-    return [result for result, _ in done]
+    return results
 
 
 def _keep_regions(found, requested):

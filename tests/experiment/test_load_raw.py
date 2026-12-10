@@ -1,7 +1,9 @@
 # test_load_raw.py
 
+import contextlib
 import gzip
 import warnings
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import h5py
@@ -2630,3 +2632,182 @@ class TestBoundedRanges:
             self._load(data_file, chromsize, 200)
         assert seen
         assert all(len(ranges) > 3 for ranges in seen)
+
+
+@contextlib.contextmanager
+def _inline_pool(nworker, ingest_kwargs):
+    from catella.experiment import _ingest
+
+    _ingest._init_reader(_ingest._reader_static(ingest_kwargs))
+    yield SimpleNamespace(map=map)
+
+
+def _load_parted(chromsize, data_file, nworker, *, inline=True, **kwargs):
+    from catella.experiment import _ingest
+
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(patch.object(_ingest, "_MAX_CHUNK_BYTES", 200))
+        stack.enter_context(patch.object(_ingest, "_MIN_PART_BYTES", 1))
+        if inline:
+            stack.enter_context(
+                patch(
+                    "catella.experiment.methdata._read_pool", _inline_pool
+                )
+            )
+        spy = stack.enter_context(
+            patch.object(
+                _ingest, "_stream_in_parts", wraps=_ingest._stream_in_parts
+            )
+        )
+        record = stack.enter_context(warnings.catch_warnings(record=True))
+        warnings.simplefilter("always")
+        exp = MethPrintExperiment.load_raw(
+            chromsize=chromsize, test_file=data_file, nworker=nworker, **kwargs
+        )
+    snap = _raw_snapshot(exp, sorted(exp.regions))
+    extra = {}
+    for region in sorted(exp.regions):
+        src = exp.raw[region].test
+        extra[region] = (
+            None if src.gaps is None else src.gaps.tolist(),
+            None if src.gap_offset is None else src.gap_offset.tolist(),
+            None if src.mol_start is None else src.mol_start.tolist(),
+            None if src.mol_end is None else src.mol_end.tolist(),
+            list(src.mol_strand),
+        )
+    exp.close()
+    messages = [str(w.message) for w in record]
+    return snap, extra, messages, spy.call_count
+
+
+class TestPartedReading:
+    def _files(self, tmp_path, rows=None, header=_GAP_HEADER):
+        return _extent_setup(
+            tmp_path,
+            _ranged_rows(24) if rows is None else rows,
+            header=header,
+            sizes={"chr1": 400, "chr2": 300},
+        )
+
+    def _assert_same(self, chromsize, data_file, nfile=1, **kwargs):
+        serial = _load_parted(chromsize, data_file, 1, **kwargs)
+        parted = _load_parted(chromsize, data_file, 3, **kwargs)
+        assert serial[3] == 0
+        assert parted[3] == nfile
+        _assert_snapshots_equal(parted[0], serial[0])
+        assert parted[1] == serial[1]
+        assert parted[2] == serial[2]
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {},
+            {"max_nmol": 3, "seed": 7},
+            {"max_nmol": 4, "seed": 1, "balance_strand": True},
+            {"wrap": True},
+            {"mtase": "A"},
+            {"min_overlap": 20},
+            {"min_gap": None},
+        ],
+    )
+    def test_parts_match_serial(self, tmp_path, kwargs):
+        chromsize, data_file = self._files(tmp_path)
+        self._assert_same(chromsize, data_file, **kwargs)
+
+    def test_headerless_colidx(self, tmp_path):
+        chromsize, data_file = self._files(tmp_path, header="")
+        self._assert_same(chromsize, data_file, colidx=[0, 2, 3, 4, 5, 6])
+
+    def test_gzip_input(self, tmp_path):
+        chromsize, data_file = self._files(tmp_path)
+        gz_file = tmp_path / "t.tsv.gz"
+        with open(data_file, "rb") as src, gzip.open(gz_file, "wb") as dst:
+            dst.write(src.read())
+        self._assert_same(chromsize, gz_file)
+
+    def test_controls_with_seed(self, tmp_path):
+        chromsize, data_file = self._files(tmp_path)
+        self._assert_same(
+            chromsize,
+            data_file,
+            nfile=3,
+            unmeth_file=data_file,
+            meth_file=data_file,
+            max_nmol=3,
+            seed=2,
+        )
+
+    def test_non_contiguous_read_warns_and_matches_serial(self, tmp_path):
+        rows = _ranged_rows(24)
+        rows += [
+            ("m01", 30, 350, "chr1", "+", 0.5, "a"),
+            ("m01", 33, 353, "chr1", "+", 0.6, "a"),
+        ]
+        chromsize, data_file = self._files(tmp_path, rows)
+        serial = _load_parted(chromsize, data_file, 1)
+        parted = _load_parted(chromsize, data_file, 3)
+        assert parted[3] == 0
+        _assert_snapshots_equal(parted[0], serial[0])
+        assert parted[1] == serial[1]
+        extra = [m for m in parted[2] if m not in serial[2]]
+        assert len(extra) == 1
+        assert "not contiguous" in extra[0]
+
+    def test_repeated_mod_code_raises_as_serial(self, tmp_path):
+        rows = _ranged_rows(24)
+        last = max(i for i, r in enumerate(rows) if r[0] == "m20")
+        rows.insert(last + 1, rows[last])
+        chromsize, data_file = self._files(tmp_path, rows)
+        errors = []
+        for nworker in (1, 3):
+            with pytest.raises(ValueError, match="repeat") as info:
+                _load_parted(chromsize, data_file, nworker)
+            errors.append(str(info.value))
+        assert errors[0] == errors[1]
+
+    @pytest.mark.usefixtures("isolated_tempdir")
+    def test_staging_dir_cleaned_up_on_keyboard_interrupt(self, tmp_path):
+        import os
+        import tempfile
+
+        chromsize, data_file = self._files(tmp_path)
+        before = set(os.listdir(tempfile.gettempdir()))
+        with (
+            patch(
+                "catella.experiment._ingest._stream_in_parts",
+                side_effect=KeyboardInterrupt,
+            ),
+            pytest.raises(KeyboardInterrupt),
+        ):
+            _load_parted(chromsize, data_file, 3)
+        after = set(os.listdir(tempfile.gettempdir()))
+        assert not [d for d in after - before if d.startswith("catella_")]
+
+    @pytest.mark.parametrize("nworker", [0, -1, 1.5, True])
+    def test_invalid_nworker_raises(self, tmp_path, nworker):
+        chromsize, data_file = self._files(tmp_path)
+        with pytest.raises(ValueError, match="nworker must be a positive"):
+            MethPrintExperiment.load_raw(
+                chromsize=chromsize, test_file=data_file, nworker=nworker
+            )
+
+    def test_worker_processes_match_serial(self, tmp_path):
+        chromsize, data_file = self._files(tmp_path)
+        kwargs = {"mtase": "A", "max_nmol": 4, "seed": 3}
+        serial = _load_parted(chromsize, data_file, 1, **kwargs)
+        parted = _load_parted(
+            chromsize, data_file, 2, inline=False, **kwargs
+        )
+        assert parted[3] == 1
+        _assert_snapshots_equal(parted[0], serial[0])
+        assert parted[1] == serial[1]
+        assert parted[2] == serial[2]
+
+    def test_worker_process_error_propagates(self, tmp_path):
+        rows = _ranged_rows(24)
+        rows[-1] = (*rows[-1][:2], "x", *rows[-1][3:])
+        chromsize, data_file = self._files(tmp_path, rows)
+        with pytest.raises(Exception, match="x") as info:
+            _load_parted(chromsize, data_file, 1)
+        with pytest.raises(type(info.value)):
+            _load_parted(chromsize, data_file, 2, inline=False)

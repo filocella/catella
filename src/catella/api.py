@@ -120,8 +120,8 @@ def load_raw(
     max_cached_regions : int, default 1
         Maximum number of regions' raw data kept in memory at once.
     nworker : int, default 1
-        Maximum number of threads used to read test/unmeth/meth files
-        concurrently. Only relevant when more than one is given.
+        Number of processes reading each raw data file. See
+        `MethPrintExperiment.load_raw`.
     min_gap : int or None, default 20
         Minimum deletion (bp) inside a read recorded as an internal
         gap; None records none. See `MethPrintExperiment.load_raw`.

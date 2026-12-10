@@ -247,7 +247,7 @@ def load_raw(
         int, typer.Option(help="Max regions' raw data kept in memory")
     ] = 1,
     nworker: Annotated[
-        int, typer.Option(help="Threads for parallel file reading")
+        int, typer.Option(help="Processes reading each raw data file")
     ] = 1,
     min_gap: Annotated[
         int,
