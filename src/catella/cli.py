@@ -1,6 +1,5 @@
 # cli.py
 
-import enum
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -17,18 +16,12 @@ from catella.simulation.results import SimDataset
 app = typer.Typer(help="Nucleosome Positioning from Methylation Footprinting")
 
 
-class SourceKind(str, enum.Enum):
-    """Which object type an HDF5 file holds, for commands that operate on
-    either a MethPrintExperiment or a SimDataset."""
-
-    experiment = "experiment"
-    dataset = "dataset"
-
-
-def _load_source(source_file: Path, kind: "SourceKind"):
-    if kind == SourceKind.experiment:
-        return MethPrintExperiment.load(source_file)
-    return SimDataset.load(source_file)
+def _load_source(source_file: Path):
+    """Load an experiment or dataset file; its type is read from it."""
+    try:
+        return catella.load(source_file)
+    except ValueError as err:
+        raise typer.BadParameter(str(err)) from err
 
 
 def figsize_parser(value: str | None):
@@ -1065,13 +1058,6 @@ def downsample(
     region: Annotated[str, typer.Argument(help="Region name")],
     key: Annotated[str, typer.Argument(help="Analysis key to downsample")],
     max_rows: Annotated[int, typer.Argument(help="Target number of rows")],
-    kind: Annotated[
-        SourceKind,
-        typer.Option(
-            help="Whether source_file holds a "
-            "MethPrintExperiment or a SimDataset"
-        ),
-    ],
     how: Annotated[
         str, typer.Option(help="mean, sum, min, max, or stride")
     ] = "mean",
@@ -1096,7 +1082,7 @@ def downsample(
     """
     Downsample an analysis array and store the result under a new key.
     """
-    obj = _load_source(source_file, kind)
+    obj = _load_source(source_file)
     data = obj.analysis[region][key]
     result = catella.downsample(
         data=data, max_rows=max_rows, how=how, batch_size=batch_size
@@ -1118,13 +1104,6 @@ def sort_by_linkage(
             readable=True,
         ),
     ],
-    kind: Annotated[
-        SourceKind,
-        typer.Option(
-            help="Whether source_file holds a "
-            "MethPrintExperiment or a SimDataset"
-        ),
-    ],
     regions: Annotated[
         str | None,
         typer.Option(
@@ -1138,20 +1117,19 @@ def sort_by_linkage(
         str | None,
         typer.Option(
             help="Name of compute_config calls to cluster by their "
-            "footprints; 'dataset' kind only"
+            "footprints; dataset files only"
         ),
     ] = None,
     raw_which: Annotated[
         str | None,
-        typer.Option(help="test, meth, or unmeth; 'experiment' kind only"),
+        typer.Option(help="test, meth, or unmeth; experiment files only"),
     ] = None,
     subset: Annotated[
         str | None,
         typer.Option(
             help="Dropout subset name from "
             "filter_dropout to apply; requires "
-            "raw_which, 'experiment' kind "
-            "only"
+            "raw_which, experiment files only"
         ),
     ] = None,
     store_link_mat: Annotated[
@@ -1188,8 +1166,8 @@ def sort_by_linkage(
 
     Plots put their rows in its leaf order via --link-mat.
     """
-    obj = _load_source(source_file, kind)
-    if kind == SourceKind.experiment:
+    obj = _load_source(source_file)
+    if isinstance(obj, MethPrintExperiment):
         catella.sort_by_linkage(
             exp=obj,
             regions=regions,
@@ -1571,15 +1549,14 @@ def plot_meth(
     )
 
 
-def _load_for_view(source_file: Path, kind: SourceKind):
+def _load_for_view(source_file: Path):
     """Load `source_file`; a dataset without its raw data still loads."""
-    if kind == SourceKind.experiment:
-        return MethPrintExperiment.load(source_file)
     try:
-        return SimDataset.load(source_file)
+        return catella.load(source_file)
     except FileNotFoundError:
+        # Only SimDataset.load raises it here, for a missing raw_dir
         typer.echo("raw_dir not found; raw data not needed by view", err=True)
-        return SimDataset.load(source_file, new_raw_dir=source_file.parent)
+        return catella.load(source_file, new_raw_dir=source_file.parent)
 
 
 @app.command()
@@ -1630,8 +1607,7 @@ def view(
             "--global and --region are mutually exclusive"
         )
     try:
-        kind = SourceKind(_view.detect_kind(source_file))
-        with _load_for_view(source_file, kind) as obj:
+        with _load_for_view(source_file) as obj:
             if key is None:
                 text = _view.describe(obj, source_file, regions=regions)
             else:

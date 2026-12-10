@@ -43,29 +43,6 @@ def _make_dataset_file(tmp_path, **kwargs):
     return ds._dataset_file
 
 
-class TestDetectKind:
-    def test_experiment(self, tmp_path):
-        path = _make_exp_file(tmp_path)
-        assert _view.detect_kind(path) == "experiment"
-
-    def test_dataset(self, tmp_path):
-        path = _make_dataset_file(tmp_path)
-        assert _view.detect_kind(path) == "dataset"
-
-    def test_not_hdf5(self, tmp_path):
-        path = tmp_path / "x.h5"
-        path.write_text("hello")
-        with pytest.raises(ValueError, match="cannot detect file kind"):
-            _view.detect_kind(path)
-
-    def test_unknown_layout(self, tmp_path):
-        path = tmp_path / "x.h5"
-        with h5py.File(path, "w") as f:
-            f.create_group("other")
-        with pytest.raises(ValueError, match="cannot detect file kind"):
-            _view.detect_kind(path)
-
-
 class TestDescribeExperiment:
     def test_listing_sections(self, tmp_path):
         path = _make_exp_file(tmp_path)

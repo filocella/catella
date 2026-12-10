@@ -20,41 +20,6 @@ _MAX_REGIONS = 5
 _INDENT = "  "
 
 
-def detect_kind(path: str | Path) -> str:
-    """
-    Detect whether an HDF5 file holds an experiment or a dataset.
-
-    Parameters
-    ----------
-    path : str or pathlib.Path
-        The HDF5 file.
-
-    Returns
-    -------
-    str
-        "experiment" for a MethPrintExperiment file, "dataset" for a
-        SimDataset file.
-
-    Raises
-    ------
-    ValueError
-        If the file is not HDF5 or has neither layout.
-    """
-    msg = (
-        f"cannot detect file kind of {path}; expected a "
-        "MethPrintExperiment or SimDataset file"
-    )
-    try:
-        with h5py.File(str(path), "r") as f:
-            if "metadata" in f:
-                return "dataset"
-            if "raw_data" in f:
-                return "experiment"
-    except OSError as err:
-        raise ValueError(msg) from err
-    raise ValueError(msg)
-
-
 def describe(
     obj: MethPrintExperiment | SimDataset,
     path: str | Path,

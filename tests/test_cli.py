@@ -10,6 +10,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 import catella
+import h5py
 import numpy as np
 import pandas as pd
 import pytest
@@ -44,6 +45,17 @@ def _close_all_h5arrays(obj):
         for entry in data.values():
             if isinstance(entry, H5Array):
                 entry.close()
+
+
+def _untagged_file(tmp_path):
+    path = tmp_path / "untagged.h5"
+    with h5py.File(path, "w") as f:
+        f.create_group("raw_data")
+    return path
+
+
+def _squashed(output):
+    return re.sub(r"[\s│]", "", _ANSI.sub("", output))
 
 
 def _settings_dict(**overrides):
@@ -1810,8 +1822,6 @@ class TestDownsample:
                 "chr1",
                 "occup",
                 "3",
-                "--kind",
-                "dataset",
                 "--batch-size",
                 batch_size,
             ],
@@ -1834,8 +1844,6 @@ class TestDownsample:
                 "chr1",
                 "occup",
                 "3",
-                "--kind",
-                "dataset",
                 "--how",
                 "mean",
                 "--out-key",
@@ -1872,8 +1880,6 @@ class TestDownsample:
                 "chr1",
                 "meth_prob",
                 "2",
-                "--kind",
-                "experiment",
             ],
         )
         assert result.exit_code == 0, result.output
@@ -1882,8 +1888,22 @@ class TestDownsample:
         got = reloaded.analysis["chr1"]["meth_prob_downsampled"]
         np.testing.assert_allclose(got.to_numpy(), expected)
 
+    def test_untagged_file_rejected(self, tmp_path):
+        path = _untagged_file(tmp_path)
+        result = runner.invoke(
+            app, ["downsample", str(path), "chr1", "occup", "3"]
+        )
+        assert result.exit_code == 2
+        assert "notacatellafile" in _squashed(result.output)
+
 
 class TestSortByLinkage:
+    def test_untagged_file_rejected(self, tmp_path):
+        path = _untagged_file(tmp_path)
+        result = runner.invoke(app, ["sort_by_linkage", str(path)])
+        assert result.exit_code == 2
+        assert "notacatellafile" in _squashed(result.output)
+
     def test_dataset_linkage_matches_oracle_and_is_stored(self, tmp_path):
         dataset = _make_dataset(tmp_path, nmol=6, nbp=10)
         SimAnalysis().compute_occup(dataset=dataset)
@@ -1896,8 +1916,6 @@ class TestSortByLinkage:
             [
                 "sort_by_linkage",
                 str(dataset._dataset_file),
-                "--kind",
-                "dataset",
             ],
         )
         assert result.exit_code == 0, result.output
@@ -1925,8 +1943,6 @@ class TestSortByLinkage:
             [
                 "sort_by_linkage",
                 str(exp_file),
-                "--kind",
-                "experiment",
                 "--data-name",
                 "meth_prob",
                 "--no-store-link-mat",
@@ -1961,8 +1977,6 @@ class TestSortByLinkage:
             [
                 "sort_by_linkage",
                 str(dataset._dataset_file),
-                "--kind",
-                "dataset",
                 "--regions",
                 "chr1",
             ],
@@ -1994,8 +2008,6 @@ class TestSortByLinkage:
             [
                 "sort_by_linkage",
                 str(exp_file),
-                "--kind",
-                "experiment",
                 "--data-name",
                 "meth_prob",
                 "--regions",
@@ -2026,8 +2038,6 @@ class TestSortByLinkage:
             [
                 "sort_by_linkage",
                 str(dataset._dataset_file),
-                "--kind",
-                "dataset",
                 "--config-name",
                 "best_match",
             ],
@@ -2049,8 +2059,6 @@ class TestSortByLinkage:
             [
                 "sort_by_linkage",
                 str(dataset._dataset_file),
-                "--kind",
-                "dataset",
                 "--data-name",
                 "occup_nan",
             ],
@@ -2073,8 +2081,6 @@ class TestSortByLinkage:
             [
                 "sort_by_linkage",
                 str(dataset._dataset_file),
-                "--kind",
-                "dataset",
                 "--data-name",
                 "occup_nan",
                 "--fill-nan",
@@ -2097,8 +2103,6 @@ class TestSortByLinkage:
             [
                 "sort_by_linkage",
                 str(dataset._dataset_file),
-                "--kind",
-                "dataset",
                 "--fill-nan",
                 "bogus",
             ],
@@ -2939,8 +2943,13 @@ class TestView:
         path.write_text("hello")
         result = runner.invoke(app, ["view", str(path)])
         assert result.exit_code != 0
-        output = " ".join(_ANSI.sub("", result.output).split())
-        assert "cannot detect file kind" in output
+        assert "notanHDF5file" in _squashed(result.output)
+
+    def test_untagged_file(self, tmp_path):
+        path = _untagged_file(tmp_path)
+        result = runner.invoke(app, ["view", str(path)])
+        assert result.exit_code != 0
+        assert "notacatellafile" in _squashed(result.output)
 
     def test_dataset_without_raw_dir(self, tmp_path):
         ds = make_dataset(tmp_path)
