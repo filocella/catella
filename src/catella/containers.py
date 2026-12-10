@@ -14,8 +14,9 @@ class AnalysisMap(MutableMapping):
     """
     Analysis results of one region, or of all regions, keyed by name.
 
-    Keys and values are checked when set. Saved with the owning
-    experiment or dataset and restored when it is loaded.
+    Each value is a pandas DataFrame, an H5Array or a NumPy array. Keys
+    and values are checked when set. Saved with the owning experiment
+    or dataset and restored when it is loaded.
 
     Parameters
     ----------
@@ -29,6 +30,11 @@ class AnalysisMap(MutableMapping):
     A key must be a str without "/" (which would nest HDF5 groups) and
     must not end in "__index" or "__columns" (reserved for H5Array
     labels).
+
+    A NumPy array must have at least 1 dimension and a bool, integer,
+    float, complex or str (unicode or bytes) dtype; use a DataFrame for
+    ragged or mixed data. It is stored as given, not copied, so later
+    in-place changes to it are kept and saved.
     """
 
     def __init__(self, data: dict[str, Any] | None = None, **kwargs):
@@ -44,10 +50,7 @@ class AnalysisMap(MutableMapping):
 
     def __setitem__(self, key: str, value: Any) -> None:
         _check_analysis_key(key)
-        if not isinstance(value, (pd.DataFrame, H5Array)):
-            raise TypeError(
-                f"value for key '{key}' must be a pandas DataFrame or H5Array"
-            )
+        _check_analysis_value(key, value)
         self._data[key] = value
 
     def __delitem__(self, key: str) -> None:
@@ -84,6 +87,40 @@ def _check_analysis_key(key):
             f"key '{key}' must not end in '__index' or '__columns'; these "
             "are reserved for H5Array labels"
         )
+
+
+_ARRAY_KINDS = "biufcUS"
+
+
+def _check_analysis_value(key, value):
+    """
+    Check that `value` can be stored as the analysis entry `key`.
+
+    Raises
+    ------
+    TypeError
+        If `value` is not a DataFrame, H5Array or ndarray, is a masked
+        array, or is an ndarray of a dtype other than bool, numeric or
+        str.
+    ValueError
+        If `value` is a 0-d ndarray.
+    """
+    if isinstance(value, (pd.DataFrame, H5Array)):
+        return
+    if not isinstance(value, np.ndarray):
+        raise TypeError(
+            f"value for key '{key}' must be a DataFrame, H5Array or "
+            f"ndarray, got {type(value).__name__}"
+        )
+    if isinstance(value, np.ma.MaskedArray):
+        raise TypeError("masked arrays are not supported")
+    if value.dtype.kind not in _ARRAY_KINDS:
+        raise TypeError(
+            f"ndarray dtype {value.dtype} is not supported; use a "
+            "DataFrame for ragged or mixed data"
+        )
+    if value.ndim == 0:
+        raise ValueError("ndarray must have at least 1 dimension, got 0")
 
 
 _SUBSET_SOURCES = ("test", "unmeth", "meth")
