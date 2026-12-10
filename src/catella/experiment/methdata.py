@@ -785,7 +785,9 @@ class MethPrintExperiment:
             parts of at least 64 MB. Assumes each read's rows are
             contiguous (as in modkit output; otherwise the file is
             read in one process). Peak memory grows by about 1 GB per
-            process. Never changes the resulting data.
+            process. A bgzipped (BGZF) file, as modkit writes, is also
+            decompressed with `nworker` threads. Never changes the
+            resulting data.
         min_gap : int or None, default 20
             Minimum net deletion (bp) inside a read recorded as an
             internal gap, a stretch the read did not measure (see

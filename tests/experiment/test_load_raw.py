@@ -16,6 +16,7 @@ from catella.experiment.methdata import MethPrintData, MethPrintExperiment
 
 from tests._helpers.io import (
     TSV_HEADER,
+    write_bgzf,
     write_chromsize,
     write_fasta,
     write_tsv,
@@ -2724,6 +2725,20 @@ class TestPartedReading:
         with open(data_file, "rb") as src, gzip.open(gz_file, "wb") as dst:
             dst.write(src.read())
         self._assert_same(chromsize, gz_file)
+
+    def test_bgzf_input(self, tmp_path):
+        from catella.experiment import _ingest
+
+        chromsize, data_file = self._files(tmp_path)
+        gz_file = write_bgzf(tmp_path / "t.tsv.gz", data_file.read_bytes(), 97)
+        with (
+            patch.object(_ingest, "_BGZF_RUN_BYTES", 200),
+            patch.object(
+                _ingest, "_decompress_bgzf", wraps=_ingest._decompress_bgzf
+            ) as spy,
+        ):
+            self._assert_same(chromsize, gz_file)
+        assert spy.call_count == 1
 
     def test_controls_with_seed(self, tmp_path):
         chromsize, data_file = self._files(tmp_path)

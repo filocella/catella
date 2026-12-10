@@ -7,7 +7,8 @@ import math
 import multiprocessing as mp
 import os
 import tempfile
-from concurrent.futures import ProcessPoolExecutor
+import zlib
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 import h5py
@@ -94,6 +95,9 @@ _MAX_CHUNK_BYTES = 256 * 1024 * 1024
 
 # Smallest part of a raw data file worth a worker process of its own.
 _MIN_PART_BYTES = 64 * 1024 * 1024
+
+# Compressed bytes of BGZF blocks decompressed at once by one thread.
+_BGZF_RUN_BYTES = 1024 * 1024
 
 # File extension -> pyarrow compression codec, for _decompress_once.
 _COMPRESSION_EXTS = {
@@ -229,10 +233,136 @@ def _site_consistent(masks, upos, strand):
     )
 
 
-def _decompress_once(data_file, tmp_dir):
+def _bgzf_block_size(buf, pos):
+    """
+    Size (bytes) of the BGZF block whose header starts at `buf[pos]`;
+    0 if it is not a BGZF block header, or None if `buf` ends first.
+    """
+    if len(buf) - pos < 12:
+        return None
+    if buf[pos : pos + 3] != b"\x1f\x8b\x08" or not buf[pos + 3] & 4:
+        return 0
+    xlen = int.from_bytes(buf[pos + 10 : pos + 12], "little")
+    end = pos + 12 + xlen
+    if len(buf) < end:
+        return None
+    i = pos + 12
+    while i + 4 <= end:
+        slen = int.from_bytes(buf[i + 2 : i + 4], "little")
+        if buf[i : i + 2] == b"BC" and slen == 2 and i + 6 <= end:
+            bsize = int.from_bytes(buf[i + 4 : i + 6], "little") + 1
+            return bsize if bsize >= 20 + xlen else 0
+        i += 4 + slen
+    return 0
+
+
+def _bgzf_blocks(data_file):
+    """
+    Index the blocks of a BGZF (bgzip) file in one sequential pass.
+
+    Parameters
+    ----------
+    data_file : str or pathlib.Path
+        The gzip file.
+
+    Returns
+    -------
+    (np.ndarray, np.ndarray, np.ndarray) or None
+        Per block, in file order: its offset and size in the file and
+        its decompressed size (int64). None if the file is not a
+        sequence of complete BGZF blocks.
+    """
+    offsets, sizes, isizes = [], [], []
+    base, pos, data = 0, 0, b""
+    with open(data_file, "rb") as fh:
+        while True:
+            more = fh.read(16 * 1024 * 1024)
+            data = data[pos:] + more
+            base += pos
+            pos = 0
+            while True:
+                bsize = _bgzf_block_size(data, pos)
+                if bsize == 0:
+                    return None
+                if bsize is None or len(data) - pos < bsize:
+                    break
+                offsets.append(base + pos)
+                sizes.append(bsize)
+                trailer = data[pos + bsize - 4 : pos + bsize]
+                isizes.append(int.from_bytes(trailer, "little"))
+                pos += bsize
+            if not more:
+                break
+    if pos < len(data) or not offsets:
+        return None
+    return tuple(
+        np.array(a, dtype=np.int64) for a in (offsets, sizes, isizes)
+    )
+
+
+def _decompress_bgzf(data_file, scratch_path, blocks, nworker):
+    """
+    Decompress a BGZF file into `scratch_path` with `nworker` threads,
+    each writing runs of blocks at their decompressed offsets.
+
+    Parameters
+    ----------
+    data_file : str or pathlib.Path
+        The BGZF file.
+    scratch_path : str
+        Existing file to write the decompressed data to.
+    blocks : (np.ndarray, np.ndarray, np.ndarray)
+        As returned by `_bgzf_blocks`.
+    nworker : int
+        Number of threads.
+
+    Raises
+    ------
+    zlib.error
+        If a block is corrupt (e.g., its CRC does not match).
+    OSError
+        If reading or writing fails.
+    """
+    offsets, sizes, isizes = blocks
+    out_offsets = np.concatenate([[0], np.cumsum(isizes)])
+    run_id = offsets // _BGZF_RUN_BYTES
+    bounds = np.flatnonzero(np.diff(run_id, prepend=-1)).tolist()
+    bounds.append(len(offsets))
+
+    def run(a, b):
+        start = int(offsets[a])
+        with open(data_file, "rb") as fh:
+            fh.seek(start)
+            data = fh.read(int(offsets[b - 1] + sizes[b - 1]) - start)
+        rel = (offsets[a:b] - start).tolist()
+        # A gzip member each, so zlib checks its CRC and size
+        out = b"".join(
+            zlib.decompress(data[r : r + s], 31)
+            for r, s in zip(rel, sizes[a:b].tolist())
+        )
+        with open(scratch_path, "r+b") as fh:
+            fh.seek(int(out_offsets[a]))
+            fh.write(out)
+
+    with open(scratch_path, "r+b") as fh:
+        fh.truncate(int(out_offsets[-1]))
+    pool = ThreadPoolExecutor(max_workers=nworker)
+    try:
+        for _ in pool.map(run, bounds[:-1], bounds[1:]):
+            pass
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+
+
+def _decompress_once(data_file, tmp_dir, nworker=1):
     """
     Inflate a compressed raw data file once to a local scratch copy, so
     later streamed passes over it do not each re-decompress it.
+
+    A BGZF (bgzip) file, such as modkit writes, is decompressed in
+    parallel with `nworker` threads; if that fails (e.g., a corrupt
+    block), it is decompressed again in one thread, which raises as
+    for any other file.
 
     Parameters
     ----------
@@ -242,6 +372,8 @@ def _decompress_once(data_file, tmp_dir):
         any other extension is left alone.
     tmp_dir : str or pathlib.Path
         Directory to create the scratch copy in.
+    nworker : int, default 1
+        Number of threads decompressing a BGZF file.
 
     Returns
     -------
@@ -257,6 +389,14 @@ def _decompress_once(data_file, tmp_dir):
 
     fd, scratch_path = tempfile.mkstemp(suffix=".tsv", dir=tmp_dir)
     os.close(fd)
+    if codec == "gzip" and nworker > 1:
+        try:
+            blocks = _bgzf_blocks(data_file)
+            if blocks is not None:
+                _decompress_bgzf(data_file, scratch_path, blocks, nworker)
+                return scratch_path
+        except (zlib.error, OSError):
+            pass  # Decompressed again below, raising as before
     with (
         pa.input_stream(str(data_file), compression=codec) as src,
         open(scratch_path, "wb") as dst,
@@ -2763,7 +2903,8 @@ def _ingest_into(
         Reference chromosome -> length (bp), bounding rows; None
         bounds them below by 0 only.
     nworker : int, default 1
-        Number of workers of `pool`.
+        Number of workers of `pool`, and of threads decompressing a
+        BGZF file (see `_decompress_once`).
     pool : concurrent.futures.Executor, optional
         Pool from `_read_pool` with the same other parameters; None
         reads the file in this process.
@@ -2784,7 +2925,7 @@ def _ingest_into(
     labels_for = _make_labels_for(mtase, refseq_by_region, count_5hmc)
 
     print(f"Reading {data_file} ...")
-    scratch_path = _decompress_once(data_file, tmp_dir)
+    scratch_path = _decompress_once(data_file, tmp_dir, nworker)
     read_path = scratch_path or str(data_file)
     try:
         header_names, name_for = _resolve_modkit_schema(read_path, sep, colidx)

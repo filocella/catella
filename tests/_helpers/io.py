@@ -1,8 +1,40 @@
 # io.py
 
+import zlib
+
 import numpy as np
 
 TSV_HEADER = "read_id\tref_position\tchrom\tref_strand\tmod_qual\tmod_code\n"
+
+
+def bgzf_block(data, extra=b""):
+    """Return `data` as one BGZF block, `extra` subfields before BC."""
+    comp = zlib.compressobj(6, zlib.DEFLATED, -15)
+    cdata = comp.compress(data) + comp.flush()
+    xlen = len(extra) + 6
+    bsize = 12 + xlen + len(cdata) + 8
+    return (
+        b"\x1f\x8b\x08\x04\x00\x00\x00\x00\x00\xff"
+        + xlen.to_bytes(2, "little")
+        + extra
+        + b"BC\x02\x00"
+        + (bsize - 1).to_bytes(2, "little")
+        + cdata
+        + zlib.crc32(data).to_bytes(4, "little")
+        + len(data).to_bytes(4, "little")
+    )
+
+
+def write_bgzf(path, data, block_size=65280, eof=True):
+    """Write bytes `data` as BGZF blocks of `block_size` input bytes."""
+    blocks = [
+        bgzf_block(data[i : i + block_size])
+        for i in range(0, len(data), block_size)
+    ]
+    if eof:
+        blocks.append(bgzf_block(b""))
+    path.write_bytes(b"".join(blocks))
+    return path
 
 
 def make_test_rows(nmol, nbp, seed=0, step=5, code="a"):

@@ -1,3 +1,4 @@
+import gzip
 import itertools
 import multiprocessing
 import os
@@ -11,9 +12,12 @@ import pandas as pd
 import pytest
 from catella import h5_utils
 from catella._regions import Region, _RegionMap
+from catella.experiment import _ingest
 from catella.experiment._ingest import (
     _RAW_COLUMN_SPEC,
+    _bgzf_blocks,
     _CodeStats,
+    _decompress_once,
     _ensure_fasta_index,
     _finish_scan,
     _GapTracker,
@@ -33,10 +37,135 @@ from catella.experiment._ingest import (
     _whole_bases,
 )
 
+from tests._helpers.io import bgzf_block, write_bgzf
+
 
 def _write(path, text):
     path.write_text(text)
     return path
+
+
+def _bgzf_text(nrow=300):
+    rows = [f"r{i // 7}\t{i}\tchr1\t+\t0.{i % 10}\ta\n" for i in range(nrow)]
+    return (_HEADER + "".join(rows)).encode()
+
+
+def _decompress_outcome(path, tmp_path, nworker):
+    out_dir = tmp_path / f"out{nworker}"
+    out_dir.mkdir(exist_ok=True)
+    try:
+        scratch = _decompress_once(path, out_dir, nworker)
+    except (OSError, ValueError) as err:
+        return ("error", type(err), str(err))
+    with open(scratch, "rb") as fh:
+        return ("ok", fh.read())
+
+
+class TestDecompressBgzf:
+    @pytest.fixture(autouse=True)
+    def _small_runs(self):
+        with patch.object(_ingest, "_BGZF_RUN_BYTES", 300):
+            yield
+
+    def _check(self, path, tmp_path, fast, nworkers=(3, 8)):
+        serial = _decompress_outcome(path, tmp_path, 1)
+        spy = patch.object(
+            _ingest, "_decompress_bgzf", wraps=_ingest._decompress_bgzf
+        )
+        for nworker in nworkers:
+            with spy as wrapped:
+                got = _decompress_outcome(path, tmp_path, nworker)
+            assert wrapped.called == fast
+            assert got == serial
+        return serial
+
+    @pytest.mark.parametrize("block_size", [37, 500, 100000])
+    def test_matches_serial(self, tmp_path, block_size):
+        data = _bgzf_text()
+        path = write_bgzf(tmp_path / "d.tsv.gz", data, block_size)
+        serial = self._check(path, tmp_path, fast=True)
+        assert serial == ("ok", data)
+
+    def test_index_sums_to_file_and_data(self, tmp_path):
+        data = _bgzf_text()
+        path = write_bgzf(tmp_path / "d.tsv.gz", data, 37)
+        offsets, sizes, isizes = _bgzf_blocks(path)
+        assert offsets[0] == 0
+        assert (offsets[1:] == offsets[:-1] + sizes[:-1]).all()
+        assert offsets[-1] + sizes[-1] == path.stat().st_size
+        assert isizes.sum() == len(data)
+        assert isizes[-1] == 0
+
+    def test_header_only(self, tmp_path):
+        data = _HEADER.encode()
+        path = write_bgzf(tmp_path / "d.tsv.gz", data)
+        assert self._check(path, tmp_path, fast=True) == ("ok", data)
+
+    def test_eof_block_only(self, tmp_path):
+        path = write_bgzf(tmp_path / "d.tsv.gz", b"")
+        assert self._check(path, tmp_path, fast=True) == ("ok", b"")
+
+    def test_bc_subfield_not_first(self, tmp_path):
+        data = _bgzf_text()
+        blocks = [
+            bgzf_block(data[i : i + 100], extra=b"XY\x02\x00zz")
+            for i in range(0, len(data), 100)
+        ]
+        path = tmp_path / "d.tsv.gz"
+        path.write_bytes(b"".join(blocks) + bgzf_block(b""))
+        assert self._check(path, tmp_path, fast=True) == ("ok", data)
+
+    def test_plain_gzip_falls_back(self, tmp_path):
+        data = _bgzf_text()
+        path = tmp_path / "d.tsv.gz"
+        path.write_bytes(gzip.compress(data))
+        assert _bgzf_blocks(path) is None
+        assert self._check(path, tmp_path, fast=False) == ("ok", data)
+
+    def test_plain_gzip_member_inside_falls_back(self, tmp_path):
+        data = _bgzf_text()
+        path = tmp_path / "d.tsv.gz"
+        path.write_bytes(
+            bgzf_block(data[:100])
+            + gzip.compress(data[100:200])
+            + bgzf_block(data[200:])
+            + bgzf_block(b"")
+        )
+        assert _bgzf_blocks(path) is None
+        assert self._check(path, tmp_path, fast=False) == ("ok", data)
+
+    def test_trailing_bytes_fall_back(self, tmp_path):
+        path = write_bgzf(tmp_path / "d.tsv.gz", _bgzf_text(), 100)
+        path.write_bytes(path.read_bytes() + b"junk")
+        assert _bgzf_blocks(path) is None
+        self._check(path, tmp_path, fast=False)
+
+    def test_truncated_file_falls_back(self, tmp_path):
+        path = write_bgzf(tmp_path / "d.tsv.gz", _bgzf_text(), 100)
+        path.write_bytes(path.read_bytes()[:-40])
+        assert _bgzf_blocks(path) is None
+        serial = self._check(path, tmp_path, fast=False)
+        assert serial[0] == "error"
+
+    def test_corrupt_block_raises_as_serial(self, tmp_path):
+        path = write_bgzf(tmp_path / "d.tsv.gz", _bgzf_text(), 100)
+        raw = bytearray(path.read_bytes())
+        _, sizes, _ = _bgzf_blocks(path)
+        crc_at = int(sizes[0] + sizes[1]) - 8
+        raw[crc_at] ^= 0xFF
+        path.write_bytes(bytes(raw))
+        serial = self._check(path, tmp_path, fast=True)
+        assert serial[0] == "error"
+
+    def test_keyboard_interrupt_propagates(self, tmp_path):
+        path = write_bgzf(tmp_path / "d.tsv.gz", _bgzf_text(), 100)
+        with (
+            patch.object(
+                _ingest.zlib, "decompress", side_effect=KeyboardInterrupt
+            ),
+            pytest.raises(KeyboardInterrupt),
+        ):
+            _decompress_once(path, tmp_path, 3)
 
 
 _REQUIRED = ["mol_id", "upos", "chrom", "strand", "mod_qual", "mod_code"]
