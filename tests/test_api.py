@@ -3,6 +3,7 @@
 from dataclasses import replace
 
 import catella
+import h5py
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -15,9 +16,10 @@ from catella.experiment.preprocessing import MethPrintAnalysis
 from catella.simulation.analysis import SimAnalysis
 from catella.simulation.config import SimSettings
 from catella.simulation.engine import SimManager
+from catella.simulation.results import SimDataset
 from scipy.special import logit
 
-from tests._helpers.exp import make_empirical_exp
+from tests._helpers.exp import make_empirical_exp, make_meth_exp
 from tests._helpers.io import write_chromsize, write_fasta, write_tsv
 from tests._helpers.sim import make_dataset, make_tm_dataset, make_tm_settings
 
@@ -188,6 +190,60 @@ class TestSortByLinkage:
         )
         link_mat = dataset.analysis["chr1"]["occup_nan_linkage"].to_numpy()
         assert np.isfinite(link_mat).all()
+
+
+def _saved_experiment(tmp_path, regions=("chr1",)):
+    raws = {r: make_meth_exp(region=r)._raw_data[r] for r in regions}
+    path = tmp_path / "exp.h5"
+    MethPrintExperiment._create(_raw_data=raws).save(path)
+    return path
+
+
+class TestLoad:
+    def test_exported(self):
+        assert "load" in catella.__all__
+
+    def test_experiment_file(self, tmp_path):
+        path = _saved_experiment(tmp_path)
+        with catella.load(path) as exp:
+            assert isinstance(exp, MethPrintExperiment)
+            assert exp.regions == ("chr1",)
+
+    def test_dataset_file(self, tmp_path):
+        dataset = _make_dataset(tmp_path)
+        with catella.load(dataset._dataset_file) as loaded:
+            assert isinstance(loaded, SimDataset)
+            assert loaded.regions == dataset.regions
+
+    def test_kwargs_passed_through(self, tmp_path):
+        path = _saved_experiment(tmp_path, regions=("chr1", "chr2"))
+        with catella.load(path, regions=["chr2"]) as exp:
+            assert exp.regions == ("chr2",)
+
+    def test_new_raw_dir_passed_through(self, tmp_path):
+        dataset = _make_dataset(tmp_path)
+        moved = tmp_path / "moved_raw"
+        dataset._raw_dir.rename(moved)
+        with pytest.raises(FileNotFoundError):
+            catella.load(dataset._dataset_file)
+        with catella.load(dataset._dataset_file, new_raw_dir=moved) as ds:
+            assert ds._raw_dir == moved.resolve()
+
+    def test_wrong_kwarg_raises(self, tmp_path):
+        path = _saved_experiment(tmp_path)
+        with pytest.raises(TypeError):
+            catella.load(path, new_raw_dir=tmp_path)
+
+    def test_untagged_file_raises(self, tmp_path):
+        path = tmp_path / "f.h5"
+        with h5py.File(path, "w") as f:
+            f.create_group("raw_data")
+        with pytest.raises(ValueError, match="not a catella file"):
+            catella.load(path)
+
+    def test_missing_file_raises(self, tmp_path):
+        with pytest.raises(FileNotFoundError):
+            catella.load(tmp_path / "missing.h5")
 
 
 class TestLoadRaw:

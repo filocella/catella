@@ -25,6 +25,7 @@ __all__ = [
     "extract_config",
     "extract_linker_stats",
     "filter_dropout",
+    "load",
     "load_raw",
     "plot_config",
     "plot_dropout_ecdf",

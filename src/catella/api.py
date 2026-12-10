@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from catella import utils
+from catella._analysis_io import _read_file_type
 from catella.experiment.methdata import MethPrintExperiment
 from catella.experiment.plot import MethPlot
 from catella.experiment.preprocessing import MethPrintAnalysis
@@ -165,6 +166,47 @@ def load_raw(
         min_overlap=min_overlap,
         count_5hmc=count_5hmc,
     )
+
+
+def load(path: str | Path, **kwargs) -> MethPrintExperiment | SimDataset:
+    """
+    Load a saved experiment or simulation dataset from an HDF5 file.
+
+    The type is read from the file's `catella_type` attribute, so the
+    caller does not need to know it. Thin wrapper around
+    `MethPrintExperiment.load` and `SimDataset.load`.
+
+    Parameters
+    ----------
+    path : str or Path
+        The HDF5 file, written by `MethPrintExperiment.save` or
+        `SimDataset.save`.
+    **kwargs
+        Passed to the matching `load`. For a MethPrintExperiment file:
+        `regions`, `max_cached_regions`. For a SimDataset file:
+        `new_raw_dir`.
+
+    Returns
+    -------
+    MethPrintExperiment or SimDataset
+        The loaded object, of the type stored in the file.
+
+    Raises
+    ------
+    FileNotFoundError
+        If `path` does not exist, or, for a SimDataset file, its raw
+        data directory cannot be found.
+    ValueError
+        If `path` is not an HDF5 file or has no valid `catella_type`
+        attribute.
+    TypeError
+        If `kwargs` holds an argument the matching `load` does not take.
+    """
+    cls = {
+        "MethPrintExperiment": MethPrintExperiment,
+        "SimDataset": SimDataset,
+    }[_read_file_type(path)]
+    return cls.load(path, **kwargs)
 
 
 def compute_empirical_prob(
