@@ -6,7 +6,11 @@ from pathlib import Path
 import h5py
 import pandas as pd
 
-from catella.experiment.methdata import LazyRawDataMap, MethPrintExperiment
+from catella.experiment.methdata import (
+    _SOURCE_NAMES,
+    LazyRawDataMap,
+    MethPrintExperiment,
+)
 from catella.h5_array import H5Array
 from catella.simulation.results import SimDataset
 
@@ -86,6 +90,8 @@ def describe(
     is_exp = isinstance(obj, MethPrintExperiment)
     parts = [f"{'EXPERIMENT' if is_exp else 'DATASET'}: {path}"]
     parts.append(_section("METADATA", _kv_block(_metadata(obj, path))))
+    if is_exp and (filtered := _filter_section(path, regions)):
+        parts.append(filtered)
     if not is_exp:
         parts.append(_section("SETTINGS", _kv_block(_settings(obj))))
     parts.append(_section("REGIONS", _regions_table(obj, regions)))
@@ -173,20 +179,11 @@ def _metadata(obj, path):
     """Return the file-level metadata of `obj` as `(key, value)` pairs."""
     if isinstance(obj, MethPrintExperiment):
         mtase = None if obj.mtase is None else ",".join(obj.mtase)
-        pairs = [
+        return [
             ("mtase", mtase),
             ("wrap", obj.wrap),
             ("strand_source", obj.strand_source),
         ]
-        attrs = _file_attrs(path, "")
-        for key in ("filtered_from", "filter_subset"):
-            if attrs.get(key):
-                pairs.append((key, attrs[key]))
-        if attrs.get("filter_counts"):
-            counts = json.loads(attrs["filter_counts"])
-            text = ", ".join(f"{k}={v}" for k, v in counts.items())
-            pairs.append(("filter_counts", text))
-        return pairs
     attrs = _file_attrs(path, "metadata")
     raw_dir = attrs.get("raw_path", attrs.get("raw_dir"))
     return [
@@ -198,6 +195,50 @@ def _metadata(obj, path):
         ("has_edata", obj.has_edata),
         ("raw_dir", raw_dir),
     ]
+
+
+def _filter_section(path, regions):
+    """Return the FILTER section of a filtered experiment file, or None."""
+    attrs = _file_attrs(path, "")
+    if not attrs.get("filter_counts"):
+        return None
+    counts = json.loads(attrs["filter_counts"])
+    sources = [
+        s
+        for s in _SOURCE_NAMES
+        if any(s in counts.get(r, {}) for r in regions)
+    ]
+    shown = regions[:_MAX_REGIONS]
+    rows = [
+        (r, *(_ratio(counts.get(r, {}).get(s)) for s in sources))
+        for r in shown
+    ]
+    if len(regions) > 1:
+        sums = []
+        for s in sources:
+            pairs = [counts[r][s] for r in regions if s in counts.get(r, {})]
+            sums.append(_ratio([sum(p[i] for p in pairs) for i in (0, 1)]))
+        rows.append(("(all)", *sums))
+    table = _table(rows, ["region", *sources]) + _more_note(regions, shown)
+    kv = _kv_block(
+        [
+            ("filtered_from", attrs.get("filtered_from") or "-"),
+            ("filter_subset", attrs.get("filter_subset") or "-"),
+        ]
+    )
+    body = kv + "\n\n" + _section("COUNTS (kept/original)", table)
+    return _section("FILTER", body)
+
+
+def _ratio(pair):
+    """Format a `[kept, original]` pair as `kept/original`, or None."""
+    return None if pair is None else f"{pair[0]}/{pair[1]}"
+
+
+def _more_note(regions, shown):
+    """Return the note on regions left out of a table, or ""."""
+    more = len(regions) - len(shown)
+    return f"\n... {more} more (pass --region to select)" if more else ""
 
 
 def _settings(ds):
@@ -258,10 +299,7 @@ def _regions_table(obj, regions):
         ]
         columns = ["region", "nbp", "nmol", *(["llink"] if per_region else [])]
         text = _table(rows, columns)
-    if len(regions) > len(shown):
-        more = len(regions) - len(shown)
-        text += f"\n... {more} more (pass --region to select)"
-    return text
+    return text + _more_note(regions, shown)
 
 
 def _entry_info(entry):

@@ -106,18 +106,6 @@ class TestDescribeExperiment:
             text = _view.describe(ds, path)
         assert "(none)" in text.split("GLOBAL ANALYSIS")[1]
 
-    def test_filter_attrs_shown(self, tmp_path):
-        path = _make_exp_file(tmp_path)
-        with h5py.File(path, "a") as f:
-            f.attrs["filtered_from"] = "orig.h5"
-            f.attrs["filter_subset"] = "kept"
-            f.attrs["filter_counts"] = json.dumps({"r0": 2})
-        with MethPrintExperiment.load(path) as exp:
-            text = _view.describe(exp, path)
-        assert "filtered_from" in text
-        assert "orig.h5" in text
-        assert "r0=2" in text
-
     def test_region_filter(self, tmp_path):
         path = _make_exp_file(tmp_path, nregion=3)
         with MethPrintExperiment.load(path) as exp:
@@ -134,6 +122,76 @@ class TestDescribeExperiment:
             pytest.raises(ValueError, match="region 'x' not in file"),
         ):
             _view.describe(exp, path, regions=["x"])
+
+
+def _section_lines(text, title):
+    return text.split(f"\n{title}\n")[1].split("\n\n")[0].splitlines()
+
+
+class TestFilterSection:
+    @staticmethod
+    def _write_attrs(path, counts):
+        with h5py.File(path, "a") as f:
+            f.attrs["filtered_from"] = ""
+            f.attrs["filter_subset"] = ""
+            f.attrs["filter_counts"] = json.dumps(counts)
+
+    @pytest.fixture
+    def multi_path(self, tmp_path):
+        path = _make_exp_file(tmp_path, nregion=6)
+        counts = {f"r{i}": {"test": [i, 10]} for i in range(6)}
+        counts["r1"]["unmeth"] = [3, 4]
+        self._write_attrs(path, counts)
+        return path
+
+    def test_unfiltered_has_no_section(self, tmp_path):
+        path = _make_exp_file(tmp_path)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.describe(exp, path)
+        assert "FILTER" not in text
+
+    def test_real_filtered_file(self, tmp_path):
+        path = _make_exp_file(tmp_path)
+        out = tmp_path / "filtered.h5"
+        with MethPrintExperiment.load(path) as exp:
+            exp.save(out, subset="kept")
+        with MethPrintExperiment.load(out) as exp:
+            text = _view.describe(exp, out)
+        assert text.index("METADATA") < text.index("FILTER")
+        assert text.index("FILTER") < text.index("REGIONS")
+        assert "filtered_from" not in text.split("FILTER")[0]
+        lines = text.splitlines()
+        assert "  filter_subset  kept" in lines
+        counts = _section_lines(text, "  COUNTS (kept/original)")
+        assert [line.split() for line in counts] == [
+            ["region", "test"],
+            ["r0", "2/3"],
+        ]
+
+    def test_columns_rows_and_totals(self, multi_path):
+        with MethPrintExperiment.load(multi_path) as exp:
+            text = _view.describe(exp, multi_path)
+        assert "  filtered_from  -" in text.splitlines()
+        assert "  filter_subset  -" in text.splitlines()
+        counts = [
+            line.split()
+            for line in _section_lines(text, "  COUNTS (kept/original)")
+        ]
+        assert counts[0] == ["region", "test", "unmeth"]
+        assert counts[1] == ["r0", "0/10", "-"]
+        assert counts[2] == ["r1", "1/10", "3/4"]
+        assert ["r5", "5/10", "-"] not in counts
+        assert counts[6] == ["(all)", "15/60", "3/4"]
+        assert " ".join(counts[7]) == "... 1 more (pass --region to select)"
+
+    def test_region_filter(self, multi_path):
+        with MethPrintExperiment.load(multi_path) as exp:
+            text = _view.describe(exp, multi_path, regions=["r2"])
+        counts = [
+            line.split()
+            for line in _section_lines(text, "  COUNTS (kept/original)")
+        ]
+        assert counts == [["region", "test"], ["r2", "2/10"]]
 
 
 class TestDescribeSummary:
