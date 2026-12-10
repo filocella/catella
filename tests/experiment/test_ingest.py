@@ -45,7 +45,7 @@ from tests._helpers.io import bgzf_block, write_bgzf
 
 
 def _write(path, text):
-    path.write_text(text)
+    path.write_bytes(text.encode())
     return path
 
 
