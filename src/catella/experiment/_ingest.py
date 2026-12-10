@@ -1450,10 +1450,17 @@ class _CodeStats:
             )
         if self.unused:
             n = sum(self.unused.values())
+            hint = ""
+            dropped_5hmc = set(_5HMC_CODES) & set(self.unused)
+            if dropped_5hmc and {"CG", "GC"} & set(mtase):
+                hint = (
+                    "; pass count_5hmc=True if these 5hmC calls are "
+                    "methyltransferase 5mC"
+                )
             _warn(
                 f"dropped {n} call(s) ({self._pct(n)} of all calls) with "
                 f"mod_code(s) {sorted(self.unused)}, which mtase "
-                f"{list(mtase)} does not use, in {data_file}"
+                f"{list(mtase)} does not use, in {data_file}{hint}"
             )
 
     def _pct(self, n):

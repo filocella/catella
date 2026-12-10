@@ -1319,7 +1319,9 @@ class TestModCodes:
         ]
 
     def test_5hmc_dropped_by_default(self, tmp_path):
-        with pytest.warns(UserWarning, match=r"dropped 2 call\(s\)"):
+        with pytest.warns(
+            UserWarning, match=r"dropped 2 call\(s\).*count_5hmc=True"
+        ):
             exp = self._load(
                 tmp_path, self._5hmc_rows(), seq="ACGAGCA", mtase=["CG", "GC"]
             )
@@ -1360,9 +1362,12 @@ class TestModCodes:
             ("m0", 0, "chr1", "+", 0.5, "a"),
             ("m0", 1, "chr1", "+", 0.5, "h"),
         ]
-        with pytest.warns(UserWarning, match=r"mod_code\(s\) \['h'\]"):
+        with pytest.warns(
+            UserWarning, match=r"mod_code\(s\) \['h'\]"
+        ) as record:
             exp = self._load(tmp_path, rows, seq="AAAA", count_5hmc=True)
         assert self._calls(exp) == [(0, "a")]
+        assert not any("count_5hmc=True" in str(w.message) for w in record)
         exp.close()
 
 
