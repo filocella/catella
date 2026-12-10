@@ -1571,7 +1571,8 @@ def _merge_codes(df, stats=None):
     Merge the calls of one read at one position into one row.
 
     Only 5mC and 5hmC calls may share a read and position: they are
-    shares of one probability of a modified C.
+    shares of one probability of a modified C, merged into one row of
+    mod code 'mh'.
 
     Parameters
     ----------
@@ -1585,19 +1586,23 @@ def _merge_codes(df, stats=None):
     -------
     pd.DataFrame
         One row per `mol_index` and `pos`: `mod_qual` summed over the
-        mod codes (at most 1), the other columns from the first row.
+        mod codes (at most 1), `mod_code` 'mh' if 5mC and 5hmC calls
+        were merged, the other columns from the first row.
     """
     key = ["mol_index", "pos"]
     first = ~df.duplicated(key).to_numpy()
     if first.all():
         return df
+    code = df["mod_code"].astype(str)
+    is_5mc = code.isin(_MTASE_MOD_CODES["CG"])
+    is_5hmc = code.isin(_5HMC_CODES)
+    groups = df[key].assign(
+        code=code, is_5mc=is_5mc, is_5hmc=is_5hmc, is_c=is_5mc | is_5hmc
+    )
+    grouped = groups.groupby(key, sort=False)
+    any_5mc = grouped["is_5mc"].transform("any").to_numpy()
+    any_5hmc = grouped["is_5hmc"].transform("any").to_numpy()
     if stats is not None:
-        code = df["mod_code"].astype(str)
-        groups = df[key].assign(
-            code=code,
-            is_c=code.isin(_MTASE_MOD_CODES["CG"] + _5HMC_CODES),
-        )
-        grouped = groups.groupby(key, sort=False)
         ncode = grouped["code"].transform("nunique").to_numpy()
         all_c = grouped["is_c"].transform("all").to_numpy()
         mixed = (ncode > 1) & ~all_c
@@ -1607,6 +1612,7 @@ def _merge_codes(df, stats=None):
     total = df.groupby(key, sort=False)["mod_qual"].transform("sum")
     out = df.loc[first].copy()
     out["mod_qual"] = np.minimum(total.to_numpy()[first], 1.0)
+    out.loc[(any_5mc & any_5hmc)[first], "mod_code"] = "mh"
     return out.reset_index(drop=True)
 
 

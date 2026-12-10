@@ -807,7 +807,8 @@ class MethPrintExperiment:
         count_5hmc : bool, default False
             If True, 'CG' and 'GC' of `mtase` also keep 5hmC calls ('h'
             or '76792'); 5mC and 5hmC calls at one position are summed
-            into the probability of a modified C. For models that call
+            into the probability of a modified C, of `mod_code` 'mh'.
+            For models that call
             both (e.g., 5mC_5hmC), where 5hmC takes part of the 5mC
             signal.
 

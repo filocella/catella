@@ -1271,6 +1271,7 @@ class TestModCodes:
         df = exp.raw["chr1"].test.data.sort_values(["mol_index", "pos"])
         assert df["pos"].tolist() == [1, 2, 1]
         assert df["mod_qual"].tolist() == pytest.approx([0.7, 0.2, 0.1])
+        assert df["mod_code"].astype(str).tolist() == ["mh", "m", "h"]
         assert exp.to_dense("chr1", which="test").shape == (2, 4)
         exp.close()
 
@@ -1338,6 +1339,20 @@ class TestModCodes:
         df = exp.raw["chr1"].test.data.sort_values("pos")
         assert df["pos"].tolist() == [1, 5]
         assert df["mod_qual"].tolist() == pytest.approx([0.5, 0.4])
+        assert df["mod_code"].astype(str).tolist() == ["mh", "76792"]
+        exp.close()
+
+    def test_chebi_5mc_and_5hmc_labeled_mh(self, tmp_path):
+        rows = [
+            ("m0", 1, "chr1", "+", 0.3, "27551"),
+            ("m0", 1, "chr1", "+", 0.2, "76792"),
+        ]
+        exp = self._load(
+            tmp_path, rows, seq="ACGA", mtase=["CG"], count_5hmc=True
+        )
+        df = exp.raw["chr1"].test.data
+        assert df["mod_qual"].tolist() == pytest.approx([0.5])
+        assert df["mod_code"].astype(str).tolist() == ["mh"]
         exp.close()
 
     def test_count_5hmc_ignored_for_a(self, tmp_path):
