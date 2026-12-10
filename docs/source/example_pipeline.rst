@@ -11,7 +11,6 @@ commentary. See :doc:`tutorials/tut01_meth_prob` and
    from pathlib import Path
    import catella
    from catella.mapping import CoordsTransform
-   from catella.experiment.methdata import MethPrintExperiment
    from catella.simulation.engine import SimSettings
 
    # --- Tutorial 1: raw data to normalized methylation probability ---
@@ -78,7 +77,7 @@ commentary. See :doc:`tutorials/tut01_meth_prob` and
 
    # --- Tutorial 2: methylation probability to nucleosome positioning ---
 
-   exp_data = MethPrintExperiment.load(exp_h5)
+   exp_data = catella.load(exp_h5)
 
    start_temp = catella.estimate_start_temp(exp_data,
                                             prob_name="meth_prob_model",

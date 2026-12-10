@@ -258,8 +258,10 @@ Experiment HDF5 file (``analysis.h5``)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Written by ``MethPrintExperiment.save()`` (or the ``catella
-load_raw``/``compute_*_prob`` CLI commands via ``--out_file``). Three
-top-level attributes, ``mtase`` (comma-joined channel labels), ``wrap``
+load_raw``/``compute_*_prob`` CLI commands via ``--out_file``). Four
+top-level attributes, ``catella_type`` (``"MethPrintExperiment"``; read
+by ``catella.load`` and ``catella view`` to tell the file type),
+``mtase`` (comma-joined channel labels), ``wrap``
 (bool), and ``strand_source`` (the input column the call strand was
 read from: ``ref_mod_strand``, ``ref_strand``, ``colidx``, or
 ``mixed`` if the input files differ), plus:
@@ -433,6 +435,8 @@ The dataset-level file (``<dataset_name>.h5``, default
 
 .. code-block:: text
 
+   /         attrs: catella_type ("SimDataset"; read by catella.load and
+             catella view to tell the file type)
    /metadata
        attrs: raw_dir, nsim (always); out_type, seed (optional);
               occupy_read_ends (bool; True if absent)
