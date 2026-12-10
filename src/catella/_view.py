@@ -91,7 +91,7 @@ def describe(
     parts.append(_section("REGIONS", _regions_table(obj, regions)))
     if len(regions) <= _MAX_REGIONS:
         for region in regions:
-            body = "\n".join(
+            body = "\n\n".join(
                 [
                     _section("ANALYSIS", _analysis_table(obj, region)),
                     _section("SUBSETS", _subsets_table(obj, region)),
@@ -133,7 +133,8 @@ def _truncate_names(names, n=_MAX_REGIONS):
 def _section(title, body):
     """Return `body` indented under `title`."""
     lines = body.splitlines() or ["(none)"]
-    return "\n".join([title, *(_INDENT + line for line in lines)])
+    indented = [_INDENT + line if line else "" for line in lines]
+    return "\n".join([title, *indented])
 
 
 def _kv_block(pairs):
