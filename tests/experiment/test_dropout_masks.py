@@ -16,7 +16,7 @@ from catella.experiment._contexts import (
     _reference_contexts,
     _strand_site_masks,
 )
-from catella.experiment._ingest import _methylatable_positions
+from catella.experiment._reference import _methylatable_positions
 
 
 def _idx(mask):

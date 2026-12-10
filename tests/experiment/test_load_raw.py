@@ -2560,7 +2560,7 @@ def _ranged_rows(nmol=12):
 
 class TestBoundedRanges:
     def _load(self, data_file, chromsize, max_bytes, **kwargs):
-        target = "catella.experiment._ingest._MAX_CHUNK_BYTES"
+        target = "catella.experiment._rawfile._MAX_CHUNK_BYTES"
         with patch(target, max_bytes):
             exp = MethPrintExperiment.load_raw(
                 chromsize=chromsize, test_file=data_file, **kwargs
@@ -2618,18 +2618,18 @@ class TestBoundedRanges:
         self._assert_same(gz_file, chromsize)
 
     def test_small_limit_splits_into_many_ranges(self, tmp_path):
-        from catella.experiment import _ingest
+        from catella.experiment import _rawfile
 
         chromsize, data_file = self._files(tmp_path)
         seen = []
-        real = _ingest._read_ranges
+        real = _rawfile._read_ranges
 
         def spy(*args, **kwargs):
             out = real(*args, **kwargs)
             seen.append(out)
             return out
 
-        with patch.object(_ingest, "_read_ranges", spy):
+        with patch.object(_rawfile, "_read_ranges", spy):
             self._load(data_file, chromsize, 200)
         assert seen
         assert all(len(ranges) > 3 for ranges in seen)
@@ -2644,11 +2644,11 @@ def _inline_pool(nworker, ingest_kwargs):
 
 
 def _load_parted(chromsize, data_file, nworker, *, inline=True, **kwargs):
-    from catella.experiment import _ingest
+    from catella.experiment import _ingest, _rawfile
 
     with contextlib.ExitStack() as stack:
-        stack.enter_context(patch.object(_ingest, "_MAX_CHUNK_BYTES", 200))
-        stack.enter_context(patch.object(_ingest, "_MIN_PART_BYTES", 1))
+        stack.enter_context(patch.object(_rawfile, "_MAX_CHUNK_BYTES", 200))
+        stack.enter_context(patch.object(_rawfile, "_MIN_PART_BYTES", 1))
         if inline:
             stack.enter_context(
                 patch(
@@ -2727,18 +2727,20 @@ class TestPartedReading:
         self._assert_same(chromsize, gz_file)
 
     def test_bgzf_input(self, tmp_path):
-        from catella.experiment import _ingest
+        from catella.experiment import _rawfile
 
         chromsize, data_file = self._files(tmp_path)
         gz_file = write_bgzf(tmp_path / "t.tsv.gz", data_file.read_bytes(), 97)
         with (
-            patch.object(_ingest, "_BGZF_RUN_BYTES", 200),
+            patch.object(_rawfile, "_BGZF_RUN_BYTES", 200),
             patch.object(
-                _ingest, "_decompress_bgzf", wraps=_ingest._decompress_bgzf
+                _rawfile, "_decompress_bgzf", wraps=_rawfile._decompress_bgzf
             ) as spy,
         ):
             self._assert_same(chromsize, gz_file)
         assert spy.call_count == 1
+        offsets = spy.call_args.args[2][0]
+        assert len(set((offsets // 200).tolist())) > 1
 
     def test_controls_with_seed(self, tmp_path):
         chromsize, data_file = self._files(tmp_path)

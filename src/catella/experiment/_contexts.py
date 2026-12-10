@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from catella.experiment._ingest import _methylatable_positions
+from catella.experiment._reference import _methylatable_positions
 
 NONE, A, GCH, HCG, GCG, GC, CG = 0, 1, 2, 3, 4, 5, 6
 CONTEXT_NAMES = {

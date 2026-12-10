@@ -12,29 +12,33 @@ import pandas as pd
 import pytest
 from catella import h5_utils
 from catella._regions import Region, _RegionMap
-from catella.experiment import _ingest
+from catella.experiment import _rawfile
 from catella.experiment._ingest import (
     _RAW_COLUMN_SPEC,
-    _bgzf_blocks,
     _CodeStats,
-    _decompress_once,
-    _ensure_fasta_index,
     _finish_scan,
     _GapTracker,
-    _iter_csv_chunks,
     _keep_regions,
-    _load_refseqs,
     _merge_scan,
     _mol_strand_label,
-    _read_chromsize,
-    _read_ranges,
-    _resolve_modkit_schema,
     _scan_accepted_mols,
     _scan_chunk,
     _source_maps,
     _stream_in_parts,
     _stream_rows_to_staging,
     _whole_bases,
+)
+from catella.experiment._rawfile import (
+    _bgzf_blocks,
+    _decompress_once,
+    _iter_csv_chunks,
+    _read_ranges,
+    _resolve_modkit_schema,
+)
+from catella.experiment._reference import (
+    _ensure_fasta_index,
+    _load_refseqs,
+    _read_chromsize,
 )
 
 from tests._helpers.io import bgzf_block, write_bgzf
@@ -64,13 +68,13 @@ def _decompress_outcome(path, tmp_path, nworker):
 class TestDecompressBgzf:
     @pytest.fixture(autouse=True)
     def _small_runs(self):
-        with patch.object(_ingest, "_BGZF_RUN_BYTES", 300):
+        with patch.object(_rawfile, "_BGZF_RUN_BYTES", 300):
             yield
 
     def _check(self, path, tmp_path, fast, nworkers=(3, 8)):
         serial = _decompress_outcome(path, tmp_path, 1)
         spy = patch.object(
-            _ingest, "_decompress_bgzf", wraps=_ingest._decompress_bgzf
+            _rawfile, "_decompress_bgzf", wraps=_rawfile._decompress_bgzf
         )
         for nworker in nworkers:
             with spy as wrapped:
@@ -161,7 +165,7 @@ class TestDecompressBgzf:
         path = write_bgzf(tmp_path / "d.tsv.gz", _bgzf_text(), 100)
         with (
             patch.object(
-                _ingest.zlib, "decompress", side_effect=KeyboardInterrupt
+                _rawfile.zlib, "decompress", side_effect=KeyboardInterrupt
             ),
             pytest.raises(KeyboardInterrupt),
         ):
@@ -925,10 +929,10 @@ class TestEnsureFastaIndex:
 
         with (
             patch(
-                "catella.experiment._ingest.os.rename",
+                "catella.experiment._reference.os.rename",
                 side_effect=other_process_wins,
             ),
-            patch("catella.experiment._ingest.os.replace") as replace,
+            patch("catella.experiment._reference.os.replace") as replace,
         ):
             _ensure_fasta_index(f)
 
@@ -941,7 +945,7 @@ class TestEnsureFastaIndex:
 
     def test_missing_index_never_replaced(self, tmp_path):
         f = _write(tmp_path / "r.fa", ">c1\nACGT\n")
-        with patch("catella.experiment._ingest.os.replace") as replace:
+        with patch("catella.experiment._reference.os.replace") as replace:
             _ensure_fasta_index(f)
         replace.assert_not_called()
         assert (tmp_path / "r.fa.fai").read_text().split("\t")[:2] == [
@@ -964,7 +968,7 @@ class TestEnsureFastaIndex:
             raise PermissionError("Access is denied")
 
         with patch(
-            "catella.experiment._ingest.os.replace",
+            "catella.experiment._reference.os.replace",
             side_effect=other_process_refreshes,
         ):
             _ensure_fasta_index(f)
@@ -980,7 +984,7 @@ class TestEnsureFastaIndex:
 
         with (
             patch(
-                "catella.experiment._ingest.os.replace",
+                "catella.experiment._reference.os.replace",
                 side_effect=PermissionError("Access is denied"),
             ),
             pytest.raises(PermissionError),

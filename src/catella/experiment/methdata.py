@@ -57,17 +57,19 @@ from catella.experiment._ingest import (
     _ingest_into,
     _ingest_sources,
     _keep_regions,
-    _load_refseqs,
-    _load_region_refseqs,
     _merge_staging,
-    _normalize_mtase,
-    _read_chromsize,
     _read_coords,
     _read_pool,
     _write_coords,
 )
 from catella.experiment._qc import _check_percentiles, _region_qc_rows
 from catella.experiment._reads import _check_span
+from catella.experiment._reference import (
+    _load_refseqs,
+    _load_region_refseqs,
+    _normalize_mtase,
+    _read_chromsize,
+)
 from catella.h5_array import H5Array
 
 # Estimated peak memory of to_dense(as_h5array=False) per molecule and
