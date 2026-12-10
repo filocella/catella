@@ -29,6 +29,46 @@ def _make_dataset(tmp_path, nmol=2, nsim=1, **kwargs):
     )
 
 
+def _file_type(path):
+    with h5py.File(path, "r") as f:
+        return f.attrs.get("catella_type")
+
+
+class TestFileTypeTag:
+    def test_run_writes_tag(self, tmp_path):
+        dataset = _make_dataset(tmp_path)
+        assert _file_type(dataset._dataset_file) == "SimDataset"
+
+    def test_save_new_file_writes_tag(self, tmp_path):
+        dataset = _make_dataset(tmp_path)
+        out = tmp_path / "copy.h5"
+        dataset.save(out)
+        assert _file_type(out) == "SimDataset"
+
+    def test_resave_keeps_tag(self, tmp_path):
+        dataset = _make_dataset(tmp_path)
+        loaded = SimDataset.load(dataset._dataset_file)
+        loaded.save()
+        assert _file_type(dataset._dataset_file) == "SimDataset"
+
+    def test_load_rejects_untagged(self, tmp_path):
+        path = _make_dataset(tmp_path)._dataset_file
+        with h5py.File(path, "a") as f:
+            del f.attrs["catella_type"]
+        with pytest.raises(ValueError, match="not a catella file"):
+            SimDataset.load(path)
+
+    def test_load_rejects_experiment_tag(self, tmp_path):
+        path = _make_dataset(tmp_path)._dataset_file
+        with h5py.File(path, "a") as f:
+            f.attrs["catella_type"] = "MethPrintExperiment"
+        with pytest.raises(
+            ValueError,
+            match="is a MethPrintExperiment file, not a SimDataset",
+        ):
+            SimDataset.load(path)
+
+
 class TestOutTypeSeedPersistence:
     def test_save_load_roundtrip(self, tmp_path):
         dataset = _make_dataset(tmp_path, nmol=2, nsim=2, seed=42)

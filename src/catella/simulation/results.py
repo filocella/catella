@@ -16,7 +16,9 @@ import numpy as np
 
 from catella import h5_utils
 from catella._analysis_io import (
+    _FILE_TYPE_ATTR,
     _analysis_group,
+    _check_file_type,
     _read_entries,
     _read_subsets,
     _save_analysis,
@@ -43,6 +45,9 @@ from catella.simulation.config import SimSettings
 
 # Limit the concurrent open files to stay under OS limits
 MAX_OPEN_FILES = Semaphore(500)
+
+# The catella_type tag of dataset files
+_FILE_TYPE = "SimDataset"
 
 
 def _check_run_params(lnuc, nbp, llink, seed):
@@ -827,9 +832,13 @@ class SimDataset:
         FileNotFoundError
             If the HDF5 file cannot be opened or if the raw data directory
             cannot be located at the expected path.
+        ValueError
+            If the file is not tagged as a SimDataset file (its
+            `catella_type` attr).
         """
         dataset_file = Path(dataset_file).resolve()
         with h5py.File(dataset_file, "r") as h5stream:
+            _check_file_type(h5stream, _FILE_TYPE)
             meta = _read_metadata(h5stream)
             stored_raw_dir = meta.pop("raw_dir")
             raw_dir = Path(
@@ -899,6 +908,7 @@ class SimDataset:
             dataset_file = self._dataset_file
 
         def write_metadata(h5stream):
+            h5stream.attrs[_FILE_TYPE_ATTR] = _FILE_TYPE
             _write_metadata(
                 h5stream,
                 raw_dir=self._raw_dir,
