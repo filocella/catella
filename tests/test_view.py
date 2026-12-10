@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from catella import _view
+from catella._analysis_io import _LazyArray
 from catella.experiment.methdata import MethPrintExperiment
 from catella.h5_array import H5Array
 from catella.simulation.results import SimDataset
@@ -396,3 +397,120 @@ class TestPreview:
 
 def _raise(*args, **kwargs):
     raise AssertionError("full read")
+
+
+def _make_ndarray_file(tmp_path):
+    exp = make_meth_exp(region="r0")
+    exp.analysis["r0"]["vec"] = np.arange(12.0)
+    exp.analysis["r0"]["mat"] = np.arange(6, dtype=np.int32).reshape(3, 2)
+    exp.analysis["r0"]["cube"] = np.arange(24.0).reshape(4, 3, 2)
+    exp.analysis["r0"]["names"] = np.array(["ab", "üc", "d"])
+    exp.global_analysis["gvec"] = np.array([True, False])
+    path = tmp_path / "exp.h5"
+    exp.save(path)
+    return path
+
+
+def _rows(text):
+    return {
+        line.split()[0]: line.split()
+        for line in text.splitlines()
+        if line.strip()
+    }
+
+
+class TestNdarrayView:
+    def test_listing_without_read(self, tmp_path, monkeypatch):
+        path = _make_ndarray_file(tmp_path)
+        monkeypatch.setattr(_LazyArray, "read", _raise)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.describe(exp, path)
+        rows = _rows(text)
+        assert rows["vec"][1:] == ["ndarray", "12", "float64"]
+        assert rows["mat"][1:] == ["ndarray", "3", "x", "2", "int32"]
+        assert rows["cube"][1:] == [
+            "ndarray", "4", "x", "3", "x", "2", "float64"
+        ]
+        assert rows["names"][1:] == ["ndarray", "3", "<U2"]
+        assert rows["gvec"][1:] == ["ndarray", "2", "bool"]
+
+    def test_listing_in_memory(self, tmp_path):
+        path = _make_exp_file(tmp_path)
+        with MethPrintExperiment.load(path) as exp:
+            exp.analysis["r0"]["new"] = np.zeros((2, 5), dtype=np.uint8)
+            text = _view.describe(exp, path)
+        rows = _rows(text)
+        assert rows["new"][1:] == ["ndarray", "2", "x", "5", "uint8"]
+
+    def test_summary_listing(self, tmp_path, monkeypatch):
+        exp = MethPrintExperiment._create(
+            _raw_data={
+                r: make_meth_exp(region=r)._raw_data[r]
+                for r in [f"r{i}" for i in range(6)]
+            }
+        )
+        for r in exp.regions:
+            exp.analysis[r]["vec"] = np.zeros(4)
+        path = tmp_path / "exp.h5"
+        exp.save(path)
+        monkeypatch.setattr(_LazyArray, "read", _raise)
+        with MethPrintExperiment.load(path) as loaded:
+            text = _view.describe(loaded, path)
+        rows = _rows(text.split("\nANALYSIS")[1])
+        assert rows["vec"][1:] == ["ndarray", "6/6", "4", "float64"]
+
+    def test_preview_1d_without_full_read(self, tmp_path, monkeypatch):
+        path = _make_ndarray_file(tmp_path)
+        monkeypatch.setattr(_LazyArray, "read", _raise)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.preview(exp, "vec", head=3)
+        assert text.startswith("analysis/r0/vec  (12, float64; first 3 rows)")
+        lines = text.splitlines()
+        assert lines[3].split() == ["0", "0.0"]
+        assert lines[5].split() == ["2", "2.0"]
+        assert len(lines) == 6
+
+    def test_preview_2d(self, tmp_path):
+        path = _make_ndarray_file(tmp_path)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.preview(exp, "mat")
+        assert "(3 x 2, int32; first 3 rows)" in text
+        lines = text.splitlines()
+        assert lines[2].split() == ["0", "1"]
+        assert lines[3].split() == ["0", "0", "1"]
+        assert lines[5].split() == ["2", "4", "5"]
+
+    def test_preview_3d(self, tmp_path, monkeypatch):
+        path = _make_ndarray_file(tmp_path)
+        monkeypatch.setattr(_LazyArray, "read", _raise)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.preview(exp, "cube", head=2)
+        assert "(4 x 3 x 2, float64; first 2 rows)" in text
+        body = text.split("\n\n", 1)[1]
+        assert body.startswith("[[[ 0.  1.]")
+        assert body.endswith("[10. 11.]]]")
+        assert "12." not in body
+
+    def test_preview_str(self, tmp_path):
+        path = _make_ndarray_file(tmp_path)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.preview(exp, "names")
+        lines = text.splitlines()
+        assert [line.split()[1] for line in lines[3:]] == ["ab", "üc", "d"]
+
+    def test_preview_global(self, tmp_path):
+        path = _make_ndarray_file(tmp_path)
+        with MethPrintExperiment.load(path) as exp:
+            text = _view.preview(exp, "gvec", use_global=True)
+        assert text.startswith("global_analysis/gvec  (2, bool; first 2")
+        assert text.splitlines()[3].split() == ["0", "True"]
+
+    def test_preview_keeps_entry_unread(self, tmp_path, monkeypatch):
+        path = _make_ndarray_file(tmp_path)
+        with MethPrintExperiment.load(path) as exp:
+            monkeypatch.setattr(_LazyArray, "read", _raise)
+            _view.preview(exp, "vec")
+            monkeypatch.undo()
+            np.testing.assert_array_equal(
+                exp.analysis["r0"]["vec"], np.arange(12.0)
+            )

@@ -4,8 +4,10 @@ import json
 from pathlib import Path
 
 import h5py
+import numpy as np
 import pandas as pd
 
+from catella._analysis_io import _LazyArray
 from catella.experiment.methdata import (
     _SOURCE_NAMES,
     LazyRawDataMap,
@@ -306,18 +308,20 @@ def _entry_info(entry):
     """Return `(type, shape, dtype)` of an analysis entry."""
     if isinstance(entry, H5Array):
         return "H5Array", tuple(entry.shape), str(entry.dtype)
+    if isinstance(entry, (np.ndarray, _LazyArray)):
+        return "ndarray", tuple(entry.shape), str(entry.dtype)
     return "DataFrame", tuple(entry.shape), "-"
 
 
 def _shape_text(shape):
-    """Format a 2-D shape as `rows x cols`."""
+    """Format a shape as `n1 x n2 x ...`."""
     return " x ".join(str(n) for n in shape)
 
 
 def _entries_table(entries):
-    """Format a mapping of key to analysis entry as a table."""
+    """Format an AnalysisMap as a table, without reading its entries."""
     rows = []
-    for key, entry in entries.items():
+    for key, entry in entries._raw_items():
         kind, shape, dtype = _entry_info(entry)
         rows.append((key, kind, _shape_text(shape), dtype))
     return _table(rows, ["key", "type", "shape", "dtype"])
@@ -352,7 +356,7 @@ def _analysis_summary(obj, regions, sizes):
     """Return the analysis table summarized across `regions`."""
     infos = {}
     for region in regions:
-        for key, entry in obj.analysis[region].items():
+        for key, entry in obj.analysis[region]._raw_items():
             infos.setdefault(key, {})[region] = _entry_info(entry)
     rows = []
     for key, by_region in infos.items():
@@ -408,7 +412,8 @@ def preview(
         Show `global_analysis[key]` instead.
     head : int, default 10
         The number of rows to show. Only these rows are read from an
-        H5Array.
+        H5Array or a saved NumPy array; a NumPy array with more than 2
+        dimensions shows its first `head` entries along the first axis.
 
     Returns
     -------
@@ -426,7 +431,7 @@ def preview(
     holders = [r for r in obj.regions if key in obj.analysis[r]]
     if use_global:
         if key in obj.global_analysis:
-            entry = obj.global_analysis[key]
+            entry = obj.global_analysis._raw(key)
             return _preview_entry(f"global_analysis/{key}", entry, head)
         if holders:
             msg = (
@@ -440,7 +445,7 @@ def preview(
     if not have:
         raise ValueError(_missing_message(obj, key, selected, holders))
     parts = [
-        _preview_entry(f"analysis/{r}/{key}", obj.analysis[r][key], head)
+        _preview_entry(f"analysis/{r}/{key}", obj.analysis[r]._raw(key), head)
         for r in have[:_MAX_REGIONS]
     ]
     if len(have) > _MAX_REGIONS:
@@ -482,17 +487,32 @@ def _preview_entry(label, entry, head):
     """Format the first `head` rows of one entry under a header line."""
     kind, shape, dtype = _entry_info(entry)
     nrow = min(head, shape[0])
-    if kind == "H5Array":
-        df = pd.DataFrame(
-            entry[:nrow], index=entry.index[:nrow], columns=entry.columns
-        )
+    if kind == "ndarray":
+        body = _ndarray_head(entry, nrow)
     else:
-        df = entry.head(nrow)
-    if kind == "DataFrame" and shape[0] == 1:
-        df = df.T
+        if kind == "H5Array":
+            df = pd.DataFrame(
+                entry[:nrow], index=entry.index[:nrow], columns=entry.columns
+            )
+        else:
+            df = entry.head(nrow)
+        if kind == "DataFrame" and shape[0] == 1:
+            df = df.T
+        body = _render(df, max(nrow, 60))
     info = _shape_text(shape) + ("" if dtype == "-" else f", {dtype}")
     rows = f"first {nrow} row" + ("" if nrow == 1 else "s")
-    return f"{label}  ({info}; {rows})\n\n{_render(df, max(nrow, 60))}"
+    return f"{label}  ({info}; {rows})\n\n{body}"
+
+
+def _ndarray_head(entry, nrow):
+    """Format the first `nrow` rows of an ndarray entry."""
+    if isinstance(entry, _LazyArray):
+        rows = entry.head(nrow)
+    else:
+        rows = entry[:nrow]
+    if rows.ndim > 2:
+        return np.array2string(rows, max_line_width=79)
+    return _render(pd.DataFrame(rows), max(nrow, 60))
 
 
 def _render(df, max_rows, width=79):
