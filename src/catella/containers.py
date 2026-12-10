@@ -10,7 +10,21 @@ import pandas as pd
 from catella.h5_array import H5Array
 
 
-class DataFrameMap(MutableMapping):
+class AnalysisMap(MutableMapping):
+    """
+    Analysis results of one region, or of all regions, keyed by name.
+
+    Values are checked when set. Saved with the owning experiment or
+    dataset and restored when it is loaded.
+
+    Parameters
+    ----------
+    data : dict of str to object, optional
+        Initial entries.
+    **kwargs
+        More initial entries, by name.
+    """
+
     def __init__(self, data: dict[str, Any] | None = None, **kwargs):
         self._data: dict[str, pd.DataFrame] = {}
         # Use the update method so the type check runs during initialization

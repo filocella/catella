@@ -236,7 +236,7 @@ All HDF5 output builds on two primitives:
    range index if absent). Used for large per-molecule, per-position
    matrices such as ``meth_prob`` and ``occup``.
 
-``DataFrameMap`` / ``save_df``
+``DataFrame`` / ``save_df``
    A small tabular result, stored under its own HDF5 sub-group with
    ``_column_order`` (the original column order), a ``num_values``
    dataset (numeric columns stacked, using whatever dtype they share,
@@ -445,8 +445,8 @@ The dataset-level file (``<dataset_name>.h5``, default
                            (optional) int64, nmol + 1; the intervals
                             of molecule i are rows offset[i] to
                             offset[i + 1] of spanned/<region>
-   /analysis/<region>/<key>  H5Array or DataFrameMap entry
-   /global_analysis/<key>    H5Array or DataFrameMap entry
+   /analysis/<region>/<key>  H5Array or DataFrame entry
+   /global_analysis/<key>    H5Array or DataFrame entry
    /subsets/<region>/test_<name>
                              bool dataset, one entry per molecule;
                               True if kept

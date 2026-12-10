@@ -24,8 +24,8 @@ from catella._analysis_io import (
 from catella._dataclasses import _add_frozen_properties, _init_frozen_fields
 from catella._regions import _normalize_regions
 from catella.containers import (
+    AnalysisMap,
     DataclassPublicProxy,
-    DataFrameMap,
     FixedKeyMap,
     SubsetMap,
 )
@@ -544,8 +544,8 @@ class SimDataset:
     _raw_dir: Path
     _dataset_file: Path
     _file_map: SimFileMapper
-    _analysis: Mapping[str, DataFrameMap]
-    _global_analysis: DataFrameMap
+    _analysis: Mapping[str, AnalysisMap]
+    _global_analysis: AnalysisMap
     _subsets: Mapping[str, SubsetMap]
     _raw_accessor: SimDataAccessor
     _tmp_dir: str | None
@@ -609,8 +609,8 @@ class SimDataset:
         obj._raw_dir = raw_dir
         obj._dataset_file = dataset_file
         obj._file_map = file_map
-        obj._analysis = {region: DataFrameMap() for region in obj._regions}
-        obj._global_analysis = DataFrameMap()
+        obj._analysis = {region: AnalysisMap() for region in obj._regions}
+        obj._global_analysis = AnalysisMap()
         obj._subsets = {
             region: SubsetMap(partial(_test_nmol, obj._nmol[region]))
             for region in obj._regions
@@ -867,7 +867,7 @@ class SimDataset:
         HDF5 file.
 
         Serialize the current state of all region-specific and global
-        analysis :class:`DataFrameMap` objects, and of `subsets`, into a
+        analysis :class:`AnalysisMap` objects, and of `subsets`, into a
         persistent HDF5 format.
         Saving to an existing file updates it in place. Analysis arrays
         already stored in the file are relinked rather than copied, so
@@ -1549,14 +1549,14 @@ class SimDataset:
         return self._raw_accessor
 
     @property
-    def analysis(self) -> Mapping[str, DataFrameMap]:
+    def analysis(self) -> Mapping[str, AnalysisMap]:
         """
         Access the analysis results for each simulated region.
 
         Returns
         -------
         FixedKeyMap
-            A mapping of region names to :class:`DataFrameMap` objects.
+            A mapping of region names to :class:`AnalysisMap` objects.
             The region keys are fixed, but the data within each
             map remains mutable.
         """
@@ -1584,13 +1584,13 @@ class SimDataset:
         return FixedKeyMap(self._subsets)
 
     @property
-    def global_analysis(self) -> DataFrameMap:
+    def global_analysis(self) -> AnalysisMap:
         """
         Access analysis results aggregated across the entire dataset.
 
         Returns
         -------
-        DataFrameMap
+        AnalysisMap
             A mutable map containing global analysis results.
         """
         return self._global_analysis

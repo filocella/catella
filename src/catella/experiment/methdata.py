@@ -37,7 +37,7 @@ from catella._regions import (
     _region_list,
 )
 from catella._warnings import _warn
-from catella.containers import DataFrameMap, FixedKeyMap, SubsetMap
+from catella.containers import AnalysisMap, FixedKeyMap, SubsetMap
 from catella.experiment._calibration import _fold_contexts
 from catella.experiment._contexts import (
     _channel_site_masks,
@@ -575,9 +575,9 @@ class MethPrintExperiment:
     """
 
     _raw_data: Mapping[str, MethPrintData]
-    _analysis: Mapping[str, DataFrameMap]
+    _analysis: Mapping[str, AnalysisMap]
     _subsets: Mapping[str, SubsetMap]
-    _global_analysis: DataFrameMap
+    _global_analysis: AnalysisMap
     _finalizer: Any | None
     _tmp_dir: str | None
     _exp_file: str | None
@@ -600,12 +600,12 @@ class MethPrintExperiment:
                 setattr(self, f.name, val)
 
         # Create the dicts for analysis
-        self._analysis = {region: DataFrameMap() for region in self._raw_data}
+        self._analysis = {region: AnalysisMap() for region in self._raw_data}
         self._subsets = {
             region: SubsetMap(partial(_source_nmol, self._raw_data, region))
             for region in self._raw_data
         }
-        self._global_analysis = DataFrameMap()
+        self._global_analysis = AnalysisMap()
 
         self._finalizer = kwargs.get("_finalizer")
 
@@ -1488,15 +1488,16 @@ class MethPrintExperiment:
         return len(self._raw_data)
 
     @property
-    def analysis(self) -> Mapping[str, DataFrameMap]:
+    def analysis(self) -> Mapping[str, AnalysisMap]:
         """
         Access the analysis results for each region.
 
         Returns
         -------
         FixedKeyMap
-            A mapping where region keys are fixed, but the analysis
-            DataFrames remain mutable.
+            A mapping of region names to :class:`AnalysisMap` objects.
+            The region keys are fixed, but each region's entries
+            remain mutable.
         """
         return FixedKeyMap(self._analysis)
 
@@ -1521,13 +1522,13 @@ class MethPrintExperiment:
         return FixedKeyMap(self._subsets)
 
     @property
-    def global_analysis(self) -> DataFrameMap:
+    def global_analysis(self) -> AnalysisMap:
         """
         Access analysis results aggregated across the entire experiment.
 
         Returns
         -------
-        DataFrameMap
+        AnalysisMap
             A mutable map containing global analysis results.
         """
         return self._global_analysis
