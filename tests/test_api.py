@@ -615,14 +615,14 @@ class TestComputeModelProb:
         )
 
 
-class TestEstimateStartTemp:
+class TestEstimateEnergyScale:
     def test_returns_percentile_of_abs_logit(self):
         exp = _make_experiment(nmol=20, nbp=4, seed=5)
         rng = np.random.default_rng(9)
         known = rng.uniform(0.01, 0.99, size=(20, 4))
         exp.analysis["chr1"]["meth_prob"] = pd.DataFrame(known)
 
-        got = catella.estimate_start_temp(
+        got = catella.estimate_energy_scale(
             exp, percentile=90.0, percentile_sample_size=100, seed=1
         )
 
@@ -637,10 +637,10 @@ class TestEstimateStartTemp:
         exp_a.analysis["chr1"]["meth_prob"] = pd.DataFrame(known)
         exp_b.analysis["chr1"]["meth_prob"] = pd.DataFrame(known)
 
-        a = catella.estimate_start_temp(
+        a = catella.estimate_energy_scale(
             exp_a, batch_size=1000, percentile_sample_size=100, seed=0
         )
-        b = catella.estimate_start_temp(
+        b = catella.estimate_energy_scale(
             exp_b, batch_size=3, percentile_sample_size=100, seed=0
         )
         assert a == pytest.approx(b)
@@ -654,14 +654,14 @@ class TestEstimateStartTemp:
         keep = np.array([0, 1, 1, 1, 1, 1], dtype=np.int8)
         exp.subsets["chr1"]["test_kept"] = keep
 
-        kept = catella.estimate_start_temp(
+        kept = catella.estimate_energy_scale(
             exp,
             percentile=90.0,
             percentile_sample_size=100,
             seed=0,
             subset="kept",
         )
-        full = catella.estimate_start_temp(
+        full = catella.estimate_energy_scale(
             exp, percentile=90.0, percentile_sample_size=100, seed=0
         )
 
@@ -673,7 +673,7 @@ class TestEstimateStartTemp:
         exp = _make_experiment(nmol=6, nbp=4, seed=5)
         exp.analysis["chr1"]["meth_prob"] = pd.DataFrame(np.full((6, 4), 0.5))
         with pytest.raises(KeyError):
-            catella.estimate_start_temp(exp, subset="missing")
+            catella.estimate_energy_scale(exp, subset="missing")
 
     def test_nan_and_inf_logit_values_do_not_raise(self):
         exp = _make_experiment(nmol=4, nbp=3, seed=5)
@@ -687,7 +687,7 @@ class TestEstimateStartTemp:
         )
         exp.analysis["chr1"]["meth_prob"] = pd.DataFrame(known)
 
-        got = catella.estimate_start_temp(
+        got = catella.estimate_energy_scale(
             exp, percentile=50.0, percentile_sample_size=100, seed=0
         )
         assert np.isfinite(got)
@@ -707,7 +707,7 @@ class TestEstimateStartTemp:
         known[:5] = saturated
         exp.analysis["chr1"]["meth_prob"] = pd.DataFrame(known)
 
-        got = catella.estimate_start_temp(
+        got = catella.estimate_energy_scale(
             exp, percentile=99.0, percentile_sample_size=100, seed=0
         )
         assert got == pytest.approx(abs(logit(bound)))
@@ -745,7 +745,7 @@ class TestEstimateStartTemp:
         exp.analysis["chr1"]["meth_prob"] = pd.DataFrame(np.full((5, 3), 0.5))
         exp.analysis["chr2"]["meth_prob"] = pd.DataFrame(np.full((5, 3), 0.99))
 
-        got = catella.estimate_start_temp(
+        got = catella.estimate_energy_scale(
             exp, regions="chr1", percentile_sample_size=100, seed=0
         )
         expected = np.nanpercentile(np.abs(logit(np.full((5, 3), 0.5))), 90.0)
@@ -754,7 +754,7 @@ class TestEstimateStartTemp:
     def test_exp_accepted_positionally(self):
         exp = _make_experiment(nmol=6, nbp=4, seed=5)
         exp.analysis["chr1"]["meth_prob"] = pd.DataFrame(np.full((6, 4), 0.5))
-        got = catella.estimate_start_temp(exp)
+        got = catella.estimate_energy_scale(exp)
         assert np.isfinite(got)
 
 

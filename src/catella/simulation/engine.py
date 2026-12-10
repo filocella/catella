@@ -620,7 +620,7 @@ class SimManager:
             occupy_read_ends=occupy_read_ends,
         )
 
-    def estimate_start_temp(
+    def estimate_energy_scale(
         self,
         exp: MethPrintExperiment,
         *,
@@ -633,20 +633,18 @@ class SimManager:
         subset: str | None = None,
     ) -> float:
         """
-        Estimate a data-driven `SimSettings.start_temp` value.
+        Estimate the energy scale (in $k_BT$) of the methylation data.
 
-        Returns the `percentile`-th percentile of abs(logit(meth_prob))
-        across `regions`, via batched random subsampling, so sequence-
-        energy barriers of that size are crossable early in the
-        annealing schedule. Probabilities of exactly 0 or 1 (log odds
-        beyond floating-point range) count as the largest finite log
-        odds rather than infinity. Runs in a single process.
+        Returns the `percentile`-th percentile of abs(logit(meth_prob)),
+        from a random subsample. Useful for setting
+        `SimSettings.start_temp` or `SimSettings.emax`. Runs in a single
+        process.
 
         Parameters
         ----------
         exp : MethPrintExperiment
-            The experiment to estimate a temperature from. `prob_name`
-            must already be in `exp.analysis[region]` for each region.
+            The experiment to estimate from. `prob_name` must already be
+            in `exp.analysis[region]` for each region.
         prob_name : str, default "meth_prob"
             The key to read from `exp.analysis[region]`.
         regions : str or iterable of str, optional
@@ -670,7 +668,7 @@ class SimManager:
         Returns
         -------
         float
-            The suggested `start_temp` value.
+            The estimated energy scale.
 
         Raises
         ------

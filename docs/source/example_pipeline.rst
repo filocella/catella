@@ -79,9 +79,9 @@ commentary. See :doc:`tutorials/tut01_meth_prob` and
 
    exp_data = catella.load(exp_h5)
 
-   start_temp = catella.estimate_start_temp(exp_data,
-                                            prob_name="meth_prob_model",
-                                            percentile=99.0)
+   start_temp = catella.estimate_energy_scale(exp_data,
+                                              prob_name="meth_prob_model",
+                                              percentile=99.0)
 
    # Set simulation parameters
    settings = SimSettings(lnuc=147,

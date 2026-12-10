@@ -144,13 +144,13 @@ class TestUpfrontCheck:
             )
         assert set(got) == {"chr1", "chr3"}
 
-    def test_start_temp_skips_empty_region(self, tmp_path):
+    def test_energy_scale_skips_empty_region(self, tmp_path):
         exp = _with_subsets(tmp_path, empty=("chr2", "chr3"))
         with pytest.warns(UserWarning, match="skipped"):
             catella.compute_empirical_prob(exp, lnuc=5, subset="kept")
         with pytest.warns(UserWarning, match="skipped"):
-            temp = catella.estimate_start_temp(exp, subset="kept")
-        assert np.isfinite(temp)
+            scale = catella.estimate_energy_scale(exp, subset="kept")
+        assert np.isfinite(scale)
 
 
 class TestToDense:
