@@ -1,14 +1,18 @@
 import itertools
 import multiprocessing
 import os
+import warnings
 from concurrent.futures import ProcessPoolExecutor
 from unittest.mock import patch
 
+import h5py
 import numpy as np
 import pandas as pd
 import pytest
+from catella import h5_utils
 from catella._regions import Region, _RegionMap
 from catella.experiment._ingest import (
+    _RAW_COLUMN_SPEC,
     _CodeStats,
     _ensure_fasta_index,
     _finish_scan,
@@ -21,7 +25,11 @@ from catella.experiment._ingest import (
     _read_chromsize,
     _read_ranges,
     _resolve_modkit_schema,
+    _scan_accepted_mols,
     _scan_chunk,
+    _source_maps,
+    _stream_in_parts,
+    _stream_rows_to_staging,
     _whole_bases,
 )
 
@@ -435,6 +443,197 @@ class TestMergeScan:
         ranges = _read_ranges(f, "\t", 0, True, 3)
         _, contiguous = _merge_scan([scan([r]) for r in ranges])
         assert contiguous
+
+
+class TestGapTrackerMerge:
+    def test_disjoint_molecules_merge_to_one_tracker(self):
+        rows = [
+            ([0, 0, 0], [10, 50, 52], [0, 2, 4]),
+            ([1, 1], [100, 60], [0, 2]),
+            ([2, 2, 2], [5, 6, 40], [0, 1, 2]),
+            ([3, 3, 3], [10, 30, 20], [0, 1, 2]),
+        ]
+        whole = _GapTracker(4, 20)
+        for idx, ref, read in rows:
+            whole.update(
+                np.array(idx), np.array(ref), np.array(read, dtype=np.int64)
+            )
+        merged = _GapTracker(4, 20)
+        for idx, ref, read in rows:
+            part = _GapTracker(4, 20)
+            part.update(
+                np.array(idx), np.array(ref), np.array(read, dtype=np.int64)
+            )
+            merged.merge(part)
+        got, want = merged.result(1000), whole.result(1000)
+        assert got[0].tolist() == want[0].tolist()
+        assert got[1].tolist() == want[1].tolist()
+        assert got[2] == want[2] == 1
+
+
+_STREAM_HEADER = (
+    "read_id\tforward_read_position\tref_position\tchrom\tref_strand\t"
+    "mod_qual\tmod_code\tflag\n"
+)
+
+
+def _stream_text(nread=12, repeat=False):
+    rng = np.random.default_rng(11)
+    lines = []
+    for r in range(nread):
+        chrom = "chr1" if r % 3 else "chr2"
+        strand = "+" if r % 2 else "-"
+        flag = 2048 if r == 4 else 0
+        ref, read = 3 + 9 * r, 0
+        for i in range(6):
+            code = "-" if rng.random() < 0.2 else "a"
+            upos = -1 if r in (2, 9) and i == 5 else ref
+            qual = round(float(rng.random()), 3)
+            fields = [f"m{r:02d}", read, upos, chrom, strand, qual, code, flag]
+            lines.append("\t".join(map(str, fields)) + "\n")
+            ref += 30 if rng.random() < 0.3 else 2
+            read += 2
+        if repeat and r == 7:
+            lines.append(lines[-1])
+    return _STREAM_HEADER + "".join(lines)
+
+
+class TestStreamInParts:
+    def _setup(self, tmp_path, **kwargs):
+        f = _write(tmp_path / "d.tsv", _stream_text(**kwargs))
+        header, name_for = _resolve_modkit_schema(f, "\t", None)
+        region_map = _RegionMap(
+            [
+                Region("chr1", 0, 100, "a", "."),
+                Region("chr1", 100, 200, "b", "."),
+                Region("chr2", 0, 200, "c", "."),
+            ]
+        )
+        sizes = {"chr1": 200, "chr2": 200}
+        ranges = _read_ranges(f, "\t", 0, True, 6)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            mol_maps = _scan_accepted_mols(
+                f,
+                header,
+                name_for,
+                "\t",
+                4,
+                1 << 20,
+                None,
+                None,
+                region_map,
+                chrom_sizes=sizes,
+                ranges=ranges,
+            )
+        common = {
+            "data_file": f,
+            "header_names": header,
+            "name_for": name_for,
+            "sep": "\t",
+            "chunk_size": 4,
+            "block_size": 1 << 20,
+            "wrap": False,
+            "mol_maps": mol_maps,
+            "region_map": region_map,
+            "src_maps": _source_maps(mol_maps, region_map),
+            "chrom_sizes": sizes,
+            "min_gap": 20,
+        }
+        return ranges, common
+
+    def _run(self, path, mol_maps, stream):
+        with h5py.File(path, "w") as h5, warnings.catch_warnings(
+            record=True
+        ) as record:
+            warnings.simplefilter("always")
+            appenders = {
+                region: h5_utils.AppendableDF(
+                    h5,
+                    region,
+                    columns=list(_RAW_COLUMN_SPEC),
+                    dtypes=_RAW_COLUMN_SPEC,
+                )
+                for region in mol_maps
+            }
+            gaps = stream(appenders)
+            data = {r: h5_utils.load_df(r, h5) for r in mol_maps}
+        messages = [str(w.message) for w in record]
+        return data, gaps, messages
+
+    def _serial(self, tmp_path, ranges, common):
+        args = dict(common)
+        return self._run(
+            tmp_path / "serial.h5",
+            common["mol_maps"],
+            lambda appenders: _stream_rows_to_staging(
+                args.pop("data_file"),
+                args.pop("header_names"),
+                args.pop("name_for"),
+                args.pop("sep"),
+                args.pop("chunk_size"),
+                args.pop("block_size"),
+                args.pop("wrap"),
+                args.pop("mol_maps"),
+                appenders,
+                args.pop("region_map"),
+                args.pop("src_maps"),
+                ranges=ranges,
+                **args,
+            ),
+        )
+
+    def _parts(self, tmp_path, parts, common):
+        args = dict(common)
+        return self._run(
+            tmp_path / "parts.h5",
+            common["mol_maps"],
+            lambda appenders: _stream_in_parts(
+                args.pop("data_file"),
+                args.pop("header_names"),
+                args.pop("name_for"),
+                args.pop("sep"),
+                args.pop("chunk_size"),
+                args.pop("block_size"),
+                args.pop("wrap"),
+                args.pop("mol_maps"),
+                appenders,
+                args.pop("region_map"),
+                args.pop("src_maps"),
+                parts,
+                tmp_path,
+                **args,
+            ),
+        )
+
+    @pytest.mark.parametrize("group", [1, 2, 6])
+    def test_parts_match_serial_stream(self, tmp_path, group):
+        ranges, common = self._setup(tmp_path)
+        assert len(ranges) > 3
+        parts = [ranges[i : i + group] for i in range(0, len(ranges), group)]
+        want = self._serial(tmp_path, ranges, common)
+        got = self._parts(tmp_path, parts, common)
+        assert got[0].keys() == want[0].keys()
+        for region in want[0]:
+            pd.testing.assert_frame_equal(got[0][region], want[0][region])
+        assert got[1].keys() == want[1].keys()
+        assert any(len(flat) for flat, _ in want[1].values())
+        for chrom in want[1]:
+            assert got[1][chrom][0].tolist() == want[1][chrom][0].tolist()
+            assert got[1][chrom][1].tolist() == want[1][chrom][1].tolist()
+        assert got[2] == want[2]
+        assert any("supplementary" in m for m in want[2])
+        assert any("outside" in m for m in want[2])
+
+    def test_repeated_mod_code_raises_once_for_parts(self, tmp_path):
+        ranges, common = self._setup(tmp_path, repeat=True)
+        with pytest.raises(ValueError, match=r"1 call\(s\) .* repeat"):
+            self._parts(tmp_path, [[r] for r in ranges], common)
+
+    def test_part_files_removed(self, tmp_path):
+        ranges, common = self._setup(tmp_path)
+        self._parts(tmp_path, [[r] for r in ranges], common)
+        assert not list(tmp_path.glob("*.part.h5"))
 
 
 class TestResolveModkitSchema:

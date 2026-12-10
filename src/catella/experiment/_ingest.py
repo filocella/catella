@@ -1424,21 +1424,117 @@ def _stream_rows_to_staging(
     ValueError
         If a read has two calls of the same mod code at one position.
     """
-    n_out = {}
-    trackers = None
-    if not wrap and min_gap is not None and "read_pos" in name_for:
-        trackers = {
-            chrom: _GapTracker(len(m["mol_id"]), min_gap)
-            for chrom, m in src_maps.items()
-        }
-    stats = _CodeStats()
+    state = _StreamState(_new_trackers(wrap, min_gap, name_for, src_maps))
+    _stream_rows(
+        data_file,
+        header_names,
+        name_for,
+        sep,
+        chunk_size,
+        block_size,
+        wrap,
+        mol_maps,
+        lambda region, out: appenders[region].append(out),
+        region_map,
+        src_maps,
+        state,
+        chrom_sizes=chrom_sizes,
+        labels_for=labels_for,
+        ranges=ranges,
+    )
+    return _finish_stream(
+        state, chrom_sizes, data_file if source is None else source
+    )
 
-    needed =["mol_id", "upos", "chrom", "strand", "mod_qual", "mod_code"]
+
+def _new_trackers(wrap, min_gap, name_for, src_maps):
+    """
+    Empty gap trackers per reference chromosome, or None if gaps are
+    not inferred (see `_stream_rows_to_staging`).
+    """
+    if wrap or min_gap is None or "read_pos" not in name_for:
+        return None
+    return {
+        chrom: _GapTracker(len(m["mol_id"]), min_gap)
+        for chrom, m in src_maps.items()
+    }
+
+
+class _StreamState:
+    """
+    Counts and gap trackers of a stream over (part of) a raw data file.
+
+    Parameters
+    ----------
+    trackers : dict of str to _GapTracker or None
+        Reference chromosome -> its gap tracker, or None to infer no
+        gaps.
+
+    Attributes
+    ----------
+    trackers : dict of str to _GapTracker or None
+        As given, updated by the stream.
+    stats : _CodeStats
+        Counts the repeated mod codes (`nrepeat`).
+    n_out : dict of str to int
+        Reference chromosome -> rows dropped for `upos` out of bounds.
+    n_non_primary : int
+        Rows dropped as secondary or supplementary alignments.
+    """
+
+    def __init__(self, trackers):
+        self.trackers = trackers
+        self.stats = _CodeStats()
+        self.n_out = {}
+        self.n_non_primary = 0
+
+    def merge(self, other):
+        """Add the counts and gaps of `other`, a later part of the file."""
+        self.stats.merge(other.stats)
+        for chrom, n in other.n_out.items():
+            self.n_out[chrom] = self.n_out.get(chrom, 0) + n
+        self.n_non_primary += other.n_non_primary
+        if self.trackers is not None:
+            for chrom, tracker in self.trackers.items():
+                tracker.merge(other.trackers[chrom])
+
+
+def _stream_rows(
+    data_file,
+    header_names,
+    name_for,
+    sep,
+    chunk_size,
+    block_size,
+    wrap,
+    mol_maps,
+    append,
+    region_map,
+    src_maps,
+    state,
+    chrom_sizes=None,
+    labels_for=None,
+    ranges=None,
+):
+    """
+    Stream full rows into `append`, counting and tracking gaps in
+    `state`; the loop of `_stream_rows_to_staging`, without its checks.
+
+    Parameters
+    ----------
+    append : callable
+        Called as `append(region, rows)` with the staged rows of a
+        region (see `_stage_region_rows`), in file order.
+    state : _StreamState
+        Updated in place.
+    Other parameters are as in `_stream_rows_to_staging`.
+    """
+    trackers = state.trackers
+    needed = ["mol_id", "upos", "chrom", "strand", "mod_qual", "mod_code"]
     if "flag" in name_for:
         needed.append("flag")
     if trackers is not None:
         needed.append("read_pos")
-    n_non_primary = 0
     for batch_df in _whole_bases(
         _iter_csv_chunks(
             data_file,
@@ -1453,7 +1549,7 @@ def _stream_rows_to_staging(
     ):
         if "flag" in batch_df:
             primary = _is_primary(batch_df)
-            n_non_primary += int((~primary).sum())
+            state.n_non_primary += int((~primary).sum())
             batch_df = batch_df[primary]
         for chrom, group in batch_df.groupby("chrom", sort=False):
             if chrom not in src_maps:
@@ -1464,7 +1560,8 @@ def _stream_rows_to_staging(
             if length is not None:
                 in_bounds &= upos_all < length
             if not in_bounds.all():
-                n_out[chrom] = n_out.get(chrom, 0) + int((~in_bounds).sum())
+                n_bad = int((~in_bounds).sum())
+                state.n_out[chrom] = state.n_out.get(chrom, 0) + n_bad
                 group = group.loc[in_bounds]
             if trackers is not None:
                 src_index = group["mol_id"].map(src_maps[chrom]["index"])
@@ -1484,19 +1581,49 @@ def _stream_rows_to_staging(
                     mol_maps[region]["index"],
                     None if labels_for is None else labels_for(region),
                     reg.end - reg.start if wrap else None,
-                    stats,
+                    state.stats,
                 )
                 if out is not None:
-                    appenders[region].append(out)
+                    append(region, out)
 
-    source = data_file if source is None else source
-    stats.report_repeats(source)
-    if n_non_primary:
+
+def _finish_stream(state, chrom_sizes, source):
+    """
+    Check a stream of a whole file, warn about dropped rows, and infer
+    its gaps.
+
+    Parameters
+    ----------
+    state : _StreamState
+        The stream of the whole file.
+    chrom_sizes : dict of str to int or None
+        As in `_stream_rows_to_staging`.
+    source : str or pathlib.Path
+        File name used in messages.
+
+    Returns
+    -------
+    dict of str to (np.ndarray, np.ndarray) or None
+        As returned by `_stream_rows_to_staging`.
+
+    Warns
+    -----
+    UserWarning
+        As in `_stream_rows_to_staging`.
+
+    Raises
+    ------
+    ValueError
+        As in `_stream_rows_to_staging`.
+    """
+    trackers = state.trackers
+    state.stats.report_repeats(source)
+    if state.n_non_primary:
         _warn(
-            f"dropped {n_non_primary} row(s) of secondary or "
+            f"dropped {state.n_non_primary} row(s) of secondary or "
             f"supplementary alignments in {source}"
         )
-    for chrom, n in n_out.items():
+    for chrom, n in state.n_out.items():
         length = (chrom_sizes or {}).get(chrom)
         bound = f"[0, {length})" if length is not None else "[0, ...)"
         _warn(
@@ -1520,6 +1647,168 @@ def _stream_rows_to_staging(
             "pass gaps_bed)"
         )
     return gaps
+
+
+def _stream_part(
+    part_path,
+    ranges,
+    *,
+    data_file,
+    header_names,
+    name_for,
+    sep,
+    chunk_size,
+    block_size,
+    wrap,
+    mol_maps,
+    region_map,
+    src_maps,
+    chrom_sizes=None,
+    labels_for=None,
+    min_gap=None,
+):
+    """
+    Stream one part of a raw data file into a private part file.
+
+    Parameters
+    ----------
+    part_path : str or pathlib.Path
+        HDF5 file to write (overwritten): one `AppendableDF` group per
+        region with rows, named after the region, holding its staged
+        rows in file order.
+    ranges : list of (int, int)
+        Byte ranges of the part (see `_read_ranges`).
+    Other parameters are as in `_stream_rows_to_staging`.
+
+    Returns
+    -------
+    _StreamState
+        Counts and gap trackers of the part, unchecked (see
+        `_finish_stream`).
+    """
+    state = _StreamState(_new_trackers(wrap, min_gap, name_for, src_maps))
+    with h5py.File(part_path, "w") as h5part:
+        appenders = {}
+
+        def append(region, out):
+            if region not in appenders:
+                appenders[region] = h5_utils.AppendableDF(
+                    h5part,
+                    region,
+                    columns=list(_RAW_COLUMN_SPEC),
+                    dtypes=_RAW_COLUMN_SPEC,
+                    compression="lzf",
+                )
+            appenders[region].append(out)
+
+        _stream_rows(
+            data_file,
+            header_names,
+            name_for,
+            sep,
+            chunk_size,
+            block_size,
+            wrap,
+            mol_maps,
+            append,
+            region_map,
+            src_maps,
+            state,
+            chrom_sizes=chrom_sizes,
+            labels_for=labels_for,
+            ranges=ranges,
+        )
+    return state
+
+
+def _stream_in_parts(
+    data_file,
+    header_names,
+    name_for,
+    sep,
+    chunk_size,
+    block_size,
+    wrap,
+    mol_maps,
+    appenders,
+    region_map,
+    src_maps,
+    parts,
+    tmp_dir,
+    chrom_sizes=None,
+    labels_for=None,
+    min_gap=None,
+    source=None,
+    map_fn=map,
+):
+    """
+    `_stream_rows_to_staging`, with the file streamed in parts (e.g., in
+    parallel) and the parts joined in file order.
+
+    The result equals `_stream_rows_to_staging` over all ranges if each
+    read's rows fall in one part (see `_merge_scan`).
+
+    Parameters
+    ----------
+    parts : list of list of (int, int)
+        Byte ranges of each part, in file order (see `_read_ranges`).
+    tmp_dir : str or pathlib.Path
+        Directory for the private part files, removed when done.
+    map_fn : callable, default map
+        Called as `map_fn(func, part_paths, parts)` to stream the parts;
+        must return the results in order (e.g., `Executor.map`).
+    Other parameters are as in `_stream_rows_to_staging`.
+
+    Returns
+    -------
+    dict of str to (np.ndarray, np.ndarray) or None
+        As returned by `_stream_rows_to_staging`.
+
+    Warns
+    -----
+    UserWarning
+        As in `_stream_rows_to_staging`, once for the whole file.
+
+    Raises
+    ------
+    ValueError
+        As in `_stream_rows_to_staging`.
+    """
+    paths = []
+    try:
+        for _ in parts:
+            fd, path = tempfile.mkstemp(suffix=".part.h5", dir=tmp_dir)
+            os.close(fd)
+            paths.append(path)
+        task = functools.partial(
+            _stream_part,
+            data_file=data_file,
+            header_names=header_names,
+            name_for=name_for,
+            sep=sep,
+            chunk_size=chunk_size,
+            block_size=block_size,
+            wrap=wrap,
+            mol_maps=mol_maps,
+            region_map=region_map,
+            src_maps=src_maps,
+            chrom_sizes=chrom_sizes,
+            labels_for=labels_for,
+            min_gap=min_gap,
+        )
+        state = _StreamState(_new_trackers(wrap, min_gap, name_for, src_maps))
+        for part_state in map_fn(task, paths, parts):
+            state.merge(part_state)
+        for path in paths:
+            with h5py.File(path, "r") as h5part:
+                for region in h5part:
+                    appenders[region].append(h5_utils.load_df(region, h5part))
+    finally:
+        for path in paths:
+            os.remove(path)
+    return _finish_stream(
+        state, chrom_sizes, data_file if source is None else source
+    )
 
 
 def _whole_bases(chunks):
@@ -1868,6 +2157,23 @@ class _GapTracker:
         last[:-1] = idx[:-1] != idx[1:]
         self.last_ref[idx[last]] = ref[last]
         self.last_read[idx[last]] = read[last]
+
+    def merge(self, other):
+        """
+        Add the gaps found by `other`, which tracked another part of the
+        file over the same molecules.
+
+        Exact if each molecule's rows all fall in one part: a gap
+        between rows of different parts is not found, and an order
+        change between parts is not flagged.
+
+        Parameters
+        ----------
+        other : _GapTracker
+            Tracker of the same molecules and `min_gap`.
+        """
+        self.found.extend(other.found)
+        self.unordered |= other.unordered
 
     def result(self, nbp):
         """
