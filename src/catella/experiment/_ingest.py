@@ -1836,7 +1836,7 @@ def _stream_in_parts(
         for path in paths:
             with h5py.File(path, "r") as h5part:
                 for region in h5part:
-                    appenders[region].append(h5_utils.load_df(region, h5part))
+                    appenders[region].append_group(h5part[region])
     finally:
         for path in paths:
             os.remove(path)

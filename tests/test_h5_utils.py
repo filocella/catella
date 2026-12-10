@@ -299,6 +299,105 @@ class TestAppendableDF:
                 )
             assert "df" not in f
 
+    def _source(self, f, name, chunks, spec=None):
+        spec = self.SPEC if spec is None else spec
+        writer = h5_utils.AppendableDF(
+            f, name, columns=list(spec), dtypes=spec, compression="lzf"
+        )
+        for chunk in chunks:
+            writer.append(chunk)
+        return f[name]
+
+    def test_append_group_matches_append_of_loaded_frame(self, tmp_path):
+        chunks = [
+            [pd.DataFrame({"i": [1, 2], "x": [0.5, 1.5], "s": ["β", "ab"]})],
+            [],
+            [
+                pd.DataFrame({"i": [3], "x": [2.5], "s": [""]}),
+                pd.DataFrame({"i": [4, 5], "x": [3.5, 4.5], "s": ["a", "β"]}),
+            ],
+        ]
+        extra = pd.DataFrame({"i": [9], "x": [9.5], "s": ["z"]})
+        with h5py.File(tmp_path / "df.h5", "w") as f:
+            sources = [
+                self._source(f, f"src{k}", c) for k, c in enumerate(chunks)
+            ]
+            spec = self.SPEC
+            by_group = h5_utils.AppendableDF(
+                f, "by_group", columns=list(spec), dtypes=spec
+            )
+            by_frame = h5_utils.AppendableDF(
+                f, "by_frame", columns=list(spec), dtypes=spec
+            )
+            for src in sources:
+                by_group.append_group(src)
+                by_frame.append(h5_utils.load_df(src.name, f))
+                by_group.append(extra)
+                by_frame.append(extra)
+            assert by_group.nrows == by_frame.nrows == 8
+            pd.testing.assert_frame_equal(
+                h5_utils.load_df("by_group", f),
+                h5_utils.load_df("by_frame", f),
+            )
+
+    def test_append_group_narrower_strings(self, tmp_path):
+        spec = {"i": "integer", "x": "numeric", "s": "S2"}
+        with h5py.File(tmp_path / "df.h5", "w") as f:
+            src = self._source(
+                f,
+                "src",
+                [pd.DataFrame({"i": [1], "x": [0.5], "s": ["ab"]})],
+                spec,
+            )
+            dst = h5_utils.AppendableDF(
+                f, "dst", columns=list(self.SPEC), dtypes=self.SPEC
+            )
+            dst.append_group(src)
+            loaded = h5_utils.load_df("dst", f)
+        assert loaded["s"].tolist() == ["ab"]
+
+    @pytest.mark.parametrize(
+        ("spec", "match"),
+        [
+            ({"x": "numeric", "i": "integer", "s": "S4"}, "columns must"),
+            ({"i": "numeric", "x": "integer", "s": "S4"}, "datasets must"),
+            ({"i": "integer", "x": "numeric", "s": "S8"}, "fixed width 4"),
+        ],
+    )
+    def test_append_group_mismatch_raises(self, tmp_path, spec, match):
+        chunk = pd.DataFrame({"i": [1], "x": [0.5], "s": ["ab"]})
+        with h5py.File(tmp_path / "df.h5", "w") as f:
+            src = self._source(f, "src", [chunk], spec)
+            dst = h5_utils.AppendableDF(
+                f, "dst", columns=list(self.SPEC), dtypes=self.SPEC
+            )
+            with pytest.raises(ValueError, match=match):
+                dst.append_group(src)
+            assert dst.nrows == 0
+            assert f["dst/int_i"].shape == (0,)
+
+    def test_append_group_rejects_bool_columns(self, tmp_path):
+        df = pd.DataFrame({"i": [1], "x": [0.5], "s": [True]})
+        with h5py.File(tmp_path / "df.h5", "w") as f:
+            h5_utils.save_df("src", df, f)
+            dst = h5_utils.AppendableDF(
+                f, "dst", columns=list(self.SPEC), dtypes=self.SPEC
+            )
+            with pytest.raises(ValueError, match="datasets must"):
+                dst.append_group(f["src"])
+
+    def test_append_value_over_width_writes_nothing(self, tmp_path):
+        with h5py.File(tmp_path / "df.h5", "w") as f:
+            dst = h5_utils.AppendableDF(
+                f, "dst", columns=list(self.SPEC), dtypes=self.SPEC
+            )
+            with pytest.raises(ValueError, match="fixed width 4"):
+                dst.append(
+                    pd.DataFrame({"i": [1], "x": [0.5], "s": ["abcde"]})
+                )
+            assert f["dst/int_i"].shape == (0,)
+            assert f["dst/num_values"].shape == (0, 1)
+
 
 class TestFreshTmpDir:
     def test_registers_atexit_fallback_cleanup(self):

@@ -203,6 +203,13 @@ def save_df(name, df, group):
             )
 
 
+def _extend(ds, values):
+    # Append rows to a dataset resizable along axis 0
+    old = ds.shape[0]
+    ds.resize(old + len(values), axis=0)
+    ds[old:] = values
+
+
 class AppendableDF:
     """
     Incrementally write a DataFrame to an HDF5 group without holding
@@ -308,27 +315,85 @@ class AppendableDF:
         n = len(df_chunk)
         if n == 0:
             return
-        for col in self._int_cols:
-            ds = self._int_ds[col]
-            old = ds.shape[0]
-            ds.resize(old + n, axis=0)
-            ds[old : old + n] = df_chunk[col].to_numpy(dtype=np.int64)
-        if self._num_cols:
-            block = df_chunk[self._num_cols].to_numpy(dtype=np.float64)
-            old = self._num_ds.shape[0]
-            self._num_ds.resize(old + n, axis=0)
-            self._num_ds[old : old + n, :] = block
+        encoded = {}
         for col, width in self._str_width.items():
-            encoded = _encode_strings(df_chunk[col])
-            if encoded.dtype.itemsize > width:
+            encoded[col] = _encode_strings(df_chunk[col])
+            if encoded[col].dtype.itemsize > width:
                 raise ValueError(
                     f"column {col!r} value exceeds fixed width {width}, "
-                    f"got length {encoded.dtype.itemsize}"
+                    f"got length {encoded[col].dtype.itemsize}"
                 )
-            ds = self._str_ds[col]
-            old = ds.shape[0]
-            ds.resize(old + n, axis=0)
-            ds[old : old + n] = encoded
+        for col in self._int_cols:
+            _extend(self._int_ds[col], df_chunk[col].to_numpy(dtype=np.int64))
+        if self._num_cols:
+            block = df_chunk[self._num_cols].to_numpy(dtype=np.float64)
+            _extend(self._num_ds, block)
+        for col, values in encoded.items():
+            _extend(self._str_ds[col], values)
+        self._nrows += n
+
+    def append_group(self, group):
+        """
+        Append all rows of a group written by another `AppendableDF`
+        with the same columns, copying its stored arrays as they are.
+
+        Parameters
+        ----------
+        group : h5py.Group
+            The group written by the other `AppendableDF`.
+
+        Raises
+        ------
+        ValueError
+            If the columns of `group` or their kinds differ, or if a
+            string column of `group` is wider than its fixed width
+            here.
+        """
+        order = [
+            c.decode("utf-8") if isinstance(c, bytes) else c
+            for c in group["_column_order"][:]
+        ]
+        if order != [str(c) for c in self._columns]:
+            raise ValueError(
+                f"group columns must be {self._columns}, got {order}"
+            )
+        names = {"_column_order"}
+        names |= {f"int_{c}" for c in self._int_cols}
+        names |= {f"str_{c}" for c in self._str_width}
+        if self._num_cols:
+            names |= {"num_values", "num_names"}
+        if set(group) != names:
+            raise ValueError(
+                f"group datasets must be {sorted(names)}, "
+                f"got {sorted(group)}"
+            )
+        if self._num_cols:
+            num_names = [
+                c.decode("utf-8") if isinstance(c, bytes) else c
+                for c in group["num_names"][:]
+            ]
+            if num_names != [str(c) for c in self._num_cols]:
+                raise ValueError(
+                    f"group numeric columns must be {self._num_cols}, "
+                    f"got {num_names}"
+                )
+        for col, width in self._str_width.items():
+            got = group[f"str_{col}"].dtype.itemsize
+            if got > width:
+                raise ValueError(
+                    f"column {col!r} of the group exceeds fixed width "
+                    f"{width}, got width {got}"
+                )
+        data = {name: group[name][:] for name in names - {"_column_order"}}
+        n = len(next(v for k, v in data.items() if k != "num_names"))
+        if n == 0:
+            return
+        for col in self._int_cols:
+            _extend(self._int_ds[col], data[f"int_{col}"])
+        if self._num_cols:
+            _extend(self._num_ds, data["num_values"])
+        for col in self._str_width:
+            _extend(self._str_ds[col], data[f"str_{col}"])
         self._nrows += n
 
     @property
