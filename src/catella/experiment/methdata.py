@@ -21,7 +21,9 @@ import pandas as pd
 
 from catella import h5_utils
 from catella._analysis_io import (
+    _FILE_TYPE_ATTR,
     _analysis_group,
+    _check_file_type,
     _read_entries,
     _read_subsets,
     _save_analysis,
@@ -83,6 +85,9 @@ _DENSE_WARN_BYTES = 10**9
 
 # Data sources of an experiment, in their canonical order
 _SOURCE_NAMES = ("test", "unmeth", "meth")
+
+# The catella_type tag of experiment files
+_FILE_TYPE = "MethPrintExperiment"
 
 
 def _names_repr(obj):
@@ -991,6 +996,7 @@ class MethPrintExperiment:
                 h5stream.create_group("analysis")
                 h5stream.create_group("global_analysis")
                 h5stream.create_group("subsets")
+                h5stream.attrs[_FILE_TYPE_ATTR] = _FILE_TYPE
                 if mtase is not None:
                     h5stream.attrs["mtase"] = ",".join(mtase)
                 h5stream.attrs["wrap"] = bool(wrap)
@@ -1118,6 +1124,7 @@ class MethPrintExperiment:
         )
 
         def write_raw(h5stream):
+            h5stream.attrs[_FILE_TYPE_ATTR] = _FILE_TYPE
             # Other destinations always get a fresh copy of raw data
             if same_file and "raw_data" in h5stream:
                 return
@@ -1289,6 +1296,7 @@ class MethPrintExperiment:
                     MethPrintData._create(**kwargs)._save(graw)
                 for name in ("analysis", "global_analysis", "subsets"):
                     h5stream.create_group(name)
+                h5stream.attrs[_FILE_TYPE_ATTR] = _FILE_TYPE
                 if self._mtase is not None:
                     h5stream.attrs["mtase"] = ",".join(self._mtase)
                 h5stream.attrs["wrap"] = self._wrap
@@ -1338,9 +1346,12 @@ class MethPrintExperiment:
         Raises
         ------
         ValueError
-            If `regions` contains a region not found in the file.
+            If the file is not tagged as a MethPrintExperiment file (its
+            `catella_type` attr), or `regions` contains a region not
+            found in the file.
         """
         with h5py.File(exp_file, "r") as h5stream:
+            _check_file_type(h5stream, _FILE_TYPE)
             # Set up lazy, memory-bounded access to the raw data
             available_regions = list(h5stream["raw_data"].keys())
             if regions is not None:

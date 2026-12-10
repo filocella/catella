@@ -6,7 +6,9 @@ import pandas as pd
 import pytest
 from catella._analysis_io import (
     _analysis_group,
+    _check_file_type,
     _read_entries,
+    _read_file_type,
     _save_analysis,
     _write_entries,
 )
@@ -47,6 +49,74 @@ class TestAnalysisGroup:
         with h5py.File(tmp_path / "f.h5", "w") as f:
             f.create_group("analysis.new")
             assert _analysis_group(f, "analysis").name == "/analysis.new"
+
+
+def _tagged(tmp_path, value=None):
+    path = tmp_path / "f.h5"
+    with h5py.File(path, "w") as f:
+        if value is not None:
+            f.attrs["catella_type"] = value
+    return path
+
+
+class TestReadFileType:
+    @pytest.mark.parametrize("value", ["MethPrintExperiment", "SimDataset"])
+    def test_returns_tag(self, tmp_path, value):
+        assert _read_file_type(_tagged(tmp_path, value)) == value
+
+    def test_saved_experiment(self, tmp_path):
+        path = tmp_path / "exp.h5"
+        make_meth_exp().save(path)
+        assert _read_file_type(path) == "MethPrintExperiment"
+
+    def test_missing_file(self, tmp_path):
+        with pytest.raises(FileNotFoundError):
+            _read_file_type(tmp_path / "missing.h5")
+
+    def test_not_hdf5(self, tmp_path):
+        path = tmp_path / "x.h5"
+        path.write_text("hello")
+        with pytest.raises(ValueError, match="not an HDF5 file"):
+            _read_file_type(path)
+
+    def test_no_tag(self, tmp_path):
+        with pytest.raises(ValueError, match="not a catella file"):
+            _read_file_type(_tagged(tmp_path))
+
+    def test_unknown_tag(self, tmp_path):
+        with pytest.raises(ValueError, match="unknown catella_type"):
+            _read_file_type(_tagged(tmp_path, "Foo"))
+
+
+class TestCheckFileType:
+    def test_match(self, tmp_path):
+        with h5py.File(_tagged(tmp_path, "SimDataset"), "r") as f:
+            _check_file_type(f, "SimDataset")
+
+    def test_mismatch(self, tmp_path):
+        path = _tagged(tmp_path, "SimDataset")
+        with (
+            h5py.File(path, "r") as f,
+            pytest.raises(
+                ValueError,
+                match="is a SimDataset file, not a MethPrintExperiment",
+            ),
+        ):
+            _check_file_type(f, "MethPrintExperiment")
+
+    def test_no_tag(self, tmp_path):
+        with (
+            h5py.File(_tagged(tmp_path), "r") as f,
+            pytest.raises(ValueError, match="not a catella file"),
+        ):
+            _check_file_type(f, "SimDataset")
+
+    def test_unknown_tag(self, tmp_path):
+        with (
+            h5py.File(_tagged(tmp_path, "Foo"), "r") as f,
+            pytest.raises(ValueError, match="unknown catella_type"),
+        ):
+            _check_file_type(f, "SimDataset")
 
 
 class TestSaveAnalysis:

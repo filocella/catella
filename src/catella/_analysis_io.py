@@ -14,6 +14,8 @@ _GROUPS = ("analysis", "global_analysis")
 _SUBSETS = "subsets"
 _STAGED = ".new"
 _NDARRAY = "ndarray"
+_FILE_TYPE_ATTR = "catella_type"
+_FILE_TYPES = ("MethPrintExperiment", "SimDataset")
 
 
 class _LazyArray:
@@ -78,6 +80,80 @@ def _raw_items(entries):
     """Return the items of `entries` without reading unread arrays."""
     raw = getattr(entries, "_raw_items", None)
     return raw() if raw is not None else entries.items()
+
+
+def _file_type(h5stream):
+    """Return the `catella_type` tag of the open file `h5stream`."""
+    path = h5stream.filename
+    if _FILE_TYPE_ATTR not in h5stream.attrs:
+        raise ValueError(
+            f"{path} is not a catella file; no {_FILE_TYPE_ATTR} attr"
+        )
+    value = h5stream.attrs[_FILE_TYPE_ATTR]
+    if value not in _FILE_TYPES:
+        raise ValueError(
+            f"unknown {_FILE_TYPE_ATTR} in {path}, got {value!r}"
+        )
+    return value
+
+
+def _check_file_type(h5stream, expected):
+    """
+    Check that the open file `h5stream` is tagged as `expected`.
+
+    Parameters
+    ----------
+    h5stream : h5py.File
+        The open file.
+    expected : str
+        The expected tag, "MethPrintExperiment" or "SimDataset".
+
+    Raises
+    ------
+    ValueError
+        If the file has no `catella_type` attr, an unknown tag, or a tag
+        other than `expected`.
+    """
+    actual = _file_type(h5stream)
+    if actual != expected:
+        raise ValueError(
+            f"{h5stream.filename} is a {actual} file, not a {expected} "
+            "file"
+        )
+
+
+def _read_file_type(path):
+    """
+    Return the `catella_type` tag of the HDF5 file at `path`.
+
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        The HDF5 file.
+
+    Returns
+    -------
+    str
+        "MethPrintExperiment" or "SimDataset".
+
+    Raises
+    ------
+    FileNotFoundError
+        If `path` does not exist.
+    ValueError
+        If `path` is not an HDF5 file, has no `catella_type` attr, or has
+        an unknown tag.
+    """
+    try:
+        h5stream = h5py.File(str(path), "r")
+    except FileNotFoundError:
+        raise
+    except OSError as err:
+        raise ValueError(
+            f"cannot read catella file type of {path}; not an HDF5 file"
+        ) from err
+    with h5stream:
+        return _file_type(h5stream)
 
 
 def _analysis_group(h5stream, name):

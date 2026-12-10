@@ -128,6 +128,55 @@ class TestRegionSelection:
             MethPrintExperiment.load(path, regions=["chrX"])
 
 
+def _file_type(path):
+    with h5py.File(path, "r") as f:
+        return f.attrs.get("catella_type")
+
+
+class TestFileTypeTag:
+    def test_save_writes_tag(self, tmp_path):
+        path = _make_multi_region_experiment_file(tmp_path, ["chr1"])
+        assert _file_type(path) == "MethPrintExperiment"
+
+    def test_resave_same_file_keeps_tag(self, tmp_path):
+        path = _make_multi_region_experiment_file(tmp_path, ["chr1"])
+        with MethPrintExperiment.load(path) as exp:
+            exp.save()
+        assert _file_type(path) == "MethPrintExperiment"
+
+    def test_save_regions_writes_tag(self, tmp_path):
+        path = _make_multi_region_experiment_file(tmp_path, ["chr1", "chr2"])
+        out = tmp_path / "chr1.h5"
+        with MethPrintExperiment.load(path) as exp:
+            exp.save(out, regions=["chr1"])
+        assert _file_type(out) == "MethPrintExperiment"
+
+    def test_save_subset_writes_tag(self, tmp_path):
+        path = _make_multi_region_experiment_file(tmp_path, ["chr1"])
+        out = tmp_path / "kept.h5"
+        with MethPrintExperiment.load(path) as exp:
+            exp.subsets["chr1"]["test_kept"] = [True, False, True]
+            exp.save(out, subset="kept")
+        assert _file_type(out) == "MethPrintExperiment"
+
+    def test_load_rejects_untagged(self, tmp_path):
+        path = _make_multi_region_experiment_file(tmp_path, ["chr1"])
+        with h5py.File(path, "a") as f:
+            del f.attrs["catella_type"]
+        with pytest.raises(ValueError, match="not a catella file"):
+            MethPrintExperiment.load(path)
+
+    def test_load_rejects_dataset_tag(self, tmp_path):
+        path = _make_multi_region_experiment_file(tmp_path, ["chr1"])
+        with h5py.File(path, "a") as f:
+            f.attrs["catella_type"] = "SimDataset"
+        with pytest.raises(
+            ValueError,
+            match="is a SimDataset file, not a MethPrintExperiment",
+        ):
+            MethPrintExperiment.load(path)
+
+
 class TestSaveToExistingFile:
     def test_new_experiment_overwrites_stale_raw_data(self, tmp_path):
         # Regression: save() used to skip writing raw data whenever
