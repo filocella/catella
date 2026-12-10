@@ -1260,29 +1260,47 @@ class TestModCodes:
         assert self._calls(exp) == [(0, "a"), (1, "m"), (2, "x")]
         exp.close()
 
-    def test_codes_at_one_base_summed(self, tmp_path):
+    def test_5mc_and_5hmc_at_one_base_summed(self, tmp_path):
         rows = [
-            ("m0", 1, "chr1", "+", 0.3, "a"),
-            ("m0", 1, "chr1", "+", 0.4, "m"),
-            ("m0", 2, "chr1", "+", 0.2, "a"),
-            ("m1", 1, "chr1", "+", 0.1, "m"),
+            ("m0", 1, "chr1", "+", 0.3, "m"),
+            ("m0", 1, "chr1", "+", 0.4, "h"),
+            ("m0", 2, "chr1", "+", 0.2, "m"),
+            ("m1", 1, "chr1", "+", 0.1, "h"),
         ]
         exp = self._load(tmp_path, rows, seq="AAAA", mtase=None)
         df = exp.raw["chr1"].test.data.sort_values(["mol_index", "pos"])
         assert df["pos"].tolist() == [1, 2, 1]
         assert df["mod_qual"].tolist() == pytest.approx([0.7, 0.2, 0.1])
-        assert df["mod_code"].astype(str).tolist() == ["a", "a", "m"]
         assert exp.to_dense("chr1", which="test").shape == (2, 4)
         exp.close()
 
     def test_summed_qual_at_most_one(self, tmp_path):
         rows = [
-            ("m0", 1, "chr1", "+", 0.8, "a"),
-            ("m0", 1, "chr1", "+", 0.4, "m"),
+            ("m0", 1, "chr1", "+", 0.8, "m"),
+            ("m0", 1, "chr1", "+", 0.4, "h"),
         ]
         exp = self._load(tmp_path, rows, seq="AAAA", mtase=None)
         assert exp.raw["chr1"].test.data["mod_qual"].tolist() == [1.0]
         exp.close()
+
+    def test_mixed_codes_raise(self, tmp_path):
+        rows = [
+            ("m0", 1, "chr1", "+", 0.3, "a"),
+            ("m0", 1, "chr1", "+", 0.4, "m"),
+            ("m0", 2, "chr1", "+", 0.2, "a"),
+        ]
+        with pytest.raises(
+            ValueError, match=r"1 read position\(s\) .* \['a', 'm'\]"
+        ):
+            self._load(tmp_path, rows, seq="AAAA", mtase=None)
+
+    def test_mixed_codes_with_5hmc_raise(self, tmp_path):
+        rows = [
+            ("m0", 1, "chr1", "+", 0.3, "x"),
+            ("m0", 1, "chr1", "+", 0.4, "h"),
+        ]
+        with pytest.raises(ValueError, match=r"\['h', 'x'\]"):
+            self._load(tmp_path, rows, seq="AAAA", mtase=None)
 
     def test_repeated_code_raises(self, tmp_path):
         rows = [
@@ -2778,6 +2796,20 @@ class TestPartedReading:
         errors = []
         for nworker in (1, 3):
             with pytest.raises(ValueError, match="repeat") as info:
+                _load_parted(chromsize, data_file, nworker)
+            errors.append(str(info.value))
+        assert errors[0] == errors[1]
+
+    def test_mixed_mod_codes_raise_as_serial(self, tmp_path):
+        rows = _ranged_rows(24)
+        last = max(
+            i for i, r in enumerate(rows) if r[0] == "m20" and r[6] == "a"
+        )
+        rows.insert(last + 1, (*rows[last][:6], "m"))
+        chromsize, data_file = self._files(tmp_path, rows)
+        errors = []
+        for nworker in (1, 3):
+            with pytest.raises(ValueError, match="several mod_codes") as info:
                 _load_parted(chromsize, data_file, nworker)
             errors.append(str(info.value))
         assert errors[0] == errors[1]

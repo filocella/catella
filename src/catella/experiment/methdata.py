@@ -733,9 +733,10 @@ class MethPrintExperiment:
             labels, or None (default) if unspecified. If given, a call
             is kept only if some label accepts both its position (with
             `fasta_file`) and its `mod_code`: 'a' or '28871' (6mA) for
-            'A', 'm' or '27551' (5mC) for 'CG' and 'GC'. Kept calls of
-            different mod codes at one read and position are summed
-            into one (`mod_qual` at most 1).
+            'A', 'm' or '27551' (5mC) for 'CG' and 'GC'. Kept 5mC and
+            5hmC calls at one read and position are summed into one
+            (`mod_qual` at most 1); no other mod codes may share a
+            read and position.
         regions : str, pathlib.Path, or iterable, optional
             Regions to analyze: None (default) for every chromosome in
             `chromsize`; chromosome name(s), each a whole region; a
@@ -839,8 +840,10 @@ class MethPrintExperiment:
             calls but none with a `mod_code` of `mtase`, or if a file
             has molecules but none with a kept call, or if a read
             has two calls of the same `mod_code` at one position, or
-            if `balance_strand` is True and a molecule has calls on
-            both strands, or if `nworker` is not a positive integer.
+            calls of mod codes other than 5mC and 5hmC at one
+            position, or if `balance_strand` is True and a molecule
+            has calls on both strands, or if `nworker` is not a
+            positive integer.
         TypeError
             If `regions` has an unsupported type or mixes names and
             tuples.

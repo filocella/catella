@@ -23,7 +23,12 @@ from catella.experiment._rawfile import (
     _iter_csv_chunks,
     _resolve_modkit_schema,
 )
-from catella.experiment._reference import _make_labels_for, _site_consistent
+from catella.experiment._reference import (
+    _5HMC_CODES,
+    _MTASE_MOD_CODES,
+    _make_labels_for,
+    _site_consistent,
+)
 
 # Optional per-molecule datasets stored as `{src}_{key}` next to
 # `{src}_mol_id` (read extents, internal gaps and strand labels)
@@ -721,9 +726,9 @@ def _stream_rows_to_staging(
     signal) are dropped, since the emission model only considers sites
     with an actual modification call. With `labels_for`, a row is kept
     only if some label accepts both its `mod_code` and its position
-    (mod code counts are checked by `_scan_accepted_mols`). Calls
-    of different mod codes at one read and position are summed into
-    one row (see `_merge_codes`).
+    (mod code counts are checked by `_scan_accepted_mols`). 5mC and
+    5hmC calls at one read and position are summed into one row (see
+    `_merge_codes`); other mod codes may not share a position.
 
     Parameters
     ----------
@@ -844,7 +849,7 @@ class _StreamState:
     trackers : dict of str to _GapTracker or None
         As given, updated by the stream.
     stats : _CodeStats
-        Counts the repeated mod codes (`nrepeat`).
+        Counts the repeated and mixed mod codes (`nrepeat`, `nmixed`).
     n_out : dict of str to int
         Reference chromosome -> rows dropped for `upos` out of bounds.
     n_non_primary : int
@@ -1361,6 +1366,11 @@ class _CodeStats:
     nrepeat : int
         Kept calls repeating the mod code of another call at the same
         read and position.
+    nmixed : int
+        Read positions whose kept calls mix mod codes other than 5mC
+        and 5hmC.
+    mixed_codes : set of str
+        Mod codes of the calls at those positions.
     """
 
     def __init__(self):
@@ -1371,6 +1381,8 @@ class _CodeStats:
         self.unused = {}
         self.accepted_by = {}
         self.nrepeat = 0
+        self.nmixed = 0
+        self.mixed_codes = set()
 
     def update(self, code, seen, known, dropped, labels):
         """Add the counts of one batch of rows (bool masks)."""
@@ -1397,13 +1409,21 @@ class _CodeStats:
         for name, labels in other.accepted_by.items():
             self.accepted_by.setdefault(name, labels)
         self.nrepeat += other.nrepeat
+        self.nmixed += other.nmixed
+        self.mixed_codes |= other.mixed_codes
 
     def report_repeats(self, data_file):
-        """Raise on calls repeating a mod code at one read and base."""
+        """Raise on calls repeating or mixing mod codes at one base."""
         if self.nrepeat:
             raise ValueError(
                 f"{self.nrepeat} call(s) in {data_file} repeat a mod_code "
                 "at the same read and position"
+            )
+        if self.nmixed:
+            raise ValueError(
+                f"{self.nmixed} read position(s) in {data_file} have calls "
+                f"of several mod_codes {sorted(self.mixed_codes)}; only "
+                "5mC and 5hmC calls may share a read position"
             )
 
     def report_codes(self, data_file, mtase):
@@ -1504,7 +1524,7 @@ def _stage_region_rows(rows, index, labels, fold_length, stats=None):
     fold_length : int or None
         Unfolded length, if positions are folded (`wrap`).
     stats : _CodeStats, optional
-        Updated with the repeated mod codes.
+        Updated with the repeated and mixed mod codes.
 
     Returns
     -------
@@ -1526,7 +1546,7 @@ def _stage_region_rows(rows, index, labels, fold_length, stats=None):
     if not keep.any():
         return None
     rows = rows.loc[keep]
-    out, nrepeat = _merge_codes(
+    out = _merge_codes(
         pd.DataFrame(
             {
                 "mol_index": mol_index[keep].astype(np.int64).to_numpy(),
@@ -1535,10 +1555,9 @@ def _stage_region_rows(rows, index, labels, fold_length, stats=None):
                 "mod_qual": rows["mod_qual"].astype(np.float64).to_numpy(),
                 "mod_code": rows["mod_code"].to_numpy(),
             }
-        )
+        ),
+        stats,
     )
-    if stats is not None:
-        stats.nrepeat += nrepeat
     if fold_length is not None:
         upos = out["pos"].to_numpy()
         out["pos"] = np.where(
@@ -1547,33 +1566,48 @@ def _stage_region_rows(rows, index, labels, fold_length, stats=None):
     return out
 
 
-def _merge_codes(df):
+def _merge_codes(df, stats=None):
     """
     Merge the calls of one read at one position into one row.
+
+    Only 5mC and 5hmC calls may share a read and position: they are
+    shares of one probability of a modified C.
 
     Parameters
     ----------
     df : pd.DataFrame
         Staged rows, with unfolded positions in `pos`.
+    stats : _CodeStats, optional
+        Updated with the rows repeating a mod code and the positions
+        mixing mod codes other than 5mC and 5hmC.
 
     Returns
     -------
-    df : pd.DataFrame
+    pd.DataFrame
         One row per `mol_index` and `pos`: `mod_qual` summed over the
         mod codes (at most 1), the other columns from the first row.
-    nrepeat : int
-        Rows repeating the mod code of an earlier row at the same
-        `mol_index` and `pos`.
     """
     key = ["mol_index", "pos"]
     first = ~df.duplicated(key).to_numpy()
     if first.all():
-        return df, 0
-    nrepeat = int(df.duplicated([*key, "mod_code"]).sum())
+        return df
+    if stats is not None:
+        code = df["mod_code"].astype(str)
+        groups = df[key].assign(
+            code=code,
+            is_c=code.isin(_MTASE_MOD_CODES["CG"] + _5HMC_CODES),
+        )
+        grouped = groups.groupby(key, sort=False)
+        ncode = grouped["code"].transform("nunique").to_numpy()
+        all_c = grouped["is_c"].transform("all").to_numpy()
+        mixed = (ncode > 1) & ~all_c
+        stats.nrepeat += int(groups.duplicated([*key, "code"]).sum())
+        stats.nmixed += int((mixed & first).sum())
+        stats.mixed_codes.update(code[mixed].tolist())
     total = df.groupby(key, sort=False)["mod_qual"].transform("sum")
     out = df.loc[first].copy()
     out["mod_qual"] = np.minimum(total.to_numpy()[first], 1.0)
-    return out.reset_index(drop=True), nrepeat
+    return out.reset_index(drop=True)
 
 
 class _GapTracker:
