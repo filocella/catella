@@ -1042,9 +1042,11 @@ class MethPrintExperiment:
         Save the experiment data, analysis and subsets to an HDF5 file.
 
         Saving to an existing file updates it in place. Analysis arrays
-        already stored in the file are relinked rather than copied, so
+        already stored in the file (H5Array entries, and NumPy entries
+        not accessed since loading) are relinked rather than copied, so
         re-saving needs no extra disk space for them, and loaded arrays
-        held elsewhere stay usable afterwards.
+        held elsewhere stay usable afterwards. A NumPy entry that was
+        accessed is written again in full.
 
         Parameters
         ----------
@@ -1492,6 +1494,11 @@ class MethPrintExperiment:
         """
         Access the analysis results for each region.
 
+        Each entry is a pandas DataFrame, an H5Array or a NumPy array
+        (bool, numeric or str dtype, at least 1-D). A saved NumPy array
+        is read from file only when first accessed, so large arrays do
+        not slow loading.
+
         Returns
         -------
         FixedKeyMap
@@ -1525,6 +1532,8 @@ class MethPrintExperiment:
     def global_analysis(self) -> AnalysisMap:
         """
         Access analysis results aggregated across the entire experiment.
+
+        Entries are of the same types as in `analysis`.
 
         Returns
         -------

@@ -226,7 +226,7 @@ Output data
 Storage primitives
 ~~~~~~~~~~~~~~~~~~~~
 
-All HDF5 output builds on two primitives:
+All HDF5 output builds on three primitives:
 
 ``H5Array``
    A dense 2D numeric matrix (default dtype ``float64``, gzip+shuffle
@@ -235,6 +235,15 @@ All HDF5 output builds on two primitives:
    ``<name>__columns`` for row/column labels (defaulting to a plain
    range index if absent). Used for large per-molecule, per-position
    matrices such as ``meth_prob`` and ``occup``.
+
+NumPy array
+   An array of any shape (at least 1-D) with a bool, numeric or str
+   dtype, stored directly as a dataset at its key's path with
+   attributes ``kind="ndarray"`` and ``dtype`` (the NumPy dtype string,
+   e.g. ``<f8`` or ``<U5``), so it reads back with the same dtype.
+   Numeric, bool and bytes arrays are gzip+shuffle compressed; unicode
+   arrays are stored as variable-length UTF-8 strings. Used for
+   user-defined results.
 
 ``DataFrame`` / ``save_df``
    A small tabular result, stored under its own HDF5 sub-group with
@@ -274,8 +283,10 @@ read from: ``ref_mod_strand``, ``ref_strand``, ``colidx``, or
        test_mol_strand             optional bytes, strand label per
                                     molecule (+, -, b, .)
        unmeth_*, meth_*             same datasets, optional
-   /analysis/<region>/<key>         H5Array dataset or save_df sub-group
-   /global_analysis/<key>           H5Array dataset or save_df sub-group
+   /analysis/<region>/<key>         H5Array or NumPy dataset, or
+                                    save_df sub-group
+   /global_analysis/<key>           H5Array or NumPy dataset, or
+                                    save_df sub-group
    /subsets/<region>/<source>_<name>  bool dataset, one entry per
                                     molecule of <source>; True if kept
 
@@ -445,8 +456,8 @@ The dataset-level file (``<dataset_name>.h5``, default
                            (optional) int64, nmol + 1; the intervals
                             of molecule i are rows offset[i] to
                             offset[i + 1] of spanned/<region>
-   /analysis/<region>/<key>  H5Array or DataFrame entry
-   /global_analysis/<key>    H5Array or DataFrame entry
+   /analysis/<region>/<key>  H5Array, NumPy array or DataFrame entry
+   /global_analysis/<key>    H5Array, NumPy array or DataFrame entry
    /subsets/<region>/test_<name>
                              bool dataset, one entry per molecule;
                               True if kept
