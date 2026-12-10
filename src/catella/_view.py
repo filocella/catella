@@ -103,7 +103,7 @@ def describe(
                     _section("SUBSETS", _subsets_table(obj, region)),
                 ]
             )
-            parts.append(_section(f"REGION {region}", body))
+            parts.append(_section(f"REGION {region}", "\n" + body))
     else:
         analysis = _analysis_summary(obj, regions, sizes)
         parts.append(_section("ANALYSIS", analysis))

@@ -92,7 +92,7 @@ class TestDescribeExperiment:
         path = _make_exp_file(tmp_path)
         with MethPrintExperiment.load(path) as exp:
             text = _view.describe(exp, path)
-        assert "REGION r0\n  ANALYSIS\n" in text
+        assert "REGION r0\n\n  ANALYSIS\n" in text
         assert "\n\n  SUBSETS\n" in text
         assert all(line == line.rstrip() for line in text.splitlines())
 
