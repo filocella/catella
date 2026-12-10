@@ -199,6 +199,12 @@ def _saved_experiment(tmp_path, regions=("chr1",)):
     return path
 
 
+class TestSimSettingsExport:
+    def test_exported(self):
+        assert "SimSettings" in catella.__all__
+        assert catella.SimSettings is SimSettings
+
+
 class TestLoad:
     def test_exported(self):
         assert "load" in catella.__all__

@@ -14,6 +14,7 @@ from catella.__about__ import __version__ as __version__
 from catella.api import *
 
 __all__ = [
+    "SimSettings",
     "compute_config",
     "compute_empirical_prob",
     "compute_linker_hist",
