@@ -107,6 +107,73 @@ class TestSaveLoadDf:
         assert loaded["s"].tolist() == ["+", "-"]
 
 
+def _load_str_column(tmp_path, data, **kwargs):
+    with h5py.File(tmp_path / "s.h5", "w") as f:
+        g = f.create_group("g")
+        dt = h5py.string_dtype(encoding="utf-8")
+        g.create_dataset("_column_order", data=["s"], dtype=dt)
+        g.create_dataset("str_s", data=data, **kwargs)
+        return h5_utils.load_df("g", f)
+
+
+def _old_frame(values):
+    df = pd.DataFrame()
+    df["s"] = values
+    df.columns = df.columns.astype(object)
+    return df
+
+
+class TestLoadDfStrings:
+    @pytest.mark.parametrize(
+        ("values", "dtype"),
+        [
+            (["+", "-", "+", "+", "-"], "S1"),
+            (["é", "ab", "é", "", "ab"], "S8"),
+            (["a", "bb", "a"], "S8"),
+            (["abcdefghij", "é" * 5, "x", "abcdefghij"], "S12"),
+            ([f"{i:05d}" for i in range(1000)], "S5"),
+            (["a\x00b", "a", "a\x00b"], "S3"),
+        ],
+    )
+    def test_fixed_width_matches_per_value_decode(
+        self, tmp_path, values, dtype
+    ):
+        data = np.array([v.encode("utf-8") for v in values], dtype=dtype)
+        loaded = _load_str_column(tmp_path, data)
+        pd.testing.assert_frame_equal(loaded, _old_frame(values))
+
+    def test_empty_column(self, tmp_path):
+        loaded = _load_str_column(tmp_path, np.array([], dtype="S1"))
+        pd.testing.assert_frame_equal(loaded, _old_frame([]))
+
+    @pytest.mark.parametrize("dtype", ["S5", "S10"])
+    def test_true_false_column_loads_as_bool(self, tmp_path, dtype):
+        data = np.array([b"True", b"False", b"True"], dtype=dtype)
+        loaded = _load_str_column(tmp_path, data)
+        assert loaded["s"].dtype == bool
+        assert loaded["s"].tolist() == [True, False, True]
+
+    def test_mixed_true_and_text_stays_text(self, tmp_path):
+        data = np.array([b"True", b"x", b"False"], dtype="S5")
+        loaded = _load_str_column(tmp_path, data)
+        pd.testing.assert_frame_equal(
+            loaded, _old_frame(["True", "x", "False"])
+        )
+
+    def test_variable_length_strings(self, tmp_path):
+        values = ["a", "é", "longer than eight bytes", "a"]
+        loaded = _load_str_column(
+            tmp_path, values, dtype=h5py.string_dtype(encoding="utf-8")
+        )
+        pd.testing.assert_frame_equal(loaded, _old_frame(values))
+
+    @pytest.mark.parametrize("dtype", ["S2", "S10"])
+    def test_invalid_utf8_raises(self, tmp_path, dtype):
+        data = np.array([b"ok", b"\xff\xfe"], dtype=dtype)
+        with pytest.raises(UnicodeDecodeError):
+            _load_str_column(tmp_path, data)
+
+
 class TestAppendableDF:
     SPEC: ClassVar[dict[str, str]] = {
         "i": "integer",

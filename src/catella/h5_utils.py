@@ -130,6 +130,28 @@ def _encode_strings(values):
         return np.array(values.str.encode("utf-8").tolist(), dtype="S")
 
 
+def _decode_str_column(values):
+    # Python str per value, or bool if all are "True"/"False" (files
+    # saved before bool columns were stored as bools)
+    if not len(values):
+        return []
+    if values.dtype.kind == "S" and values.dtype.itemsize <= 8:
+        # Short fixed-width values: decode each distinct value once
+        keys = values.astype("S8").view(np.uint64)
+        codes, uniques = pd.factorize(keys)
+        words = uniques.astype(np.uint64).view("S8")
+        distinct = np.array([w.decode("utf-8") for w in words], dtype=object)
+    else:
+        codes = None
+        distinct = np.array(
+            [s.decode("utf-8") if isinstance(s, bytes) else s for s in values],
+            dtype=object,
+        )
+    if len(distinct) and set(distinct) <= {"True", "False"}:
+        distinct = distinct == "True"
+    return distinct if codes is None else distinct[codes]
+
+
 # Helper functions for loading and saving data frames in h5 files
 def save_df(name, df, group):
     g = group.create_group(name)
@@ -340,14 +362,7 @@ def load_df(name, group):
             elif k.startswith("bool_"):
                 df[k[len("bool_") :]] = g[k][:].astype(bool)
             elif k.startswith("str_"):
-                values = [
-                    s.decode("utf-8") if isinstance(s, bytes) else s
-                    for s in g[k][:]
-                ]
-                # Files saved before bool columns were stored as bools
-                if values and set(values) <= {"True", "False"}:
-                    values = [v == "True" for v in values]
-                df[k[len("str_") :]] = values
+                df[k[len("str_") :]] = _decode_str_column(g[k][:])
 
         # Reorder to the original state
         order = [
