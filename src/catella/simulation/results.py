@@ -850,11 +850,11 @@ class SimDataset:
             for region in gana:
                 entries = _read_entries(gana[region], dataset_file)
                 for name, entry in entries.items():
-                    obj._analysis[region][name] = entry
+                    obj._analysis[region]._load(name, entry)
             gglobal = _analysis_group(h5stream, "global_analysis")
             entries = _read_entries(gglobal, dataset_file)
             for name, entry in entries.items():
-                obj._global_analysis[name] = entry
+                obj._global_analysis._load(name, entry)
             subsets = _read_subsets(h5stream, obj._regions)
             for region, data in subsets.items():
                 for name, arr in data.items():

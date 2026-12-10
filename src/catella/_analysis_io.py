@@ -1,6 +1,7 @@
 # _analysis_io.py
 
 import os
+import weakref
 from pathlib import Path
 
 import h5py
@@ -12,6 +13,71 @@ from catella.h5_array import _LABEL_SUFFIXES, H5Array, _is_label
 _GROUPS = ("analysis", "global_analysis")
 _SUBSETS = "subsets"
 _STAGED = ".new"
+_NDARRAY = "ndarray"
+
+
+class _LazyArray:
+    """
+    A saved NumPy analysis entry, read only when first needed.
+
+    Holds the file open for reading, like a loaded H5Array, so another
+    object cannot rewrite the file in place while the entry is unread.
+
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        The HDF5 file holding the entry.
+    dataset_path : str
+        Path of the dataset within the file.
+    """
+
+    def __init__(self, path, dataset_path):
+        self._open(path, dataset_path)
+
+    def _open(self, path, dataset_path):
+        file = h5py.File(str(path), "r")
+        self._file = file
+        self._dataset = file[dataset_path]
+        self.path = str(path)
+        self.shape = self._dataset.shape
+        self.dtype = np.dtype(self._dataset.attrs["dtype"])
+        self._finalizer = weakref.finalize(self, file.close)
+
+    @property
+    def dataset_path(self):
+        """str: Path of the dataset within the file."""
+        return self._dataset.name
+
+    def read(self):
+        """Return the whole array and close the file."""
+        out = self._read(slice(None))
+        self._finalizer()
+        return out
+
+    def head(self, n):
+        """Return the first `n` entries along the first axis."""
+        return self._read(slice(0, n))
+
+    def _read(self, rows):
+        ds = self._dataset
+        data = ds.asstr()[rows] if self.dtype.kind == "U" else ds[rows]
+        return np.asarray(data).astype(self.dtype, copy=False)
+
+    def save_to(self, group, name):
+        """Copy the dataset, with its attributes, into `group`."""
+        group.copy(self._dataset, name)
+
+    def _release(self):
+        self._finalizer()
+
+    def _reopen(self, path, dataset_path):
+        self._open(path, dataset_path)
+
+
+def _raw_items(entries):
+    """Return the items of `entries` without reading unread arrays."""
+    raw = getattr(entries, "_raw_items", None)
+    return raw() if raw is not None else entries.items()
 
 
 def _analysis_group(h5stream, name):
@@ -50,10 +116,11 @@ def _save_analysis(
     """
     Write the analysis groups to `path` in place.
 
-    Permanent H5Array entries already stored in `path` are hard-linked
-    into the new groups instead of copied, so no stored data is
-    duplicated. All groups are first built as `<group>.new` and then
-    swapped in, so an interrupted save leaves the old groups intact.
+    Permanent H5Array entries and unread NumPy entries already stored
+    in `path` are hard-linked into the new groups instead of copied, so
+    no stored data is duplicated. All groups are first built as
+    `<group>.new` and then swapped in, so an interrupted save leaves the
+    old groups intact.
     The released entries are reopened afterwards, so references to
     them stay valid.
 
@@ -61,9 +128,10 @@ def _save_analysis(
     ----------
     path : str or pathlib.Path
         The HDF5 file to write to, created if missing.
-    analysis : mapping of str to mapping of str to H5Array or DataFrame
-        Per-region entries, written to `analysis/<region>/<name>`.
-    global_analysis : mapping of str to H5Array or DataFrame
+    analysis : mapping of str to mapping of str to entry
+        Per-region entries (H5Array, DataFrame or ndarray), written to
+        `analysis/<region>/<name>`.
+    global_analysis : mapping of str to entry
         Entries written to `global_analysis/<name>`.
     write_extra : callable, optional
         Called with the open `h5py.File` before the analysis groups are
@@ -165,15 +233,21 @@ def _stored_in(path, analysis, global_analysis):
         return {}
     linked = {}
     for data in [*analysis.values(), global_analysis]:
-        for entry in data.values():
+        for _, entry in _raw_items(data):
             if (
-                isinstance(entry, H5Array)
-                and not entry._owns_file
+                _is_stored(entry)
                 and id(entry) not in linked
                 and os.path.samefile(entry.path, path)
             ):
                 linked[id(entry)] = (entry, entry.dataset_path)
     return linked
+
+
+def _is_stored(entry):
+    """Return True if `entry` is an array kept in a permanent file."""
+    if isinstance(entry, H5Array):
+        return not entry._owns_file
+    return isinstance(entry, _LazyArray)
 
 
 def _open_for_write(path):
@@ -207,7 +281,7 @@ def _recover(f, name, sources):
 
 def _link_or_write(f, group, entries, sources, staged):
     """Hard-link stored arrays into `group`; write the other entries."""
-    for name, entry in entries.items():
+    for name, entry in _raw_items(entries):
         src = sources.get(id(entry))
         if src is None:
             _write_entries(group, {name: entry})
@@ -240,29 +314,53 @@ def _reopen_all(path, linked, sources, staged, swapped):
 
 def _write_entries(group, entries):
     """
-    Write analysis entries (H5Array or DataFrame) into `group`.
+    Write analysis entries (H5Array, DataFrame or ndarray) into `group`.
+
+    An ndarray is written as a dataset marked with the attribute
+    `kind="ndarray"` and its dtype, so it reads back with the same
+    dtype.
 
     Parameters
     ----------
     group : h5py.Group
         The group to write to.
-    entries : mapping of str to H5Array or pd.DataFrame
+    entries : mapping of str to entry
         The entries, by name.
     """
-    for name, entry in entries.items():
-        if isinstance(entry, H5Array):
+    for name, entry in _raw_items(entries):
+        if isinstance(entry, (H5Array, _LazyArray)):
             entry.save_to(group, name)
+        elif isinstance(entry, np.ndarray):
+            _write_ndarray(group, name, entry)
         else:
             h5_utils.save_df(name, entry, group)
+
+
+def _write_ndarray(group, name, arr):
+    """Write `arr` as the dataset `name` of `group`, with its dtype."""
+    if arr.dtype.kind == "U":
+        ds = group.create_dataset(
+            name, data=arr.astype(object), dtype=h5py.string_dtype()
+        )
+    elif arr.size > 0:
+        ds = group.create_dataset(
+            name, data=arr, compression="gzip", shuffle=True
+        )
+    else:
+        ds = group.create_dataset(name, data=arr)
+    ds.attrs["kind"] = _NDARRAY
+    ds.attrs["dtype"] = arr.dtype.str
 
 
 def _read_entries(group, h5_path):
     """
     Read analysis entries written by `_write_entries`.
 
-    Datasets are opened lazily as H5Array; groups are read as DataFrames.
-    A "chrom" column or index level, written before the analysis unit
-    was renamed, is read as "region".
+    Datasets marked `kind="ndarray"` become a `_LazyArray`, read when
+    first accessed through `AnalysisMap`; other datasets are opened
+    lazily as H5Array; groups are read as DataFrames. A "chrom" column
+    or index level, written before the analysis unit was renamed, is
+    read as "region".
 
     Parameters
     ----------
@@ -273,7 +371,7 @@ def _read_entries(group, h5_path):
 
     Returns
     -------
-    dict of str to H5Array or pd.DataFrame
+    dict of str to H5Array, _LazyArray or pd.DataFrame
         The entries, by name.
     """
     prefix = group.name.strip("/")
@@ -281,8 +379,13 @@ def _read_entries(group, h5_path):
     for name in group:
         if _is_label(group, name):
             continue
-        if isinstance(group[name], h5py.Dataset):
-            entries[name] = H5Array.load_from(h5_path, f"{prefix}/{name}")
+        obj = group[name]
+        if isinstance(obj, h5py.Dataset):
+            dataset_path = f"{prefix}/{name}"
+            if obj.attrs.get("kind") == _NDARRAY:
+                entries[name] = _LazyArray(h5_path, dataset_path)
+            else:
+                entries[name] = H5Array.load_from(h5_path, dataset_path)
         else:
             entries[name] = _legacy_region_names(
                 h5_utils.load_df(name, group)

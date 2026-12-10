@@ -1378,11 +1378,11 @@ class MethPrintExperiment:
                     continue
                 entries = _read_entries(gana[region], exp_file)
                 for name, entry in entries.items():
-                    obj._analysis[region][name] = entry
+                    obj._analysis[region]._load(name, entry)
             gglobal = _analysis_group(h5stream, "global_analysis")
             entries = _read_entries(gglobal, exp_file)
             for name, entry in entries.items():
-                obj._global_analysis[name] = entry
+                obj._global_analysis._load(name, entry)
             for region, data in _read_subsets(h5stream, selected).items():
                 for name, arr in data.items():
                     obj._subsets[region]._load(name, arr)

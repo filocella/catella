@@ -10,7 +10,12 @@ from catella._analysis_io import (
     _save_analysis,
     _write_entries,
 )
+from catella.experiment.methdata import MethPrintExperiment
 from catella.h5_array import H5Array
+from catella.simulation.results import SimDataset
+
+from tests._helpers.exp import make_meth_exp
+from tests._helpers.sim import make_dataset
 
 
 def _arr(tmp_path, values, **labels):
@@ -237,3 +242,142 @@ class TestEntries:
         assert set(entries) == {"arr"}
         assert list(entries["arr"].index) == ["a", "b"]
         assert list(entries["arr"].columns) == [10, 20, 30]
+
+
+NDARRAYS = {
+    "bool": np.array([True, False, True]),
+    "int8": np.array([[-1, 2], [3, 4]], dtype=np.int8),
+    "uint32": np.array([1, 2**31], dtype=np.uint32),
+    "float": np.array([1.5, np.nan, -np.inf]),
+    "float32_3d": np.arange(24, dtype=np.float32).reshape(2, 3, 4),
+    "complex": np.array([1 + 2j, -3j]),
+    "unicode": np.array(["a", "üñï", ""], dtype="<U5"),
+    "unicode_2d": np.array([["x", "yy"], ["zzz", "é"]]),
+    "bytes": np.array([b"a", b"bc", b""]),
+    "empty": np.zeros(0),
+    "empty_2d": np.zeros((0, 3), dtype=np.int64),
+    "big_endian": np.array([1.0, 2.0], dtype=">f8"),
+}
+
+
+def _exp_with(entries, glob=None):
+    exp = make_meth_exp()
+    for key, arr in entries.items():
+        exp.analysis["chr1"][key] = arr
+    for key, arr in (glob or {}).items():
+        exp.global_analysis[key] = arr
+    return exp
+
+
+def _assert_same_array(got, want):
+    assert type(got) is np.ndarray
+    assert got.dtype == want.dtype
+    assert got.shape == want.shape
+    np.testing.assert_array_equal(got, want)
+
+
+class TestNdarrayEntries:
+    @pytest.mark.parametrize("key", list(NDARRAYS))
+    def test_region_round_trip(self, tmp_path, key):
+        path = tmp_path / "exp.h5"
+        _exp_with({key: NDARRAYS[key]}).save(path)
+        loaded = MethPrintExperiment.load(path)
+        _assert_same_array(loaded.analysis["chr1"][key], NDARRAYS[key])
+
+    @pytest.mark.parametrize("key", list(NDARRAYS))
+    def test_global_round_trip(self, tmp_path, key):
+        path = tmp_path / "exp.h5"
+        _exp_with({}, {key: NDARRAYS[key]}).save(path)
+        loaded = MethPrintExperiment.load(path)
+        _assert_same_array(loaded.global_analysis[key], NDARRAYS[key])
+
+    def test_mixed_with_dataframe(self, tmp_path):
+        path = tmp_path / "exp.h5"
+        df = pd.DataFrame({"v": [1.0, 2.0]})
+        exp = _exp_with({"arr": NDARRAYS["float"]})
+        exp.analysis["chr1"]["df"] = df
+        exp.save(path)
+        loaded = MethPrintExperiment.load(path)
+        assert set(loaded.analysis["chr1"]) == {"arr", "df"}
+        assert "arr" in loaded.analysis["chr1"]
+        _assert_same_array(loaded.analysis["chr1"]["arr"], NDARRAYS["float"])
+        pd.testing.assert_frame_equal(loaded.analysis["chr1"]["df"], df)
+
+    def test_resave_unread_does_not_copy(self, tmp_path):
+        path = tmp_path / "exp.h5"
+        big = np.random.default_rng(0).random((2000, 500))
+        _exp_with({"big": big}).save(path)
+        size = path.stat().st_size
+        loaded = MethPrintExperiment.load(path)
+        loaded.save()
+        assert path.stat().st_size < 1.5 * size
+        _assert_same_array(loaded.analysis["chr1"]["big"], big)
+        _assert_same_array(
+            MethPrintExperiment.load(path).analysis["chr1"]["big"], big
+        )
+
+    def test_resave_keeps_in_place_change(self, tmp_path):
+        path = tmp_path / "exp.h5"
+        _exp_with({"x": np.zeros(3)}).save(path)
+        loaded = MethPrintExperiment.load(path)
+        loaded.analysis["chr1"]["x"][1] = 7.0
+        loaded.save()
+        _assert_same_array(
+            MethPrintExperiment.load(path).analysis["chr1"]["x"],
+            np.array([0.0, 7.0, 0.0]),
+        )
+
+    def test_resave_after_key_rename(self, tmp_path):
+        path = tmp_path / "exp.h5"
+        _exp_with({"a": NDARRAYS["int8"], "b": NDARRAYS["unicode"]}).save(
+            path
+        )
+        loaded = MethPrintExperiment.load(path)
+        ana = loaded.analysis["chr1"]
+        ana["c"] = ana.pop("a")
+        loaded.save()
+        reloaded = MethPrintExperiment.load(path)
+        assert set(reloaded.analysis["chr1"]) == {"b", "c"}
+        _assert_same_array(reloaded.analysis["chr1"]["c"], NDARRAYS["int8"])
+        _assert_same_array(
+            reloaded.analysis["chr1"]["b"], NDARRAYS["unicode"]
+        )
+
+    def test_save_unread_to_new_path(self, tmp_path):
+        path = tmp_path / "exp.h5"
+        other = tmp_path / "other.h5"
+        _exp_with({"x": NDARRAYS["float32_3d"]}).save(path)
+        loaded = MethPrintExperiment.load(path)
+        loaded.save(other)
+        _assert_same_array(
+            MethPrintExperiment.load(other).analysis["chr1"]["x"],
+            NDARRAYS["float32_3d"],
+        )
+        _assert_same_array(
+            loaded.analysis["chr1"]["x"], NDARRAYS["float32_3d"]
+        )
+
+    def test_other_object_blocks_in_place_save(self, tmp_path):
+        path = tmp_path / "exp.h5"
+        _exp_with({"x": NDARRAYS["float"]}).save(path)
+        first = MethPrintExperiment.load(path)
+        second = MethPrintExperiment.load(path)
+        with pytest.raises(OSError, match="open elsewhere"):
+            first.save()
+        _assert_same_array(second.analysis["chr1"]["x"], NDARRAYS["float"])
+        first.save()
+        _assert_same_array(
+            MethPrintExperiment.load(path).analysis["chr1"]["x"],
+            NDARRAYS["float"],
+        )
+
+    def test_dataset_round_trip(self, tmp_path):
+        dataset = make_dataset(tmp_path, nmol=3, nbp=10)
+        dataset.analysis["chr1"]["x"] = NDARRAYS["unicode_2d"]
+        dataset.global_analysis["g"] = NDARRAYS["complex"]
+        dataset.save()
+        loaded = SimDataset.load(dataset._dataset_file)
+        _assert_same_array(
+            loaded.analysis["chr1"]["x"], NDARRAYS["unicode_2d"]
+        )
+        _assert_same_array(loaded.global_analysis["g"], NDARRAYS["complex"])

@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from catella._analysis_io import _LazyArray
 from catella.h5_array import _LABEL_SUFFIXES, H5Array
 
 
@@ -34,7 +35,10 @@ class AnalysisMap(MutableMapping):
     A NumPy array must have at least 1 dimension and a bool, integer,
     float, complex or str (unicode or bytes) dtype; use a DataFrame for
     ragged or mixed data. It is stored as given, not copied, so later
-    in-place changes to it are kept and saved.
+    in-place changes to it are kept and saved. A saved NumPy array is
+    read from file only when first accessed, so loading stays fast
+    however large it is; once read, it is rewritten in full on the
+    next save. Keep huge read-only matrices as H5Array instead.
     """
 
     def __init__(self, data: dict[str, Any] | None = None, **kwargs):
@@ -46,7 +50,14 @@ class AnalysisMap(MutableMapping):
             self.update(kwargs)
 
     def __getitem__(self, key: str) -> Any:
-        return self._data[key]
+        value = self._data[key]
+        if isinstance(value, _LazyArray):
+            value = value.read()
+            self._data[key] = value
+        return value
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._data
 
     def __setitem__(self, key: str, value: Any) -> None:
         _check_analysis_key(key)
@@ -65,6 +76,16 @@ class AnalysisMap(MutableMapping):
     def __repr__(self) -> str:
         # Clean repr showing keys only (since DataFrames are huge)
         return f"{self.__class__.__name__}(keys={list(self._data.keys())})"
+
+    def _load(self, key: str, value: Any) -> None:
+        # Trusted entry read from file: no check, no data read
+        self._data[key] = value
+
+    def _raw(self, key: str) -> Any:
+        return self._data[key]
+
+    def _raw_items(self):
+        return self._data.items()
 
 
 def _check_analysis_key(key):
