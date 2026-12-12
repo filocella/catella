@@ -102,7 +102,6 @@ extensions = [
     "sphinx.ext.napoleon",
     "sphinx.ext.mathjax",
     "sphinx.ext.linkcode",
-    "sphinx_rtd_theme",
     "myst_parser",
     "sphinx_click",
 ]
@@ -150,13 +149,23 @@ math_number_all = True
 
 # -- HTML output --------------------------------------------------------------
 
-html_theme       = "sphinx_rtd_theme"
+html_theme       = "pydata_sphinx_theme"
 html_static_path = ["_static"]
 
 html_context = {
-    "display_github":  True,
     "github_user":     "mchchiang",
     "github_repo":     "catella",
     "github_version":  "main",
-    "conf_py_path":    "/docs/source/",
+    "doc_path":        "docs/source",
 }
+
+html_theme_options = {
+    "github_url":             repository_url,
+    "use_edit_page_button":   True,
+    "navbar_center":          [],
+    "show_toc_level":         2,
+    "navbar_end":             ["theme-switcher", "navbar-icon-links"],
+}
+
+# Header tabs are removed, so list all pages in the sidebar instead
+html_sidebars = {"**": ["globaltoc.html"]}

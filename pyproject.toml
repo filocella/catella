@@ -51,7 +51,7 @@ doc = [
     "ipywidgets",
     "nbsphinx",
     "sphinx",
-    "sphinx-rtd-theme",
+    "pydata-sphinx-theme",
     "sphinx-click",
     "myst-parser",
 ]

@@ -1,5 +1,5 @@
 sphinx
-sphix-rtd-theme
+pydata-sphinx-theme
 pandas
 h5py
 matplotlib
