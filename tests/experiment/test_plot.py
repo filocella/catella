@@ -7,6 +7,7 @@ matplotlib.use("Agg")
 import warnings
 from pathlib import Path
 
+import catella
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -612,4 +613,162 @@ class TestPlotDropoutEcdf:
         assert np.all(np.diff(ecdf_pct) >= 0)
         assert ecdf_pct.min() >= 0
         assert ecdf_pct.max() <= 100
+        exp.close()
+
+    def test_vlines_on_every_panel(self, tmp_path):
+        exp = _two_region_exp(tmp_path)
+        fracs = exp.dropout_fractions(channels=["A"])
+
+        fig = MethPlot().plot_dropout_ecdf(
+            fracs, ["chr1", "chr2"], split_by="region", vlines=[0.1, 0.8],
+            show=False,
+        )
+        for ax in fig.axes[:2]:
+            assert _dashed_x(ax) == [0.1, 0.8]
+        assert "" not in _legend_labels()
+        exp.close()
+
+    def test_vlines_number(self, tmp_path):
+        exp = _dropout_fractions_exp(tmp_path)
+        fracs = exp.dropout_fractions()
+
+        fig = MethPlot().plot_dropout_ecdf(
+            fracs, "chr1", vlines=0.5, show=False
+        )
+        assert _dashed_x(fig.axes[0]) == [0.5]
+        exp.close()
+
+    @pytest.mark.parametrize("bad", [[1.5], [-0.1], [np.nan], {"a": 0.1}])
+    def test_vlines_invalid_raises(self, tmp_path, bad):
+        exp = _dropout_fractions_exp(tmp_path)
+        fracs = exp.dropout_fractions()
+
+        with pytest.raises(ValueError, match="vlines"):
+            MethPlot().plot_dropout_ecdf(
+                fracs, "chr1", vlines=bad, show=False
+            )
+        exp.close()
+
+    def test_api_passes_vlines(self, tmp_path):
+        exp = _dropout_fractions_exp(tmp_path)
+
+        fig = catella.plot_dropout_ecdf(
+            exp, regions="chr1", vlines=[0.2], show=False
+        )
+        assert _dashed_x(fig.axes[0]) == [0.2]
+        exp.close()
+
+
+def _dashed_x(ax):
+    return sorted(
+        float(line.get_xdata()[0])
+        for line in ax.get_lines()
+        if line.get_linestyle() == "--"
+    )
+
+
+def _hm_ax(fig, title):
+    return next(ax for ax in fig.axes if ax.get_title() == title)
+
+
+def _prob_exp(tmp_path):
+    exp = _two_region_exp(tmp_path)
+    rng = np.random.default_rng(3)
+    for r in exp.regions:
+        nbp = exp.region_coords.loc[r, "nbp"]
+        exp.analysis[r]["meth_prob"] = rng.uniform(0.1, 0.9, (1, nbp))
+    return exp
+
+
+def _coords(exp):
+    table = exp.region_coords.copy()
+    table["ref_start"] = [100, 500]
+    table["ref_end"] = table["ref_start"] + table["nbp"]
+    return table
+
+
+class TestVlines:
+    def test_data_sequence(self, methplot):
+        values = np.random.default_rng(0).random((5, 10))
+        fig = methplot.plot_meth_prob(values, vlines=[2, 7.5], show=False)
+        assert _dashed_x(fig.axes[0]) == [2.0, 7.5]
+
+    def test_data_number(self, methplot):
+        values = np.random.default_rng(0).random((5, 10))
+        fig = methplot.plot_meth_prob(values, vlines=3, show=False)
+        assert _dashed_x(fig.axes[0]) == [3.0]
+
+    def test_outside_skipped_keeps_xlim(self, methplot):
+        values = np.random.default_rng(0).random((5, 10))
+        with pytest.warns(UserWarning, match="outside"):
+            fig = methplot.plot_meth_prob(values, vlines=[3, 20], show=False)
+        assert _dashed_x(fig.axes[0]) == [3.0]
+        assert fig.axes[0].get_xlim() == (0.0, 10.0)
+
+    def test_dict_with_data_raises(self, methplot):
+        values = np.random.default_rng(0).random((5, 10))
+        with pytest.raises(ValueError, match="requires 'exp'"):
+            methplot.plot_meth_prob(values, vlines={"a": [1]}, show=False)
+
+    def test_non_finite_raises(self, methplot):
+        values = np.random.default_rng(0).random((5, 10))
+        with pytest.raises(ValueError, match="finite"):
+            methplot.plot_meth_prob(values, vlines=[np.nan], show=False)
+
+    def test_energy_data_sequence(self, methplot):
+        values = np.random.default_rng(1).uniform(0.1, 0.9, (5, 10))
+        fig = methplot.plot_meth_energy(values, vlines=[1, 6], show=False)
+        assert _dashed_x(fig.axes[0]) == [1.0, 6.0]
+
+    def test_sequence_on_every_region(self, methplot, tmp_path):
+        exp = _prob_exp(tmp_path)
+        fig = methplot.plot_meth_prob(
+            exp=exp, regions=["chr1", "chr2"], data_name="meth_prob",
+            vlines=[4], show=False,
+        )
+        assert _dashed_x(_hm_ax(fig, "chr1")) == [4.0]
+        assert _dashed_x(_hm_ax(fig, "chr2")) == [4.0]
+        exp.close()
+
+    def test_dict_genomic(self, methplot, tmp_path):
+        exp = _prob_exp(tmp_path)
+        fig = methplot.plot_meth_prob(
+            exp=exp, regions=["chr1", "chr2"], data_name="meth_prob",
+            coords=_coords(exp), vlines={"chr1": [105], "chr2": [502, 512]},
+            show=False,
+        )
+        assert _dashed_x(_hm_ax(fig, "chr1")) == [5.0]
+        assert _dashed_x(_hm_ax(fig, "chr2")) == [2.0, 12.0]
+        exp.close()
+
+    def test_dict_missing_region_gets_none(self, methplot, tmp_path):
+        exp = _prob_exp(tmp_path)
+        fig = methplot.plot_meth_prob(
+            exp=exp, regions=["chr1", "chr2"], data_name="meth_prob",
+            vlines={"chr2": [1]}, show=False,
+        )
+        assert _dashed_x(_hm_ax(fig, "chr1")) == []
+        assert _dashed_x(_hm_ax(fig, "chr2")) == [1.0]
+        exp.close()
+
+    def test_skipped_region_keeps_lines_aligned(self, tmp_path):
+        exp = _prob_exp(tmp_path)
+        exp.subsets["chr1"]["test_kept"] = [False]
+        exp.subsets["chr2"]["test_kept"] = [True]
+        with pytest.warns(UserWarning, match="skipped"):
+            fig = catella.plot_meth(
+                exp=exp, regions=["chr1", "chr2"], data_name="meth_prob",
+                subset="kept", vlines={"chr1": [2], "chr2": [9]},
+                show=False,
+            )
+        assert _dashed_x(fig.axes[0]) == [9.0]
+        exp.close()
+
+    def test_api_energy_passes_vlines(self, tmp_path):
+        exp = _prob_exp(tmp_path)
+        fig = catella.plot_meth(
+            value="energy", exp=exp, regions="chr1", data_name="meth_prob",
+            coords=_coords(exp), vlines=[110], show=False,
+        )
+        assert _dashed_x(fig.axes[0]) == [10.0]
         exp.close()

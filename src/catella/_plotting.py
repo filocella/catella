@@ -49,6 +49,9 @@ _PANELS_PER_ROW = 4
 # _PANELS_PER_ROW columns
 _MAX_WIDTH_FACTOR = 1.5
 
+# Style of the dashed vertical lines drawn by `_axvlines`
+_VLINE_STYLE = {"color": "0.25", "linestyle": "--", "linewidth": 1.0}
+
 
 def _width_factor(ncols):
     """Default width factor of heatmap panels laid out in `ncols` columns."""
@@ -334,6 +337,111 @@ def _share_xlim(panels, xmax):
     for panel in panels:
         for ax in _row_axes(panel):
             ax.set_xlim(0, xmax)
+
+
+def _axvlines(ax, xs):
+    """Draw a dashed vertical line at each of `xs` on `ax`."""
+    for x in xs:
+        ax.axvline(x, **_VLINE_STYLE)
+
+
+def _vline_array(values, name="vlines"):
+    """
+    `values` (a number or a sequence of numbers) as a 1-D float array.
+
+    Raises
+    ------
+    ValueError
+        If `values` is not a number or a sequence of finite numbers.
+    """
+    try:
+        xs = np.atleast_1d(np.asarray(values, dtype=float))
+    except (TypeError, ValueError):
+        xs = None
+    if xs is None or xs.ndim != 1 or not np.isfinite(xs).all():
+        raise ValueError(
+            f"{name} must be a number or a sequence of finite numbers, "
+            f"got {values!r}"
+        )
+    return xs
+
+
+def _vline_positions(vlines, regions):
+    """
+    Per panel, the positions of `vlines` to draw.
+
+    Parameters
+    ----------
+    vlines : float, sequence of float, dict, or None
+        A number or sequence applies to every panel; a dict maps a
+        region to its positions (regions not in it get none; extra keys
+        are ignored).
+    regions : list of str or None
+        The region of each panel; None for a panel of `data`.
+
+    Returns
+    -------
+    list of np.ndarray
+        Float positions per panel, in the order of `regions`; empty if
+        `vlines` is None.
+
+    Raises
+    ------
+    ValueError
+        If a position is not a finite number, or if `vlines` is a dict
+        and a panel has no region.
+    """
+    if vlines is None:
+        return [np.empty(0) for _ in regions]
+    if isinstance(vlines, dict):
+        if any(r is None for r in regions):
+            raise ValueError("a dict 'vlines' requires 'exp' and 'regions'")
+        return [
+            _vline_array(vlines.get(r, ()), f"vlines['{r}']")
+            for r in regions
+        ]
+    xs = _vline_array(vlines)
+    return [xs for _ in regions]
+
+
+def _draw_vlines(panel, xs, nbp, *, start=None, region=None):
+    """
+    Draw dashed vertical lines at positions `xs` on the heatmap, mean
+    and energy axes of `panel`, which spans `nbp` bp.
+
+    Parameters
+    ----------
+    panel : dict
+        As returned by `_panel_grid`.
+    xs : np.ndarray
+        Positions in the units of the position labels.
+    nbp : int
+        The panel's length (bp).
+    start : (str, int), optional
+        `(ref_chrom, ref_start)` if positions are genomic; None for
+        0-based positions.
+    region : str, optional
+        The panel's region, named in the warning.
+
+    Warns
+    -----
+    UserWarning
+        If some of `xs` fall outside [0, `nbp`] after the shift; they
+        are not drawn.
+    """
+    shift = 0 if start is None else start[1]
+    shifted = np.asarray(xs, dtype=float) - shift
+    inside = (shifted >= 0) & (shifted <= nbp)
+    if not inside.all():
+        where = "" if region is None else f" of region '{region}'"
+        values = ", ".join(f"{x:.15g}" for x in np.asarray(xs)[~inside])
+        unit = "genomic" if start is not None else "0-based"
+        _warn(
+            f"skipping vlines outside the panel{where}: {values}; "
+            f"positions are {unit} here"
+        )
+    for ax in _row_axes(panel):
+        _axvlines(ax, shifted[inside])
 
 
 def _draw_mean(ax, mean):

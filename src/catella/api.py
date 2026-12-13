@@ -860,6 +860,7 @@ def plot_dropout_ecdf(
     unmapped_strand: str = "union",
     pooled: bool = True,
     split_by: str | None = None,
+    vlines: float | Sequence[float] | None = None,
     out_file: str | Path | None = None,
     figsize: tuple[float, float] | None = None,
     fontsize: float | None = None,
@@ -893,6 +894,9 @@ def plot_dropout_ecdf(
     split_by : {"region", "source", "channel"} or None, default None
         Key field to split into panels, one per value. None draws a
         single panel.
+    vlines : float or sequence of float, optional
+        Dropout rates in [0, 1] to mark with dashed vertical lines on
+        every panel, e.g. the cutoffs of `filter_dropout`.
     out_file : str or pathlib.Path, optional
         Path to save the generated figure. Directories are created if
         they do not exist.
@@ -922,7 +926,7 @@ def plot_dropout_ecdf(
     ValueError
         As in `exp.dropout_fractions`; or if `regions` holds an
         unknown region or one with no matching entries in the result,
-        or `split_by` is invalid.
+        or `split_by` or `vlines` is invalid.
     KeyError
         If `subset` is given but not found for some region.
     """
@@ -946,6 +950,7 @@ def plot_dropout_ecdf(
         which=which,
         pooled=pooled,
         split_by=split_by,
+        vlines=vlines,
         out_file=out_file,
         figsize=figsize,
         show=show,
@@ -1955,6 +1960,7 @@ def plot_meth(
     dendro: bool | None = None,
     sharex: bool = False,
     coords: bool | pd.DataFrame | None = None,
+    vlines: float | Sequence[float] | dict | None = None,
     figsize: tuple[float, float] | None = None,
     fontsize: float | None = None,
     show: bool = True,
@@ -2058,6 +2064,10 @@ def plot_meth(
         `exp.region_coords`; a table like it is used as given. None or
         False labels 0-based region positions. Requires `exp` and
         `regions`.
+    vlines : float, sequence of float, or dict, optional
+        Positions to mark with dashed vertical lines: genomic if `coords`
+        is given, else 0-based. A dict keyed by region gives each panel
+        its own. Lines outside a panel are skipped with a warning.
     figsize : (float, float), optional
         Size of the whole figure (width, height) in inches. If None,
         the default size (matplotlib's `figure.figsize` per panel,
@@ -2090,7 +2100,7 @@ def plot_meth(
         linkage is stored under it for a region; or if `coords` is given
         without `exp` and `regions`, or does not match a plotted region
         (missing region, other `nbp`, no coordinates, or folded with
-        `wrap`).
+        `wrap`); or if `vlines` is invalid.
     KeyError
         If `subset` is not found for some region.
 
@@ -2098,8 +2108,8 @@ def plot_meth(
     -----
     UserWarning
         If more than 10 regions are plotted in one figure, if
-        rendering is estimated to need more than 1 GB of memory, or if
-        `subset` skips regions.
+        rendering is estimated to need more than 1 GB of memory, if
+        `subset` skips regions, or if `vlines` fall outside their panel.
     """
     if value not in ("prob", "energy"):
         raise ValueError(f'value must be "prob" or "energy", got {value!r}')
@@ -2117,6 +2127,7 @@ def plot_meth(
         "dendro": dendro,
         "sharex": sharex,
         "coords": coords,
+        "vlines": vlines,
         "figsize": figsize,
         "show": show,
     }

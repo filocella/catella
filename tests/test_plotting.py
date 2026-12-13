@@ -11,11 +11,15 @@ import pytest
 from catella._plotting import (
     _BP_UNITS,
     _MCS_UNITS,
+    _axvlines,
+    _draw_vlines,
     _panel_grid,
     _ShiftedLocator,
     _stored_link_mat,
     _unit_axis,
     _UnitFormatter,
+    _vline_array,
+    _vline_positions,
 )
 
 
@@ -197,4 +201,114 @@ class TestPanelGridSize:
             1, [20, 1], dendrogram=False, figsize=(7, 3)
         )
         assert tuple(fig.get_size_inches()) == pytest.approx((7, 3))
+        plt.close(fig)
+
+
+def _dashed_x(ax):
+    return sorted(
+        float(line.get_xdata()[0])
+        for line in ax.get_lines()
+        if line.get_linestyle() == "--"
+    )
+
+
+class TestAxvlines:
+    def test_draws_dashed_line_at_each_x(self):
+        fig, ax = plt.subplots()
+        _axvlines(ax, [0.2, 0.5])
+        assert _dashed_x(ax) == [0.2, 0.5]
+        plt.close(fig)
+
+    def test_empty_draws_nothing(self):
+        fig, ax = plt.subplots()
+        _axvlines(ax, [])
+        assert ax.get_lines() == []
+        plt.close(fig)
+
+
+class TestVlineArray:
+    def test_number_becomes_one_element(self):
+        np.testing.assert_array_equal(_vline_array(3), [3.0])
+
+    def test_sequence_as_float(self):
+        xs = _vline_array([1, 2.5])
+        assert xs.dtype == float
+        np.testing.assert_array_equal(xs, [1.0, 2.5])
+
+    @pytest.mark.parametrize(
+        "bad", [[np.nan], [np.inf], "abc", [[1, 2]], [None]]
+    )
+    def test_invalid_raises(self, bad):
+        with pytest.raises(ValueError, match="finite numbers"):
+            _vline_array(bad)
+
+
+class TestVlinePositions:
+    def test_none_gives_empty_per_panel(self):
+        out = _vline_positions(None, ["a", "b"])
+        assert [len(x) for x in out] == [0, 0]
+
+    def test_sequence_applies_to_every_panel(self):
+        out = _vline_positions([1, 2], ["a", "b"])
+        for xs in out:
+            np.testing.assert_array_equal(xs, [1.0, 2.0])
+
+    def test_sequence_with_data_panel(self):
+        out = _vline_positions([4], [None])
+        np.testing.assert_array_equal(out[0], [4.0])
+
+    def test_dict_per_region_missing_gets_none(self):
+        out = _vline_positions({"b": [5], "zzz": [1]}, ["a", "b"])
+        assert len(out[0]) == 0
+        np.testing.assert_array_equal(out[1], [5.0])
+
+    def test_dict_without_regions_raises(self):
+        with pytest.raises(ValueError, match="requires 'exp'"):
+            _vline_positions({"a": [1]}, [None])
+
+    def test_dict_invalid_value_raises(self):
+        with pytest.raises(ValueError, match="vlines\\['a'\\]"):
+            _vline_positions({"a": [np.nan]}, ["a"])
+
+
+class TestDrawVlines:
+    def _panel(self):
+        fig, (panel,) = _panel_grid(
+            1, [20, 1], dendrogram=False, extra_rows=("mean",)
+        )
+        return fig, panel
+
+    def test_zero_based_on_every_row_axis(self):
+        fig, panel = self._panel()
+        _draw_vlines(panel, np.array([2.0, 7.5]), 10)
+        assert _dashed_x(panel["hm_ax"]) == [2.0, 7.5]
+        assert _dashed_x(panel["mean_ax"]) == [2.0, 7.5]
+        plt.close(fig)
+
+    def test_genomic_shifted_by_start(self):
+        fig, panel = self._panel()
+        _draw_vlines(panel, np.array([105.0]), 10, start=("chr1", 100))
+        assert _dashed_x(panel["hm_ax"]) == [5.0]
+        plt.close(fig)
+
+    def test_edges_are_inside(self):
+        fig, panel = self._panel()
+        _draw_vlines(panel, np.array([0.0, 10.0]), 10)
+        assert _dashed_x(panel["hm_ax"]) == [0.0, 10.0]
+        plt.close(fig)
+
+    def test_outside_skipped_with_warning(self):
+        fig, panel = self._panel()
+        with pytest.warns(UserWarning, match="region 'r1'.*12"):
+            _draw_vlines(
+                panel, np.array([-1.0, 3.0, 12.0]), 10, region="r1"
+            )
+        assert _dashed_x(panel["hm_ax"]) == [3.0]
+        plt.close(fig)
+
+    def test_genomic_outside_warning_names_genomic(self):
+        fig, panel = self._panel()
+        with pytest.warns(UserWarning, match="genomic"):
+            _draw_vlines(panel, np.array([5.0]), 10, start=("chr1", 100))
+        assert _dashed_x(panel["hm_ax"]) == []
         plt.close(fig)

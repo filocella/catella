@@ -1,6 +1,6 @@
 # plot.py
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from functools import wraps
 from pathlib import Path
@@ -14,8 +14,10 @@ from scipy.special import logit
 
 from catella import utils
 from catella._plotting import (
+    _axvlines,
     _check_figsize,
     _colorbar,
+    _draw_vlines,
     _figsize,
     _finish,
     _kept_ids,
@@ -27,6 +29,8 @@ from catella._plotting import (
     _resolve_dendro,
     _share_xlim,
     _stored_link_mat,
+    _vline_array,
+    _vline_positions,
     _warn_if_large,
 )
 from catella._regions import _per_region, _region_list
@@ -165,6 +169,7 @@ class MethPlot:
         dendro: bool | None = None,
         sharex: bool = False,
         coords: bool | pd.DataFrame | None = None,
+        vlines: float | Sequence[float] | dict | None = None,
         figsize: tuple[float, float] | None = None,
         show: bool = True,
     ):
@@ -256,6 +261,11 @@ class MethPlot:
             `exp.region_coords`; a table like it (e.g., of another
             experiment with the same regions) is used as given. None or
             False labels 0-based region positions.
+        vlines : float, sequence of float, or dict, optional
+            Positions to mark with dashed vertical lines: genomic if
+            `coords` is given, else 0-based. A dict keyed by region
+            gives each panel its own. Lines outside a panel are skipped
+            with a warning.
         figsize : (float, float), optional
             Size of the whole figure (width, height) in inches. If None,
             each panel gets matplotlib's `figure.figsize`, 1.5 times
@@ -287,8 +297,8 @@ class MethPlot:
             linkage is stored under it for a region, if `figsize` is
             not two positive numbers, if `dendro` is True with `subset`
             and `link_mat`, if `subset` is given with a `data_name` array
-            not of one row per test molecule, or if `subset` leaves no
-            molecule of `mols`.
+            not of one row per test molecule, if `subset` leaves no
+            molecule of `mols`, or if `vlines` is invalid.
         KeyError
             If `subset` is not found for some region.
 
@@ -298,7 +308,8 @@ class MethPlot:
             If rendering is estimated to need more than 1 GB of memory
             (about 80 bytes per row and base pair, over all panels).
             Pass `max_rows`, or downsample first (`utils.downsample`),
-            to avoid it. Also if more than 10 regions are plotted.
+            to avoid it. Also if more than 10 regions are plotted, or if
+            `vlines` fall outside their panel.
 
         Notes
         -----
@@ -332,6 +343,7 @@ class MethPlot:
                 cbar_label=cbar_label,
                 sharex=sharex,
                 starts=starts,
+                vlines=vlines,
                 figsize=figsize,
                 dendro=dendro,
                 show=show,
@@ -454,6 +466,7 @@ class MethPlot:
         show,
         out_file,
         starts=None,
+        vlines=None,
         figsize=None,
         dendro=True,
     ):
@@ -461,11 +474,13 @@ class MethPlot:
         Downsample, draw and lay out the panels from `_meth_sources`,
         with one colorbar on a common color scale; `starts` gives each
         panel's `(ref_chrom, ref_start)` (from `_coord_starts`), or is
-        None for 0-based positions; `figsize` is the whole figure's size;
-        `dendro` is whether to draw the dendrograms of sorted panels.
+        None for 0-based positions; `vlines` is as in `plot_meth_prob`;
+        `figsize` is the whole figure's size; `dendro` is whether to draw
+        the dendrograms of sorted panels.
         """
         if starts is None:
             starts = [None] * len(sources)
+        lines = _vline_positions(vlines, [s["region"] for s in sources])
         matrices = []
         for source in sources:
             matrix = source["data"]
@@ -496,8 +511,8 @@ class MethPlot:
             dendrogram=show_dendro,
             figsize=figsize,
         )
-        for source, matrix, panel, start in zip(
-            sources, matrices, panels, starts
+        for source, matrix, panel, start, xs in zip(
+            sources, matrices, panels, starts, lines
         ):
             im = self._draw_meth(
                 panel,
@@ -507,6 +522,10 @@ class MethPlot:
                 cmap=cmap,
                 link_mat=source["link_mat"],
                 start=start,
+            )
+            _draw_vlines(
+                panel, xs, matrix.shape[1], start=start,
+                region=source["region"],
             )
             if source["title"] is not None:
                 panel["hm_ax"].set_title(source["title"], pad=12)
@@ -589,6 +608,7 @@ class MethPlot:
         dendro: bool | None = None,
         sharex: bool = False,
         coords: bool | pd.DataFrame | None = None,
+        vlines: float | Sequence[float] | dict | None = None,
         figsize: tuple[float, float] | None = None,
         show: bool = True,
     ):
@@ -652,6 +672,8 @@ class MethPlot:
             If True, all panels span the widest region.
         coords : bool or pd.DataFrame, optional
             Genomic position labels; see `plot_meth_prob`.
+        vlines : float, sequence of float, or dict, optional
+            Dashed vertical lines; see `plot_meth_prob`.
         figsize : (float, float), optional
             Size of the whole figure in inches; see `plot_meth_prob`.
         show : bool, default True
@@ -667,8 +689,8 @@ class MethPlot:
         ValueError
             If neither `data` nor `exp`, `regions`, and `data_name` are
             given, if `data` is combined with any of them, or for an
-            invalid `regions`, `link_mat`, `coords`, `figsize`, `dendro`
-            or `subset` (see `plot_meth_prob`).
+            invalid `regions`, `link_mat`, `coords`, `vlines`, `figsize`,
+            `dendro` or `subset` (see `plot_meth_prob`).
         KeyError
             If `subset` is not found for some region.
         """
@@ -721,6 +743,7 @@ class MethPlot:
             cbar_label=cbar_label,
             sharex=sharex,
             starts=starts,
+            vlines=vlines,
             figsize=figsize,
             dendro=dendro,
             show=show,
@@ -736,6 +759,7 @@ class MethPlot:
         which: str | None = None,
         pooled: bool = True,
         split_by: str | None = None,
+        vlines: float | Sequence[float] | None = None,
         out_file: str | Path | None = None,
         figsize: tuple[float, float] | None = None,
         show: bool = True,
@@ -765,6 +789,9 @@ class MethPlot:
         split_by : {"region", "source", "channel"} or None, default None
             Key field to split into panels, one per value, on shared
             axes (at most 4 per row). None draws a single panel.
+        vlines : float or sequence of float, optional
+            Dropout rates in [0, 1] to mark with dashed vertical lines
+            on every panel, e.g. the cutoffs of `filter_dropout`.
         out_file : str or pathlib.Path, optional
             Path to save the generated figure. Directories are
             created if they do not exist.
@@ -784,10 +811,13 @@ class MethPlot:
         ValueError
             If `regions` is empty, `split_by` is invalid, some region
             in `regions` has no matching entries in
-            `dropout_fractions`, or `figsize` is not two positive
-            numbers.
+            `dropout_fractions`, `figsize` is not two positive
+            numbers, or `vlines` holds a value not in [0, 1].
         """
         _check_figsize(figsize)
+        xs = np.empty(0) if vlines is None else _vline_array(vlines)
+        if ((xs < 0) | (xs > 1)).any():
+            raise ValueError(f"vlines must be in [0, 1], got {vlines!r}")
         regions = [regions] if isinstance(regions, str) else list(regions)
         if not regions:
             raise ValueError("regions must not be empty")
@@ -861,6 +891,7 @@ class MethPlot:
                 ax.step(
                     frac, ecdf_pct, where="post", label=label, color=color
                 )
+            _axvlines(ax, xs)
             ax.set_title(panel_title)
         for idx in range(len(panels), nrows * ncols):
             axes.flat[idx].set_visible(False)
