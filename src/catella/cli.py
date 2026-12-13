@@ -45,6 +45,28 @@ _Figsize = Annotated[
     ),
 ]
 
+
+def vlines_parser(value: str | None):
+    if value is None:
+        return None
+    try:
+        return [float(v) for v in value.split(",")]
+    except ValueError:
+        raise typer.BadParameter(
+            f"vlines must be comma-separated numbers, got {value!r}"
+        )
+
+
+# Option of the position plots: dashed vertical lines
+_Vlines = Annotated[
+    str | None,
+    typer.Option(
+        callback=vlines_parser,
+        help="Positions to mark with dashed lines, e.g. 100,250; "
+        "genomic with region coordinates, else 0-based",
+    ),
+]
+
 _Dendro = Annotated[
     bool | None,
     typer.Option(
@@ -525,6 +547,13 @@ def plot_dropout_ecdf(
         str | None,
         typer.Option(help="Split into panels by region, source, or channel"),
     ] = None,
+    vlines: Annotated[
+        str | None,
+        typer.Option(
+            callback=vlines_parser,
+            help="Dropout rates to mark with dashed lines, e.g. 0.1,0.8",
+        ),
+    ] = None,
     out_file: Annotated[
         Path | None,
         typer.Option(
@@ -558,6 +587,7 @@ def plot_dropout_ecdf(
         unmapped_strand=unmapped_strand,
         pooled=pooled,
         split_by=split_by,
+        vlines=vlines,
         out_file=out_file,
         figsize=figsize,
         fontsize=fontsize,
@@ -1270,6 +1300,7 @@ def plot_config(
         typer.Option(help="Put all panels on the longest region's scale"),
     ] = False,
     coords_from: _CoordsFrom = None,
+    vlines: _Vlines = None,
     figsize: _Figsize = None,
     fontsize: Annotated[
         float | None,
@@ -1302,6 +1333,7 @@ def plot_config(
         out_file=out_file,
         sharex=sharex,
         coords=_region_coords(coords_from),
+        vlines=vlines,
         figsize=figsize,
         fontsize=fontsize,
         show=show,
@@ -1369,6 +1401,7 @@ def plot_occup(
         typer.Option(help="Put all panels on the longest region's scale"),
     ] = False,
     coords_from: _CoordsFrom = None,
+    vlines: _Vlines = None,
     figsize: _Figsize = None,
     fontsize: Annotated[
         float | None,
@@ -1397,6 +1430,7 @@ def plot_occup(
         dendro=dendro,
         sharex=sharex,
         coords=_region_coords(coords_from),
+        vlines=vlines,
         figsize=figsize,
         fontsize=fontsize,
         show=show,
@@ -1508,6 +1542,7 @@ def plot_meth(
             "--coords", help="Label positions in genomic coordinates"
         ),
     ] = False,
+    vlines: _Vlines = None,
     figsize: _Figsize = None,
     fontsize: Annotated[
         float | None,
@@ -1543,6 +1578,7 @@ def plot_meth(
         dendro=dendro,
         sharex=sharex,
         coords=coords,
+        vlines=vlines,
         figsize=figsize,
         fontsize=fontsize,
         show=show,

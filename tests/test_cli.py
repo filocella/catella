@@ -624,6 +624,37 @@ class TestPlotDropoutEcdf:
         assert result.exit_code == 0, result.output
         assert out_file.exists()
 
+    def test_vlines_draws_cutoffs(self, tmp_path):
+        raw_file, *_ = _load_raw_a_mtase(tmp_path)
+
+        out_file = tmp_path / "dropout.png"
+        result = runner.invoke(
+            app,
+            [
+                "plot_dropout_ecdf",
+                str(raw_file),
+                "chr1",
+                "--vlines",
+                "0.1,0.8",
+                "--out-file",
+                str(out_file),
+                "--no-show",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        assert out_file.exists()
+
+    def test_vlines_out_of_range_fails(self, tmp_path):
+        raw_file, *_ = _load_raw_a_mtase(tmp_path)
+
+        result = runner.invoke(
+            app,
+            ["plot_dropout_ecdf", str(raw_file), "chr1", "--vlines", "1.5",
+             "--no-show"],
+        )
+        assert result.exit_code != 0
+        assert "vlines must be in [0, 1]" in str(result.exception)
+
     def test_subset_option(self,tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
         filtered = runner.invoke(app, ["filter_dropout", str(raw_file)])
@@ -2320,6 +2351,26 @@ class TestPlotOccup:
         assert seen["dendro"] is dendro
 
     @pytest.mark.parametrize("command", ["plot_occup", "plot_config"])
+    @pytest.mark.parametrize(
+        ("flags", "vlines"), [([], None), (["--vlines", "1,2.5"], [1, 2.5])]
+    )
+    def test_vlines_option(
+        self, tmp_path, monkeypatch, command, flags, vlines
+    ):
+        dataset = _make_dataset(tmp_path, nmol=2, nbp=10)
+        seen = {}
+        monkeypatch.setattr(
+            catella, command, lambda *args, **kwargs: seen.update(kwargs)
+        )
+        result = runner.invoke(
+            app,
+            [command, "chr1", str(dataset._dataset_file), "--no-show",
+             *flags],
+        )
+        assert result.exit_code == 0, result.output
+        assert seen["vlines"] == vlines
+
+    @pytest.mark.parametrize("command", ["plot_occup", "plot_config"])
     def test_subset_option(self,tmp_path, monkeypatch, command):
         dataset = _make_dataset(tmp_path, nmol=2, nbp=10)
         seen = {}
@@ -2723,6 +2774,27 @@ class TestPlotMeth:
         )
         assert result.exit_code == 0, result.output
         assert seen["dendro"] is dendro
+
+    @pytest.mark.parametrize(
+        ("value", "ok"), [("5", True), ("3,7.5", True), ("a", False)]
+    )
+    def test_vlines_option(self, tmp_path, monkeypatch, value, ok):
+        exp_file = self._two_region_exp_file(tmp_path)
+        seen = {}
+        monkeypatch.setattr(
+            catella, "plot_meth", lambda **kwargs: seen.update(kwargs)
+        )
+        result = runner.invoke(
+            app,
+            ["plot_meth", str(exp_file), "chr1", "--raw-which", "test",
+             "--vlines", value, "--no-show"],
+        )
+        if ok:
+            assert result.exit_code == 0, result.output
+            assert seen["vlines"] == [float(v) for v in value.split(",")]
+        else:
+            assert result.exit_code != 0
+            assert "vlines must be comma-separated numbers" in result.output
 
     @pytest.mark.parametrize(
         ("value", "ok"), [("10,3", True), ("10", False), ("a,b", False)]
