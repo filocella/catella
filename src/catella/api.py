@@ -1481,6 +1481,7 @@ def plot_config(
     dendro: bool | None = None,
     sharex: bool = False,
     coords: pd.DataFrame | None = None,
+    vlines: float | Sequence[float] | dict | None = None,
     figsize: tuple[float, float] | None = None,
     fontsize: float | None = None,
     exp: MethPrintExperiment | None = None,
@@ -1570,6 +1571,10 @@ def plot_config(
         Genomic coordinates of the regions, e.g. `exp.region_coords` of
         the experiment the simulation was run on, to label positions on
         the reference instead of from 0.
+    vlines : float, sequence of float, or dict, optional
+        Positions to mark with dashed vertical lines: genomic if `coords`
+        is given, else 0-based. A dict keyed by region gives each region
+        its own. Lines outside a region are skipped with a warning.
     figsize : (float, float), optional
         Size of the whole figure (width, height) in inches. If None,
         the default size (matplotlib's `figure.figsize` per panel,
@@ -1613,7 +1618,8 @@ def plot_config(
         the number of molecules, if no linkage is stored under a str
         `link_mat` for a region, if `coords` does not match a region
         (missing, other `nbp`, no coordinates, or folded with `wrap`),
-        for invalid arguments of `extract_config`, if `dendro` is True
+        if `vlines` is invalid, for invalid arguments of
+        `extract_config`, if `dendro` is True
         with `subset` and `link_mat`, or if `subset` keeps no molecule in
         any region or none of `mols`. With `exp`, also if `meth_thres`
         or `overlay_alpha` is not in [0, 1], if rows would be merged
@@ -1631,8 +1637,8 @@ def plot_config(
     UserWarning
         If rendering the plot is estimated to need more than 1 GB of
         memory (pass `max_rows` or `mols` to reduce it), if more than
-        10 regions are plotted in one figure, or if `subset` skips
-        regions.
+        10 regions are plotted in one figure, if `subset` skips
+        regions, or if `vlines` fall outside their region.
     """
     return _plotter(SimPlot, fontsize).plot_config(
         dataset,
@@ -1652,6 +1658,7 @@ def plot_config(
         dendro=dendro,
         sharex=sharex,
         coords=coords,
+        vlines=vlines,
         figsize=figsize,
         exp=exp,
         prob_name=prob_name,
@@ -1678,6 +1685,7 @@ def plot_occup(
     dendro: bool | None = None,
     sharex: bool = False,
     coords: pd.DataFrame | None = None,
+    vlines: float | Sequence[float] | dict | None = None,
     figsize: tuple[float, float] | None = None,
     fontsize: float | None = None,
     exp: MethPrintExperiment | None = None,
@@ -1751,6 +1759,8 @@ def plot_occup(
         region.
     coords : pd.DataFrame, optional
         Genomic coordinates of the regions; see `plot_config`.
+    vlines : float, sequence of float, or dict, optional
+        Dashed vertical lines; see `plot_config`.
     figsize : (float, float), optional
         Size of the whole figure (width, height) in inches. If None,
         the default size; see `plot_config`.
@@ -1789,7 +1799,8 @@ def plot_occup(
         is provided for computation, if `mols` or `link_mat` is not a
         dict with several regions, if no linkage is stored under a str
         `link_mat` for a region, if `coords` does not match a region
-        (see `plot_config`), if `dendro` is True with `subset` and
+        (see `plot_config`), if `vlines` is invalid, if `dendro` is True
+        with `subset` and
         `link_mat`, or if `subset` keeps no molecule in any region or none
         of `mols`. With `exp`, also if `meth_thres` or `overlay_alpha`
         is not in [0, 1], or for invalid arguments of
@@ -1802,8 +1813,8 @@ def plot_occup(
     -----
     UserWarning
         If more than 10 regions are plotted in one figure, if rendering
-        is estimated to need more than 1 GB of memory, or if `subset`
-        skips regions.
+        is estimated to need more than 1 GB of memory, if `subset`
+        skips regions, or if `vlines` fall outside their region.
 
     Notes
     -----
@@ -1826,6 +1837,7 @@ def plot_occup(
         dendro=dendro,
         sharex=sharex,
         coords=coords,
+        vlines=vlines,
         figsize=figsize,
         exp=exp,
         prob_name=prob_name,

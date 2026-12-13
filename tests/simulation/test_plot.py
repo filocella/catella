@@ -2028,3 +2028,92 @@ class TestSimCoords:
                 coords=_coords(20, region="chr9"),
                 show=False,
             )
+
+
+def _dashed_x(ax):
+    return sorted(
+        float(line.get_xdata()[0])
+        for line in ax.get_lines()
+        if line.get_linestyle() == "--"
+    )
+
+
+def _hm_ax(fig, title):
+    return next(ax for ax in fig.axes if ax.get_title() == title)
+
+
+@pytest.mark.filterwarnings(
+    "ignore:__array__ implementation doesn't accept a copy keyword"
+    ":DeprecationWarning"
+)
+class TestSimVlines:
+    def test_plot_occup_sequence_on_mean_row(self, tmp_path):
+        dataset = make_dataset(tmp_path, nmol=4, nbp=20)
+        fig = SimPlot().plot_occup(
+            dataset, regions="chr1", plot_mean=True, vlines=[3, 12],
+            show=False,
+        )
+        assert _dashed_x(fig.axes[0]) == [3.0, 12.0]
+        assert _dashed_x(fig.axes[2]) == [3.0, 12.0]
+
+    def test_plot_occup_genomic(self, tmp_path):
+        dataset = make_dataset(tmp_path, nmol=4, nbp=20)
+        fig = SimPlot().plot_occup(
+            dataset, regions="chr1", coords=_coords(20, start=500),
+            vlines=[505], show=False,
+        )
+        assert _dashed_x(fig.axes[0]) == [5.0]
+
+    def test_plot_occup_outside_warns(self, tmp_path):
+        dataset = make_dataset(tmp_path, nmol=4, nbp=20)
+        with pytest.warns(UserWarning, match="region 'chr1'"):
+            fig = SimPlot().plot_occup(
+                dataset, regions="chr1", vlines=[5, 505], show=False
+            )
+        assert _dashed_x(fig.axes[0]) == [5.0]
+        assert fig.axes[0].get_xlim() == (0.0, 20.0)
+
+    def test_plot_occup_invalid_raises(self, tmp_path):
+        dataset = make_dataset(tmp_path, nmol=4, nbp=20)
+        with pytest.raises(ValueError, match="finite"):
+            SimPlot().plot_occup(
+                dataset, regions="chr1", vlines=[np.inf], show=False
+            )
+
+    def test_plot_config_dict_per_region(self, tmp_path):
+        dataset = _tm_two_region_dataset(tmp_path)
+        fig = SimPlot().plot_config(
+            dataset, regions=["chr1", "chr2"], name="bm",
+            vlines={"chr2": [25]}, show=False,
+        )
+        assert _dashed_x(_hm_ax(fig, "chr1")) == []
+        assert _dashed_x(_hm_ax(fig, "chr2")) == [25.0]
+
+    def test_plot_config_sequence_with_sharex(self, tmp_path):
+        dataset = _tm_two_region_dataset(tmp_path)
+        with pytest.warns(UserWarning, match="region 'chr1'"):
+            fig = SimPlot().plot_config(
+                dataset, regions=["chr1", "chr2"], name="bm", sharex=True,
+                vlines=[25], show=False,
+            )
+        assert _dashed_x(_hm_ax(fig, "chr1")) == []
+        assert _dashed_x(_hm_ax(fig, "chr2")) == [25.0]
+
+    def test_plot_samples_genomic(self, tmp_path):
+        dataset = make_dataset(tmp_path, nmol=2, nbp=20)
+        fig = SimPlot().plot_samples(
+            dataset, region="chr1", mol=0, coords=_coords(20, start=500),
+            vlines=510, show=False,
+        )
+        assert _dashed_x(fig.axes[0]) == [10.0]
+
+    def test_api_passes_vlines(self, tmp_path):
+        dataset = _tm_two_region_dataset(tmp_path)
+        fig = api.plot_config(
+            dataset, regions="chr2", name="bm", vlines=[7], show=False
+        )
+        assert _dashed_x(fig.axes[0]) == [7.0]
+        fig = api.plot_occup(
+            dataset, regions="chr2", vlines=[8], show=False
+        )
+        assert _dashed_x(fig.axes[0]) == [8.0]

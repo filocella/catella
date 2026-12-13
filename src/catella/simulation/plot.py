@@ -1,7 +1,7 @@
 # plot.py
 
 import warnings
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from functools import wraps
 from numbers import Integral
@@ -24,6 +24,7 @@ from catella._plotting import (
     _check_figsize,
     _colorbar,
     _draw_mean,
+    _draw_vlines,
     _figsize,
     _finish,
     _kept_ids,
@@ -37,6 +38,7 @@ from catella._plotting import (
     _share_xlim,
     _stored_link_mat,
     _unit_axis,
+    _vline_positions,
     _warn_if_large,
 )
 from catella._regions import _per_region, _region_list
@@ -549,6 +551,7 @@ class SimPlot:
         out_file: str | Path | None = None,
         plot_edata: bool = False,
         coords: pd.DataFrame | None = None,
+        vlines: float | Sequence[float] | dict | None = None,
         figsize: tuple[float, float] | None = None,
         show: bool = True,
     ):
@@ -612,6 +615,11 @@ class SimPlot:
             Genomic coordinates of the regions, e.g. the experiment's
             `MethPrintExperiment.region_coords`, to label positions on
             the reference instead of from 0.
+        vlines : float, sequence of float, or dict, optional
+            Positions to mark with dashed vertical lines: genomic if
+            `coords` is given, else 0-based. A dict keyed by region
+            gives each region its own. Lines outside a region are
+            skipped with a warning.
         figsize : (float, float), optional
             Size of the whole figure (width, height) in inches. If None,
             each panel gets matplotlib's `figure.figsize`, 1.5 times
@@ -635,14 +643,15 @@ class SimPlot:
             `tstart`; if `max_rows` or `downsample_how` is invalid; if
             `plot_edata` is True and the dataset stores no energies; if
             `coords` does not match `region` (missing, other `nbp`, no
-            coordinates, or folded with `wrap`); or if `figsize` is not
-            two positive numbers.
+            coordinates, or folded with `wrap`); if `vlines` is invalid;
+            or if `figsize` is not two positive numbers.
 
         Warns
         -----
         UserWarning
             If rendering the plot is estimated to need more than 1 GB of
-            memory; pass `max_rows` to reduce it.
+            memory (pass `max_rows` to reduce it), or if `vlines` fall
+            outside the region.
 
         Notes
         -----
@@ -652,6 +661,7 @@ class SimPlot:
         _check_downsample(max_rows, downsample_how)
         _check_edata(dataset, plot_edata)
         start = _sim_starts(coords, dataset, [region])[region]
+        (lines,) = _vline_positions(vlines, [region])
         _check_figsize(figsize)
         if over is None:
             over = "time" if dataset.method == "mcmc" else "runs"
@@ -752,6 +762,7 @@ class SimPlot:
             edata_label=r"$E^{\text{data}}$ [$k_BT$]",
             start=start,
         )
+        _draw_vlines(panel, lines, nbp, start=start, region=region)
         if over == "time":
             _unit_axis(
                 panel["hm_ax"].yaxis, _MCS_UNITS, label="Time $t$ [{unit}]"
@@ -781,6 +792,7 @@ class SimPlot:
         dendro: bool | None = None,
         sharex: bool = False,
         coords: pd.DataFrame | None = None,
+        vlines: float | Sequence[float] | dict | None = None,
         figsize: tuple[float, float] | None = None,
         exp=None,
         prob_name: str = "meth_prob",
@@ -871,6 +883,8 @@ class SimPlot:
             own region.
         coords : pd.DataFrame, optional
             Genomic coordinates of the regions; see `plot_samples`.
+        vlines : float, sequence of float, or dict, optional
+            Dashed vertical lines; see `plot_samples`.
         figsize : (float, float), optional
             Size of the whole figure in inches; see `plot_samples`.
         exp : MethPrintExperiment, optional
@@ -909,7 +923,8 @@ class SimPlot:
             is combined with `mols` or does not match the number of
             molecules, if no linkage is stored under a str `link_mat`
             for a region, if `coords` does not match a region (see
-            `plot_samples`), or for invalid arguments of
+            `plot_samples`), if `vlines` is invalid, or for invalid
+            arguments of
             `SimAnalysis.extract_config`, if `dendro` is True with
             `subset` and `link_mat`, or if `subset` keeps no molecule in
             any region or none of `mols`. With `exp`, also if
@@ -928,8 +943,8 @@ class SimPlot:
         UserWarning
             If rendering the plot is estimated to need more than 1 GB of
             memory (pass `max_rows` or `mols` to reduce it), if more
-            than 10 regions are plotted in one figure, or if `subset`
-            skips regions.
+            than 10 regions are plotted in one figure, if `subset`
+            skips regions, or if `vlines` fall outside their region.
 
         Notes
         -----
@@ -952,6 +967,7 @@ class SimPlot:
         _check_downsample(max_rows, downsample_how)
         _check_edata(dataset, plot_edata)
         starts = _sim_starts(coords, dataset, regions)
+        lines = dict(zip(regions, _vline_positions(vlines, regions)))
         _check_figsize(figsize)
         meth = None
         if exp is not None:
@@ -1025,6 +1041,10 @@ class SimPlot:
                 start=starts[region],
                 meth=d["meth"],
                 overlay_alpha=overlay_alpha,
+            )
+            _draw_vlines(
+                panel, lines[region], dataset.nbp[region],
+                start=starts[region], region=region,
             )
             title = region
             if d["meth"] is not None:
@@ -1358,6 +1378,7 @@ class SimPlot:
         dendro: bool | None = None,
         sharex: bool = False,
         coords: pd.DataFrame | None = None,
+        vlines: float | Sequence[float] | dict | None = None,
         figsize: tuple[float, float] | None = None,
         exp=None,
         prob_name: str = "meth_prob",
@@ -1432,6 +1453,8 @@ class SimPlot:
             own region.
         coords : pd.DataFrame, optional
             Genomic coordinates of the regions; see `plot_samples`.
+        vlines : float, sequence of float, or dict, optional
+            Dashed vertical lines; see `plot_samples`.
         figsize : (float, float), optional
             Size of the whole figure in inches; see `plot_samples`.
         exp : MethPrintExperiment, optional
@@ -1468,11 +1491,11 @@ class SimPlot:
             combined with `mols` or does not match the number of
             molecules, if no linkage is stored under a str `link_mat`
             for a region, if `coords` does not match a region (see
-            `plot_samples`), if `dendro` is True with `subset` and
-            `link_mat`, or if `subset` keeps no molecule in any region or
-            none of `mols`. With `exp`, also if `meth_thres` or
-            `overlay_alpha` is not in [0, 1], or for invalid arguments
-            of `SimAnalysis.extract_meth_occup`.
+            `plot_samples`), if `vlines` is invalid, if `dendro` is True
+            with `subset` and `link_mat`, or if `subset` keeps no
+            molecule in any region or none of `mols`. With `exp`, also
+            if `meth_thres` or `overlay_alpha` is not in [0, 1], or for
+            invalid arguments of `SimAnalysis.extract_meth_occup`.
         KeyError
             If `subset` is not found for a region, or, with `exp`, as in
             `SimAnalysis.extract_meth_occup`.
@@ -1482,8 +1505,8 @@ class SimPlot:
         UserWarning
             If rendering the plot is estimated to need more than 1 GB of
             memory (pass `mols` to plot fewer molecules), if more than 10
-            regions are plotted in one figure, or if `subset` skips
-            regions.
+            regions are plotted in one figure, if `subset` skips
+            regions, or if `vlines` fall outside their region.
         """
         dendro = _resolve_dendro(dendro, subset, link_mat)
         regions = _region_list(regions)
@@ -1497,6 +1520,7 @@ class SimPlot:
             link_mat = _stored_link_mat(dataset.analysis, link_mat, regions)
         link_mat = _per_region(link_mat, regions, "link_mat")
         starts = _sim_starts(coords, dataset, regions)
+        lines = dict(zip(regions, _vline_positions(vlines, regions)))
         _check_figsize(figsize)
         meth = None
         if exp is not None:
@@ -1556,6 +1580,10 @@ class SimPlot:
                 overlay_alpha=overlay_alpha,
                 keep=keeps[region],
                 subset=subset,
+            )
+            _draw_vlines(
+                panel, lines[region], dataset.nbp[region],
+                start=starts[region], region=region,
             )
             missing = missing or region_missing
         if meth is None:
