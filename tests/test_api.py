@@ -101,15 +101,9 @@ class TestDownsample:
 
 
 class TestSortByLinkage:
-    def test_raises_if_neither_given(self):
-        with pytest.raises(ValueError):
-            catella.sort_by_linkage()
-
-    def test_raises_if_both_given(self, tmp_path):
-        dataset = _make_dataset(tmp_path)
-        exp = _make_experiment()
-        with pytest.raises(ValueError):
-            catella.sort_by_linkage(dataset=dataset, exp=exp)
+    def test_wrong_type_raises(self):
+        with pytest.raises(TypeError, match="got list"):
+            catella.sort_by_linkage([1])
 
     def test_dataset_dispatch_stores_link_mat(self, tmp_path):
         dataset = _make_dataset(tmp_path)
@@ -117,7 +111,7 @@ class TestSortByLinkage:
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         _, ref_link = utils.compute_linkage(occup)
 
-        link_mats = catella.sort_by_linkage(dataset=dataset)
+        link_mats = catella.sort_by_linkage(dataset)
 
         link_mat = dataset.analysis["chr1"]["occup_linkage"].to_numpy()
         np.testing.assert_allclose(link_mat, ref_link)
@@ -127,7 +121,7 @@ class TestSortByLinkage:
     def test_experiment_dispatch_with_which(self):
         exp = _make_experiment()
 
-        catella.sort_by_linkage(exp=exp, which="test")
+        catella.sort_by_linkage(exp, which="test")
 
         assert "test_linkage" in exp.analysis["chr1"]
 
@@ -138,7 +132,7 @@ class TestSortByLinkage:
         exp.subsets["chr1"]["test_drop"] = keep
 
         link_mats = catella.sort_by_linkage(
-            exp=exp, which="test", subset="drop", fill_nan="mean"
+            exp, which="test", subset="drop", fill_nan="mean"
         )
 
         assert len(link_mats["chr1"]) == 5
@@ -147,33 +141,33 @@ class TestSortByLinkage:
         dataset = _make_tm_dataset(tmp_path)
         catella.compute_config(dataset)
         link_mats = catella.sort_by_linkage(
-            dataset=dataset, config_name="best_match"
+            dataset, config_name="best_match"
         )
         assert len(link_mats["chr1"]) == 3
         assert "best_match_linkage" in dataset.analysis["chr1"]
 
     def test_config_name_with_exp_raises(self):
-        with pytest.raises(ValueError, match="only used with 'dataset'"):
+        with pytest.raises(ValueError, match="only used with a SimDataset"):
             catella.sort_by_linkage(
-                exp=_make_experiment(), config_name="best_match"
+                _make_experiment(), config_name="best_match"
             )
 
     def test_subset_with_dataset_raises(self, tmp_path):
         dataset = _make_dataset(tmp_path)
-        with pytest.raises(ValueError):
-            catella.sort_by_linkage(dataset=dataset, subset="drop")
+        with pytest.raises(ValueError, match="MethPrintExperiment"):
+            catella.sort_by_linkage(dataset, subset="drop")
 
     def test_which_with_dataset_raises(self, tmp_path):
         dataset = _make_dataset(tmp_path)
-        with pytest.raises(ValueError, match="only used with 'exp'"):
-            catella.sort_by_linkage(dataset=dataset, which="test")
+        with pytest.raises(ValueError, match="MethPrintExperiment"):
+            catella.sort_by_linkage(dataset, which="test")
 
     def test_store_link_mat_false_skips_persistence(self, tmp_path):
         dataset = _make_dataset(tmp_path)
         SimAnalysis().compute_occup(dataset=dataset)
 
         link_mats = catella.sort_by_linkage(
-            dataset=dataset, store_link_mat=False
+            dataset, store_link_mat=False
         )
 
         assert "chr1" in link_mats
@@ -186,12 +180,12 @@ class TestSortByLinkage:
         occup[0, :] = np.nan
         dataset.analysis["chr1"]["occup_nan"] = pd.DataFrame(occup)
 
-        catella.sort_by_linkage(dataset=dataset, data_name="occup_nan")
+        catella.sort_by_linkage(dataset, data_name="occup_nan")
         link_mat = dataset.analysis["chr1"]["occup_nan_linkage"].to_numpy()
         assert np.isfinite(link_mat).all()
 
         catella.sort_by_linkage(
-            dataset=dataset, data_name="occup_nan", fill_nan="mean"
+            dataset, data_name="occup_nan", fill_nan="mean"
         )
         link_mat = dataset.analysis["chr1"]["occup_nan_linkage"].to_numpy()
         assert np.isfinite(link_mat).all()
@@ -1040,7 +1034,7 @@ class TestPlotConfig:
         dataset = _make_tm_dataset(tmp_path)
         catella.compute_config(dataset)
         link = catella.sort_by_linkage(
-            dataset=dataset, config_name="best_match"
+            dataset, config_name="best_match"
         )
         kwargs = {"regions": "chr1", "name": "best_match", "show": False}
         catella.plot_config(dataset, link_mat=link, **kwargs)
@@ -1055,7 +1049,7 @@ class TestPlotConfig:
     def test_dendro_false_keeps_order_drops_dendrogram(self, tmp_path):
         dataset = _make_tm_dataset(tmp_path)
         catella.compute_config(dataset)
-        catella.sort_by_linkage(dataset=dataset, config_name="best_match")
+        catella.sort_by_linkage(dataset, config_name="best_match")
         kwargs = {"regions": "chr1", "name": "best_match", "show": False}
         catella.plot_config(dataset, **kwargs)
         naxes_unsorted = len(plt.gcf().axes)
@@ -1101,7 +1095,7 @@ class TestPlotOccup:
         )
         for region, shape in (("chr1", (4, 10)), ("chr2", (3, 12))):
             dataset.analysis[region]["occup"] = pd.DataFrame(rng.random(shape))
-        link = catella.sort_by_linkage(dataset=dataset, data_name="occup")
+        link = catella.sort_by_linkage(dataset, data_name="occup")
         out_file = tmp_path / "occup.png"
         catella.plot_occup(
             dataset,
@@ -1131,7 +1125,7 @@ class TestPlotOccup:
     def test_dendro_false_keeps_order_drops_dendrogram(self, tmp_path):
         dataset = _make_dataset(tmp_path)
         catella.compute_occup(dataset)
-        catella.sort_by_linkage(dataset=dataset, data_name="occup")
+        catella.sort_by_linkage(dataset, data_name="occup")
         catella.plot_occup(dataset, regions="chr1", show=False)
         naxes_unsorted = len(plt.gcf().axes)
         plt.close("all")
@@ -1302,7 +1296,7 @@ class TestPlotMeth:
 
     def test_link_mat_dict_sorts_each_region(self):
         exp = self._two_region_exp()
-        link = catella.sort_by_linkage(exp=exp, data_name="prob")
+        link = catella.sort_by_linkage(exp, data_name="prob")
         catella.plot_meth(
             exp=exp,
             regions=["chr1", "chr2"],
@@ -1320,7 +1314,7 @@ class TestPlotMeth:
     @pytest.mark.parametrize("value", ["prob", "energy"])
     def test_link_mat_str_reads_stored_linkage(self, value):
         exp = self._two_region_exp()
-        link = catella.sort_by_linkage(exp=exp, data_name="prob")
+        link = catella.sort_by_linkage(exp, data_name="prob")
         kwargs = {"exp": exp, "regions": ["chr1", "chr2"],
                   "data_name": "prob", "value": value, "show": False}
         catella.plot_meth(link_mat=link, **kwargs)
@@ -1335,7 +1329,7 @@ class TestPlotMeth:
         exp = self._two_region_exp()
         kwargs = {"exp": exp, "regions": ["chr1", "chr2"],
                   "data_name": "prob", "value": value, "show": False}
-        catella.sort_by_linkage(exp=exp, data_name="prob")
+        catella.sort_by_linkage(exp, data_name="prob")
         catella.plot_meth(**kwargs)
         naxes_unsorted = len(plt.gcf().axes)
         plt.close("all")

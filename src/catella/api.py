@@ -2203,9 +2203,8 @@ def downsample(
 
 
 def sort_by_linkage(
+    obj: SimDataset | MethPrintExperiment,
     *,
-    dataset: SimDataset | None = None,
-    exp: MethPrintExperiment | None = None,
     regions: str | Iterable[str] | None = None,
     data_name: str | None = None,
     config_name: str | None = None,
@@ -2228,41 +2227,39 @@ def sort_by_linkage(
     the key of a stored linkage, e.g. `link_mat="occup_linkage"`. Several
     plots of the same molecules can share one linkage:
 
-    >>> lm = catella.sort_by_linkage(dataset=ds, data_name="occup")
+    >>> lm = catella.sort_by_linkage(ds, data_name="occup")
     >>> catella.plot_occup(ds, regions=c, link_mat=lm[c])
     >>> catella.plot_config(ds, regions=c, name="best_match", link_mat=lm)
 
-    Dispatches to `SimAnalysis.sort_by_linkage` (if `dataset` is given)
-    or `MethPrintAnalysis.sort_by_linkage` (if `exp` is given) -- exactly
-    one of the two must be provided.
+    Dispatches on the type of `obj`: to `SimAnalysis.sort_by_linkage`
+    for a `SimDataset`, or to `MethPrintAnalysis.sort_by_linkage` for a
+    `MethPrintExperiment`.
 
     Parameters
     ----------
-    dataset : SimDataset, optional
-        Simulation dataset to cluster. Mutually exclusive with `exp`.
-    exp : MethPrintExperiment, optional
-        Methylation experiment to cluster. Mutually exclusive with
-        `dataset`.
+    obj : SimDataset or MethPrintExperiment
+        Simulation dataset or methylation experiment to cluster.
     regions : str or iterable of str, optional
-        Region(s) to process. If None (default), all regions
-        in `dataset.regions` (or `exp.regions`) are processed.
+        Region(s) to process. If None (default), all regions in
+        `obj.regions` are processed.
     data_name : str, optional
-        Key of the analysis array to cluster. If None, "occup" for
-        `dataset`, and the raw table of `which` for `exp`.
+        Key of the analysis array to cluster. If None, "occup" for a
+        `SimDataset`, and the raw table of `which` for a
+        `MethPrintExperiment`.
     config_name : str, optional
-        Only used with `dataset`. The `name` of configurations stored by
-        `compute_config`; molecules are clustered by their footprints
-        (the base pairs occupied by their calls) instead of an analysis
-        array. Cannot be combined with `data_name`.
+        Only used with a `SimDataset`. The `name` of configurations
+        stored by `compute_config`; molecules are clustered by their
+        footprints (the base pairs occupied by their calls) instead of
+        an analysis array. Cannot be combined with `data_name`.
     which : {"test", "unmeth", "meth"}, optional
-        Only used with `exp`. Source of the molecules: the raw table to
-        cluster, or, with `data_name`, the source whose molecules its
-        rows are (e.g. "unmeth" for "unmeth_smoothed"). None means
-        "test".
+        Only used with a `MethPrintExperiment`. Source of the molecules:
+        the raw table to cluster, or, with `data_name`, the source whose
+        molecules its rows are (e.g. "unmeth" for "unmeth_smoothed").
+        None means "test".
     subset : str, optional
-        Only used with `exp`. Name of a subset of `which`; molecules it
-        drops (e.g. flagged by a prior `filter_dropout(subset=subset)`
-        call) are all-nan rows.
+        Only used with a `MethPrintExperiment`. Name of a subset of
+        `which`; molecules it drops (e.g. flagged by a prior
+        `filter_dropout(subset=subset)` call) are all-nan rows.
     store_link_mat : bool, default True
         Whether to also persist each region's linkage matrix into
         `.analysis[region][link_mat_name]`.
@@ -2288,16 +2285,19 @@ def sort_by_linkage(
 
     Raises
     ------
+    TypeError
+        If `obj` is neither a `SimDataset` nor a `MethPrintExperiment`.
     ValueError
-        If neither or both of `dataset`/`exp` are given, if `which` or
-        `subset` is given with `dataset` or `config_name` with `exp`,
-        if both `data_name` and `config_name` are given, or as in
+        If `which` or `subset` is given with a `SimDataset` or
+        `config_name` with a `MethPrintExperiment`, if both `data_name`
+        and `config_name` are given, or as in
         `MethPrintAnalysis.sort_by_linkage`.
     """
-    if (dataset is None) == (exp is None):
-        raise ValueError("exactly one of 'dataset' or 'exp' must be given")
-    if exp is not None and config_name is not None:
-        raise ValueError("'config_name' is only used with 'dataset'")
+    if not isinstance(obj, (SimDataset, MethPrintExperiment)):
+        raise TypeError(
+            "obj must be a SimDataset or MethPrintExperiment, got "
+            f"{type(obj).__name__}"
+        )
     kwargs = {
         "store_link_mat": store_link_mat,
         "link_mat_name": link_mat_name,
@@ -2310,14 +2310,19 @@ def sort_by_linkage(
         kwargs["data_name"] = data_name
     if regions is not None:
         kwargs["regions"] = regions
-    if dataset is not None:
+    if isinstance(obj, SimDataset):
         if which is not None or subset is not None:
-            raise ValueError("'which' and 'subset' are only used with 'exp'")
+            raise ValueError(
+                "'which' and 'subset' are only used with a "
+                "MethPrintExperiment"
+            )
         return SimAnalysis().sort_by_linkage(
-            dataset=dataset, config_name=config_name, **kwargs
+            dataset=obj, config_name=config_name, **kwargs
         )
+    if config_name is not None:
+        raise ValueError("'config_name' is only used with a SimDataset")
     if which is not None:
         kwargs["which"] = which
     if subset is not None:
         kwargs["subset"] = subset
-    return MethPrintAnalysis().sort_by_linkage(exp=exp, **kwargs)
+    return MethPrintAnalysis().sort_by_linkage(exp=obj, **kwargs)

@@ -1947,7 +1947,7 @@ class TestSortByLinkage:
         )
         seen = {}
         monkeypatch.setattr(
-            catella, "sort_by_linkage", lambda **kw: seen.update(kw)
+            catella, "sort_by_linkage", lambda obj, **kw: seen.update(kw)
         )
 
         result = runner.invoke(

@@ -1201,34 +1201,20 @@ def sort_by_linkage(
     Plots put their rows in its leaf order via --link-mat.
     """
     obj = _load_source(source_file)
-    if isinstance(obj, MethPrintExperiment):
-        catella.sort_by_linkage(
-            exp=obj,
-            regions=regions,
-            data_name=data_name,
-            config_name=config_name,
-            which=which,
-            subset=subset,
-            store_link_mat=store_link_mat,
-            link_mat_name=link_mat_name,
-            metric=metric,
-            method=method,
-            batch_size=batch_size,
-            fill_nan=fill_nan,
-        )
-    else:
-        catella.sort_by_linkage(
-            dataset=obj,
-            regions=regions,
-            data_name=data_name,
-            config_name=config_name,
-            store_link_mat=store_link_mat,
-            link_mat_name=link_mat_name,
-            metric=metric,
-            method=method,
-            batch_size=batch_size,
-            fill_nan=fill_nan,
-        )
+    catella.sort_by_linkage(
+        obj,
+        regions=regions,
+        data_name=data_name,
+        config_name=config_name,
+        which=which,
+        subset=subset,
+        store_link_mat=store_link_mat,
+        link_mat_name=link_mat_name,
+        metric=metric,
+        method=method,
+        batch_size=batch_size,
+        fill_nan=fill_nan,
+    )
     obj.save(out_file)
 
 

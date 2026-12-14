@@ -35,8 +35,7 @@ commentary. See :doc:`tutorials/tut01_meth_prob` and
 
    # QC: plot raw methylation scores sorted by similarity, and dropout ECDF
    for which in ("test", "unmeth", "meth"):
-       link = catella.sort_by_linkage(exp=exp_data, which=which,
-                                      fill_nan=0.0)
+       link = catella.sort_by_linkage(exp_data, which=which, fill_nan=0.0)
        catella.plot_meth(exp=exp_data, regions="601", which=which,
                          link_mat=link, vmin=0.0, vmax=1.0)
    catella.plot_dropout_ecdf(exp=exp_data, regions="601")
@@ -44,7 +43,7 @@ commentary. See :doc:`tutorials/tut01_meth_prob` and
    # Model-based normalized methylation probability
    exp_data = catella.compute_model_prob(exp=exp_data,
                                          prob_name="meth_prob_model")
-   link = catella.sort_by_linkage(exp=exp_data, data_name="meth_prob_model",
+   link = catella.sort_by_linkage(exp_data, data_name="meth_prob_model",
                                   fill_nan=0.0)
    meth_prob = exp_data.analysis["601"]["meth_prob_model"]
    catella.plot_meth(meth_prob, link_mat=link["601"], vmin=0.0, vmax=1.0)
@@ -61,7 +60,7 @@ commentary. See :doc:`tutorials/tut01_meth_prob` and
    # Empirical normalized methylation probability (cross-check)
    exp_data = catella.compute_empirical_prob(exp=exp_data,
                                              prob_name="meth_prob_empirical")
-   link = catella.sort_by_linkage(exp=exp_data, regions="601",
+   link = catella.sort_by_linkage(exp_data, regions="601",
                                   data_name="meth_prob_empirical",
                                   fill_nan=0.0)
    catella.plot_meth(
@@ -117,6 +116,6 @@ commentary. See :doc:`tutorials/tut01_meth_prob` and
 
    # Analyze and save results
    catella.compute_occup(sim_data)
-   link = catella.sort_by_linkage(dataset=sim_data, data_name="occup")
+   link = catella.sort_by_linkage(sim_data, data_name="occup")
    catella.plot_occup(sim_data, regions="601", link_mat=link, plot_edata=True)
    sim_data.save()
