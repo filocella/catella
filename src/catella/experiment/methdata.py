@@ -39,7 +39,12 @@ from catella._regions import (
     _region_list,
 )
 from catella._warnings import _warn
-from catella.containers import AnalysisMap, FixedKeyMap, SubsetMap
+from catella.containers import (
+    _SOURCE_NAMES,
+    AnalysisMap,
+    FixedKeyMap,
+    SubsetMap,
+)
 from catella.experiment._calibration import _fold_contexts
 from catella.experiment._contexts import (
     _channel_site_masks,
@@ -82,9 +87,6 @@ _DENSE_BYTES_PER_CELL = 72
 # to_dense(as_h5array=False) warns above this estimated peak memory
 _DENSE_WARN_BYTES = 10**9
 
-
-# Data sources of an experiment, in their canonical order
-_SOURCE_NAMES = ("test", "unmeth", "meth")
 
 # The catella_type tag of experiment files
 _FILE_TYPE = "MethPrintExperiment"

@@ -8,11 +8,8 @@ import numpy as np
 import pandas as pd
 
 from catella._analysis_io import _LazyArray
-from catella.experiment.methdata import (
-    _SOURCE_NAMES,
-    LazyRawDataMap,
-    MethPrintExperiment,
-)
+from catella.containers import _SOURCE_NAMES
+from catella.experiment.methdata import LazyRawDataMap, MethPrintExperiment
 from catella.h5_array import H5Array
 from catella.simulation.results import SimDataset
 

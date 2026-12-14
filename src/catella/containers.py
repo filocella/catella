@@ -144,7 +144,8 @@ def _check_analysis_value(key, value):
         raise ValueError("ndarray must have at least 1 dimension, got 0")
 
 
-_SUBSET_SOURCES = ("test", "unmeth", "meth")
+# Data sources of an experiment, in their canonical order
+_SOURCE_NAMES = ("test", "unmeth", "meth")
 
 
 class SubsetMap(MutableMapping):
@@ -212,13 +213,13 @@ def _subset_source(key):
     ------
     ValueError
         If `key` is not a str of that form, with `source` among
-        `_SUBSET_SOURCES` and a non-empty `name`.
+        `_SOURCE_NAMES` and a non-empty `name`.
     """
     src, sep, name = key.partition("_") if isinstance(key, str) else ("",) * 3
-    if src not in _SUBSET_SOURCES or not sep or not name:
+    if src not in _SOURCE_NAMES or not sep or not name:
         raise ValueError(
             "subset key must be '<source>_<name>' with source in "
-            f"{list(_SUBSET_SOURCES)}, got {key!r}"
+            f"{list(_SOURCE_NAMES)}, got {key!r}"
         )
     return src
 
