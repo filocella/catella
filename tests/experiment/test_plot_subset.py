@@ -167,8 +167,8 @@ class TestWhich:
 
         monkeypatch.setattr(MethPlot, "_plot_panels", capture)
         catella.plot_meth(
+            exp,
             value="energy",
-            exp=exp,
             regions=exp.regions,
             data_name="meth_smoothed",
             which="meth",
@@ -180,7 +180,7 @@ class TestWhich:
     def test_plot_meth_prob_uses_which(self, tmp_path):
         exp = _with_control_array(_load(tmp_path))
         fig = catella.plot_meth(
-            exp=exp,
+            exp,
             regions="chr1",
             data_name="meth_smoothed",
             which="meth",
@@ -257,7 +257,7 @@ class TestPlotMeth:
         exp = _load(tmp_path)
         catella.sort_by_linkage(exp, data_name="meth_prob")
         fig = catella.plot_meth(
-            exp=exp,
+            exp,
             regions=exp.regions,
             data_name="meth_prob",
             coords=True,
@@ -276,8 +276,8 @@ class TestPlotMeth:
 
         monkeypatch.setattr(MethPlot, "_plot_panels", capture)
         catella.plot_meth(
+            exp,
             value="energy",
-            exp=exp,
             regions=exp.regions,
             data_name="meth_prob",
             subset="kept",
@@ -289,7 +289,7 @@ class TestPlotMeth:
         exp = _load(tmp_path)
         with pytest.raises(ValueError, match="'data_name'"):
             catella.plot_meth(
-                value="energy", exp=exp, regions="chr1", which="test",
+                exp, value="energy", regions="chr1", which="test",
                 show=False,
             )
 
@@ -297,6 +297,6 @@ class TestPlotMeth:
         exp = _load(tmp_path)
         with pytest.raises(ValueError, match="does not support mols"):
             catella.plot_meth(
-                value="energy", exp=exp, regions="chr1", mols=[0],
+                exp, value="energy", regions="chr1", mols=[0],
                 show=False,
             )

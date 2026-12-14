@@ -395,7 +395,9 @@ def _vline_positions(vlines, regions):
         return [np.empty(0) for _ in regions]
     if isinstance(vlines, dict):
         if any(r is None for r in regions):
-            raise ValueError("a dict 'vlines' requires 'exp' and 'regions'")
+            raise ValueError(
+                "a dict 'vlines' requires an experiment and 'regions'"
+            )
         return [
             _vline_array(vlines.get(r, ()), f"vlines['{r}']")
             for r in regions

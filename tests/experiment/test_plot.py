@@ -707,8 +707,12 @@ class TestVlines:
 
     def test_dict_with_data_raises(self, methplot):
         values = np.random.default_rng(0).random((5, 10))
-        with pytest.raises(ValueError, match="requires 'exp'"):
+        with pytest.raises(ValueError, match="requires an experiment"):
             methplot.plot_meth_prob(values, vlines={"a": [1]}, show=False)
+
+    def test_no_data_no_exp_raises(self, methplot):
+        with pytest.raises(ValueError, match="provide an array"):
+            methplot.plot_meth_prob(show=False)
 
     def test_non_finite_raises(self, methplot):
         values = np.random.default_rng(0).random((5, 10))
@@ -757,7 +761,7 @@ class TestVlines:
         exp.subsets["chr2"]["test_kept"] = [True]
         with pytest.warns(UserWarning, match="skipped"):
             fig = catella.plot_meth(
-                exp=exp, regions=["chr1", "chr2"], data_name="meth_prob",
+                exp, regions=["chr1", "chr2"], data_name="meth_prob",
                 subset="kept", vlines={"chr1": [2], "chr2": [9]},
                 show=False,
             )
@@ -767,7 +771,7 @@ class TestVlines:
     def test_api_energy_passes_vlines(self, tmp_path):
         exp = _prob_exp(tmp_path)
         fig = catella.plot_meth(
-            value="energy", exp=exp, regions="chr1", data_name="meth_prob",
+            exp, value="energy", regions="chr1", data_name="meth_prob",
             coords=_coords(exp), vlines=[110], show=False,
         )
         assert _dashed_x(fig.axes[0]) == [10.0]

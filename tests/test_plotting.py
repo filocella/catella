@@ -263,7 +263,7 @@ class TestVlinePositions:
         np.testing.assert_array_equal(out[1], [5.0])
 
     def test_dict_without_regions_raises(self):
-        with pytest.raises(ValueError, match="requires 'exp'"):
+        with pytest.raises(ValueError, match="requires an experiment"):
             _vline_positions({"a": [1]}, [None])
 
     def test_dict_invalid_value_raises(self):

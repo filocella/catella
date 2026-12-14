@@ -36,7 +36,7 @@ commentary. See :doc:`tutorials/tut01_meth_prob` and
    # QC: plot raw methylation scores sorted by similarity, and dropout ECDF
    for which in ("test", "unmeth", "meth"):
        link = catella.sort_by_linkage(exp_data, which=which, fill_nan=0.0)
-       catella.plot_meth(exp=exp_data, regions="601", which=which,
+       catella.plot_meth(exp_data, regions="601", which=which,
                          link_mat=link, vmin=0.0, vmax=1.0)
    catella.plot_dropout_ecdf(exp=exp_data, regions="601")
 
@@ -64,10 +64,10 @@ commentary. See :doc:`tutorials/tut01_meth_prob` and
                                   data_name="meth_prob_empirical",
                                   fill_nan=0.0)
    catella.plot_meth(
-       data=exp_data.analysis["601"]["meth_prob_empirical"],
+       exp_data.analysis["601"]["meth_prob_empirical"],
        link_mat=link["601"], vmin=0.0, vmax=1.0)
    catella.plot_meth(
-       data=exp_data.analysis["601"]["meth_prob_empirical"],
+       exp_data.analysis["601"]["meth_prob_empirical"],
        value="energy", link_mat=link["601"])
 
    # Save processed experiment data

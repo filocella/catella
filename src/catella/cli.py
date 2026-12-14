@@ -1547,8 +1547,8 @@ def plot_meth(
         raise typer.BadParameter("--value energy requires --key")
     exp = MethPrintExperiment.load(exp_file)
     catella.plot_meth(
+        exp,
         value=value,
-        exp=exp,
         regions=regions,
         data_name=key,
         which=which,

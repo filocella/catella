@@ -2677,7 +2677,9 @@ class TestPlotMeth:
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         exp.save(exp_file)
         seen = {}
-        monkeypatch.setattr(catella, "plot_meth", lambda **kw: seen.update(kw))
+        monkeypatch.setattr(
+            catella, "plot_meth", lambda obj, **kw: seen.update(kw)
+        )
 
         result = runner.invoke(
             app,
@@ -2785,7 +2787,7 @@ class TestPlotMeth:
         exp.close()
         seen = {}
         monkeypatch.setattr(
-            catella, "plot_meth", lambda **kwargs: seen.update(kwargs)
+            catella, "plot_meth", lambda obj, **kwargs: seen.update(kwargs)
         )
         result = runner.invoke(
             app,
@@ -2810,7 +2812,7 @@ class TestPlotMeth:
         exp_file = self._two_region_exp_file(tmp_path)
         seen = {}
         monkeypatch.setattr(
-            catella, "plot_meth", lambda **kwargs: seen.update(kwargs)
+            catella, "plot_meth", lambda obj, **kwargs: seen.update(kwargs)
         )
         result = runner.invoke(
             app,
@@ -2827,7 +2829,7 @@ class TestPlotMeth:
         exp_file = self._two_region_exp_file(tmp_path)
         seen = {}
         monkeypatch.setattr(
-            catella, "plot_meth", lambda **kwargs: seen.update(kwargs)
+            catella, "plot_meth", lambda obj, **kwargs: seen.update(kwargs)
         )
         result = runner.invoke(
             app,
@@ -2848,7 +2850,7 @@ class TestPlotMeth:
         exp_file = self._two_region_exp_file(tmp_path)
         seen = {}
         monkeypatch.setattr(
-            catella, "plot_meth", lambda **kwargs: seen.update(kwargs)
+            catella, "plot_meth", lambda obj, **kwargs: seen.update(kwargs)
         )
         result = runner.invoke(
             app,
@@ -2874,7 +2876,7 @@ class TestPlotMeth:
         exp_file = self._two_region_exp_file(tmp_path)
         seen = {}
         monkeypatch.setattr(
-            catella, "plot_meth", lambda **kwargs: seen.update(kwargs)
+            catella, "plot_meth", lambda obj, **kwargs: seen.update(kwargs)
         )
         result = runner.invoke(
             app,

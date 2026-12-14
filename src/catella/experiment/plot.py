@@ -75,7 +75,7 @@ def _coord_starts(coords, exp, regions):
     if coords is None or coords is False:
         return None
     if exp is None or regions is None:
-        raise ValueError("coords requires 'exp' and 'regions'")
+        raise ValueError("coords requires an experiment and 'regions'")
     regions = _region_list(regions)
     table = exp.region_coords if coords is True else pd.DataFrame(coords)
     nbp = exp.region_coords["nbp"]
@@ -365,12 +365,12 @@ class MethPlot:
             given = (exp, regions, data_name, which, mols, subset)
             if any(v is not None for v in given):
                 raise ValueError(
-                    "'exp'/'regions'/'data_name'/'which'/'mols'/'subset' "
-                    "cannot be combined with 'data'"
+                    "an array cannot be combined with an experiment or "
+                    "'regions'/'data_name'/'which'/'mols'/'subset'"
                 )
             if isinstance(link_mat, str):
                 raise ValueError(
-                    "a str 'link_mat' requires 'exp' and 'regions'"
+                    "a str 'link_mat' requires an experiment and 'regions'"
                 )
             if link_mat is not None:
                 link_mat, order = _leaf_order(link_mat, data.shape[0])
@@ -380,7 +380,9 @@ class MethPlot:
                  "link_mat": link_mat, "raw": False}
             ]
         if exp is None or regions is None:
-            raise ValueError("provide either 'data', or 'exp' and 'regions'")
+            raise ValueError(
+                "provide an array, or an experiment and 'regions'"
+            )
         if data_name is not None and mols is not None:
             raise ValueError("'mols' cannot be combined with 'data_name'")
         which = "test" if which is None else _check_which(which)
@@ -679,7 +681,7 @@ class MethPlot:
         """
         if data is None and exp is not None and data_name is None:
             raise ValueError(
-                "provide either 'data', or 'exp', 'regions' and 'data_name'"
+                "value=\"energy\" with an experiment requires 'data_name'"
             )
         _check_figsize(figsize)
         dendro = _resolve_dendro(dendro, subset, link_mat)

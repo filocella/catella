@@ -1199,7 +1199,7 @@ class TestPlotMeth:
         exp = _make_experiment(nmol=6, nbp=10, seed=3)
         out_file = tmp_path / "raw.png"
         catella.plot_meth(
-            exp=exp, regions="chr1", which="test", out_file=out_file,
+            exp, regions="chr1", which="test", out_file=out_file,
             show=False,
         )
         assert out_file.exists()
@@ -1245,7 +1245,7 @@ class TestPlotMeth:
     def test_data_name_several_regions(self, value):
         exp = self._two_region_exp()
         catella.plot_meth(
-            exp=exp,
+            exp,
             regions=["chr1", "chr2"],
             data_name="prob",
             value=value,
@@ -1258,7 +1258,7 @@ class TestPlotMeth:
     def test_raw_several_regions_with_mols_dict(self):
         exp = self._two_region_exp()
         catella.plot_meth(
-            exp=exp,
+            exp,
             regions=["chr1", "chr2"],
             which="test",
             mols={"chr2": [0, 1]},
@@ -1270,7 +1270,7 @@ class TestPlotMeth:
     def test_common_color_scale(self):
         exp = self._two_region_exp()
         catella.plot_meth(
-            exp=exp, regions=["chr1", "chr2"], data_name="prob", show=False
+            exp, regions=["chr1", "chr2"], data_name="prob", show=False
         )
         data = [exp.analysis[r]["prob"].to_numpy() for r in ("chr1", "chr2")]
         for im in self._images():
@@ -1280,7 +1280,7 @@ class TestPlotMeth:
     def test_energy_common_symmetric_scale(self):
         exp = self._two_region_exp()
         catella.plot_meth(
-            exp=exp,
+            exp,
             regions=["chr1", "chr2"],
             data_name="prob",
             value="energy",
@@ -1298,7 +1298,7 @@ class TestPlotMeth:
         exp = self._two_region_exp()
         link = catella.sort_by_linkage(exp, data_name="prob")
         catella.plot_meth(
-            exp=exp,
+            exp,
             regions=["chr1", "chr2"],
             data_name="prob",
             link_mat=link,
@@ -1315,28 +1315,30 @@ class TestPlotMeth:
     def test_link_mat_str_reads_stored_linkage(self, value):
         exp = self._two_region_exp()
         link = catella.sort_by_linkage(exp, data_name="prob")
-        kwargs = {"exp": exp, "regions": ["chr1", "chr2"],
-                  "data_name": "prob", "value": value, "show": False}
-        catella.plot_meth(link_mat=link, **kwargs)
+        kwargs = {"regions": ["chr1", "chr2"], "data_name": "prob",
+                  "value": value, "show": False}
+        catella.plot_meth(exp, link_mat=link, **kwargs)
         expected = [np.ma.getdata(im.get_array()) for im in self._images()]
         plt.close("all")
-        catella.plot_meth(link_mat="prob_linkage", **kwargs)
+        catella.plot_meth(exp, link_mat="prob_linkage", **kwargs)
         for exp_arr, im in zip(expected, self._images(), strict=True):
             np.testing.assert_allclose(np.ma.getdata(im.get_array()), exp_arr)
 
     @pytest.mark.parametrize("value", ["prob", "energy"])
     def test_dendro_false_keeps_order_drops_dendrogram(self, value):
         exp = self._two_region_exp()
-        kwargs = {"exp": exp, "regions": ["chr1", "chr2"],
-                  "data_name": "prob", "value": value, "show": False}
+        kwargs = {"regions": ["chr1", "chr2"], "data_name": "prob",
+                  "value": value, "show": False}
         catella.sort_by_linkage(exp, data_name="prob")
-        catella.plot_meth(**kwargs)
+        catella.plot_meth(exp, **kwargs)
         naxes_unsorted = len(plt.gcf().axes)
         plt.close("all")
-        catella.plot_meth(link_mat="prob_linkage", **kwargs)
+        catella.plot_meth(exp, link_mat="prob_linkage", **kwargs)
         sorted_arrays = _image_arrays()
         plt.close("all")
-        catella.plot_meth(link_mat="prob_linkage", dendro=False, **kwargs)
+        catella.plot_meth(
+            exp, link_mat="prob_linkage", dendro=False, **kwargs
+        )
         assert len(plt.gcf().axes) == naxes_unsorted
         for exp_arr, arr in zip(sorted_arrays, _image_arrays(), strict=True):
             np.testing.assert_allclose(arr, exp_arr)
@@ -1345,7 +1347,7 @@ class TestPlotMeth:
         exp = self._two_region_exp()
         with pytest.raises(ValueError, match="no linkage 'nope'"):
             catella.plot_meth(
-                exp=exp,
+                exp,
                 regions="chr1",
                 data_name="prob",
                 link_mat="nope",
@@ -1353,7 +1355,7 @@ class TestPlotMeth:
             )
 
     def test_link_mat_str_with_data_raises(self):
-        with pytest.raises(ValueError, match="requires 'exp' and 'regions'"):
+        with pytest.raises(ValueError, match="requires an experiment and"):
             catella.plot_meth(
                 np.random.default_rng(0).random((4, 6)),
                 link_mat="prob_linkage",
@@ -1363,7 +1365,7 @@ class TestPlotMeth:
     def test_sharex_uses_widest_region(self):
         exp = self._two_region_exp()
         catella.plot_meth(
-            exp=exp,
+            exp,
             regions=["chr1", "chr2"],
             data_name="prob",
             sharex=True,
@@ -1387,23 +1389,25 @@ class TestPlotMeth:
                 self._data(), value=value, xscale=1000, show=False
             )
 
-    def test_data_with_regions_raises(self):
-        exp = self._two_region_exp()
+    def test_array_with_regions_raises(self):
         with pytest.raises(ValueError, match="cannot be combined"):
-            catella.plot_meth(
-                self._data(), exp=exp, regions="chr1", show=False
-            )
+            catella.plot_meth(self._data(), regions="chr1", show=False)
+
+    def test_experiment_without_regions_raises(self):
+        exp = self._two_region_exp()
+        with pytest.raises(ValueError, match="an experiment and 'regions'"):
+            catella.plot_meth(exp, show=False)
 
     def test_raw_without_data_name(self):
         exp = self._two_region_exp()
-        catella.plot_meth(exp=exp, regions="chr1", show=False)
+        catella.plot_meth(exp, regions="chr1", show=False)
         assert [im.get_array().shape for im in self._images()] == [(6, 10)]
 
     def test_mols_with_data_name_raises(self):
         exp = self._two_region_exp()
         with pytest.raises(ValueError, match="'mols' cannot be combined"):
             catella.plot_meth(
-                exp=exp, regions="chr1", data_name="prob", mols=[0],
+                exp, regions="chr1", data_name="prob", mols=[0],
                 show=False,
             )
 
@@ -1439,13 +1443,9 @@ class TestPlotMeth:
         exp = _make_experiment(nmol=6, nbp=10, seed=3)
         with pytest.raises(ValueError, match="'data_name'"):
             catella.plot_meth(
-                exp=exp, regions="chr1", which="test", value="energy",
+                exp, regions="chr1", which="test", value="energy",
                 show=False,
             )
-
-    def test_energy_without_data_raises(self):
-        with pytest.raises(ValueError, match="provide either 'data'"):
-            catella.plot_meth(value="energy", show=False)
 
 
 def _interval_exp(tmp_path, start, length=10000, wrap=False):
@@ -1477,7 +1477,7 @@ def _tick_texts(ax):
 class TestPlotMethCoords:
     def _plot(self, exp, **kwargs):
         catella.plot_meth(
-            exp=exp, regions="reg", which="test", show=False, **kwargs
+            exp, regions="reg", which="test", show=False, **kwargs
         )
         fig = plt.gcf()
         fig.canvas.draw()
@@ -1514,14 +1514,14 @@ class TestPlotMethCoords:
         exp = _interval_exp(tmp_path, 3170000)
         exp.analysis["reg"]["narrow"] = pd.DataFrame(np.full((3, 9854), 0.5))
         catella.plot_meth(
-            exp=exp, regions="reg", data_name="narrow", coords=True,
+            exp, regions="reg", data_name="narrow", coords=True,
             show=False,
         )
         assert plt.gcf().axes[0].get_xlabel() == "Position on chr1 [kb]"
 
     def test_data_with_coords_raises(self):
         data = np.full((2, 10), 0.5)
-        with pytest.raises(ValueError, match="coords requires 'exp'"):
+        with pytest.raises(ValueError, match="coords requires an experiment"):
             catella.plot_meth(data, coords=True, show=False)
 
     def test_missing_region_raises(self, tmp_path):
@@ -1548,7 +1548,7 @@ class TestPlotMethCoords:
         exp = _interval_exp(tmp_path, 0, length=1000, wrap=True)
         with pytest.raises(ValueError, match="is folded"):
             catella.plot_meth(
-                exp=exp, regions="chr1", which="test", coords=True,
+                exp, regions="chr1", which="test", coords=True,
                 show=False,
             )
 

@@ -1951,10 +1951,9 @@ def plot_linker_hist(
 
 
 def plot_meth(
-    data: H5Array | pd.DataFrame | np.ndarray | None = None,
+    obj: H5Array | pd.DataFrame | np.ndarray | MethPrintExperiment,
     *,
     value: str = "prob",
-    exp: MethPrintExperiment | None = None,
     regions: str | Iterable[str] | None = None,
     data_name: str | None = None,
     which: str | None = None,
@@ -1990,27 +1989,24 @@ def plot_meth(
 
     Parameters
     ----------
-    data : H5Array, pd.DataFrame, or np.ndarray, optional
-        One dense signal matrix to plot (rows=molecules, columns=bp
-        position), e.g. `exp.analysis[region]["meth_prob"]` or an array
-        not stored in an experiment. Required unless `exp` and `regions`
-        are given instead.
+    obj : H5Array, pd.DataFrame, np.ndarray, or MethPrintExperiment
+        Either one dense signal matrix to plot (rows=molecules,
+        columns=bp position), e.g. `exp.analysis[region]["meth_prob"]`
+        or an array not stored in an experiment, or an experiment to
+        read from, together with `regions`.
     value : {"prob", "energy"}, default "prob"
-        "prob" plots the values as given; "energy" plots `logit(data)`,
-        the same quantity `catella.simulation.engine` treats as physical
-        energy, on a color scale centered at zero. "energy" requires
-        probabilities in [0, 1] (`data` or `data_name`) and cannot be
-        combined with `mols`.
-    exp : MethPrintExperiment, optional
-        Experiment to read from, together with `regions`. Not combined
-        with `data`.
+        "prob" plots the values as given; "energy" plots the logit of
+        them, the same quantity `catella.simulation.engine` treats as
+        physical energy, on a color scale centered at zero. "energy"
+        requires probabilities in [0, 1] (an array `obj` or
+        `data_name`) and cannot be combined with `mols`.
     regions : str or iterable of str, optional
-        Region(s) to plot from `exp`, one panel each, in reading
-        order.
+        Region(s) to plot from an experiment `obj`, one panel each, in
+        reading order.
     data_name : str, optional
         Key of a dense array to plot per region, read from
-        `exp.analysis[region][data_name]` (e.g., "meth_prob"). If None,
-        the raw table of `which` is plotted, via `exp.to_dense(region,
+        `obj.analysis[region][data_name]` (e.g., "meth_prob"). If None,
+        the raw table of `which` is plotted, via `obj.to_dense(region,
         which=which, mols=mols)`.
     which : {"test", "unmeth", "meth"}, optional
         Source of the molecules: the raw table to plot, or, with
@@ -2063,8 +2059,8 @@ def plot_meth(
         alongside. Cannot be combined with `mols`. With several regions, a
         dict keyed by region, e.g. the result of `sort_by_linkage` (regions
         not in it are not sorted; extra keys are ignored). A str is the
-        key the linkage of each region is stored under in `exp.analysis`;
-        it requires `exp` and `regions`.
+        key the linkage of each region is stored under in `obj.analysis`;
+        it requires an experiment `obj` and `regions`.
     dendro : bool, optional
         Whether to draw the dendrogram of `link_mat`. If False, the rows
         are still put in its leaf order. None (default) draws it unless
@@ -2074,9 +2070,9 @@ def plot_meth(
         one bp scale. If False, each panel spans its own.
     coords : bool or pd.DataFrame, optional
         Label positions in genomic coordinates: True uses
-        `exp.region_coords`; a table like it is used as given. None or
-        False labels 0-based region positions. Requires `exp` and
-        `regions`.
+        `obj.region_coords`; a table like it is used as given. None or
+        False labels 0-based region positions. Requires an experiment
+        `obj` and `regions`.
     vlines : float, sequence of float, or dict, optional
         Positions to mark with dashed vertical lines: genomic if `coords`
         is given, else 0-based. A dict keyed by region gives each panel
@@ -2101,19 +2097,19 @@ def plot_meth(
     Raises
     ------
     ValueError
-        If `value` is not "prob" or "energy"; if neither `data` nor
-        `exp` and `regions` are given; if `data` is combined with any of
-        `exp`/`regions`/`data_name`/`which`/`mols`/`subset`; if `which`
-        is not a source name; if `mols` is combined with `data_name`;
-        if "energy" is given without `data`/`data_name` or with `mols`;
-        if `emax` is given with "prob"; for an invalid `subset` or
-        `dendro` (see `MethPlot.plot_meth_prob`); if
-        `mols` or `link_mat` is not a dict with
-        several regions; if a str `link_mat` is given with `data` or no
-        linkage is stored under it for a region; or if `coords` is given
-        without `exp` and `regions`, or does not match a plotted region
-        (missing region, other `nbp`, no coordinates, or folded with
-        `wrap`); or if `vlines` is invalid.
+        If `value` is not "prob" or "energy"; if an experiment `obj` is
+        given without `regions`; if an array `obj` is combined with any
+        of `regions`/`data_name`/`which`/`mols`/`subset`; if `which` is
+        not a source name; if `mols` is combined with `data_name`; if
+        "energy" is given for an experiment without `data_name` or with
+        `mols`; if `emax` is given with "prob"; for an invalid `subset`
+        or `dendro` (see `MethPlot.plot_meth_prob`); if `mols` or
+        `link_mat` is not a dict with several regions; if a str
+        `link_mat` is given with an array `obj` or no linkage is stored
+        under it for a region; or if `coords` is given with an array
+        `obj`, or does not match a plotted region (missing region,
+        other `nbp`, no coordinates, or folded with `wrap`); or if
+        `vlines` is invalid.
     KeyError
         If `subset` is not found for some region.
 
@@ -2126,6 +2122,10 @@ def plot_meth(
     """
     if value not in ("prob", "energy"):
         raise ValueError(f'value must be "prob" or "energy", got {value!r}')
+    if isinstance(obj, MethPrintExperiment):
+        exp, data = obj, None
+    else:
+        exp, data = None, obj
     kwargs = {
         "exp": exp,
         "regions": regions,
