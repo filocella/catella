@@ -2032,7 +2032,7 @@ class MethPrintExperiment:
         Raises
         ------
         KeyError
-            If some region has no subsetnamed `subset` for any source.
+            If some region has no subset named `subset` for any source.
         ValueError
             If `skip_empty` and every region would be left out.
 
