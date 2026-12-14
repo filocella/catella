@@ -25,12 +25,6 @@ from catella.experiment._contexts import (
     A,
     _resolve_channels,
 )
-from catella.experiment._dropout import (
-    _check_source_rows,
-    _check_which,
-    _nan_dropped_rows,
-    _source_mol_strand,
-)
 from catella.experiment._empirical import (
     _clip_bounds,
     _control_means,
@@ -42,6 +36,12 @@ from catella.experiment._empirical import (
 from catella.experiment._eta import (
     _estimate_channel_eta,
     _resolve_eta_overrides,
+)
+from catella.experiment._filter import (
+    _check_source_rows,
+    _check_which,
+    _nan_dropped_rows,
+    _source_mol_strand,
 )
 from catella.experiment._reads import _check_mapped_strands, _check_span
 from catella.experiment._scoring import _score_test_reads

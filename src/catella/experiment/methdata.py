@@ -51,7 +51,7 @@ from catella.experiment._contexts import (
     _resolve_channels,
     _strand_site_masks,
 )
-from catella.experiment._dropout import (
+from catella.experiment._filter import (
     _check_range,
     _dropout_fracs,
     _mean_scores,
@@ -565,7 +565,7 @@ def _coords_table(rows):
 
 # Valid values for the filter_mols()/mol_qc() string arguments.
 _VALID_UNMAPPED_STRAND = {"union", "drop", "+", "-"}
-_VALID_FILTER_DROPOUT_METHOD = {"separate", "aggregate"}
+_VALID_FILTER_METHOD = {"separate", "aggregate"}
 _VALID_QC_METRIC = {"dropout", "mean_score"}
 _VALID_MISSING = {"skip", "zero"}
 
@@ -1950,10 +1950,10 @@ class MethPrintExperiment:
                 f"{sorted(_VALID_UNMAPPED_STRAND)}, got "
                 f"{unmapped_strand!r}"
             )
-        if method not in _VALID_FILTER_DROPOUT_METHOD:
+        if method not in _VALID_FILTER_METHOD:
             raise ValueError(
                 "'method' must be one of "
-                f"{sorted(_VALID_FILTER_DROPOUT_METHOD)}, got "
+                f"{sorted(_VALID_FILTER_METHOD)}, got "
                 f"{method!r}"
             )
         _check_span(span)

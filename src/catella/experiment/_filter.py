@@ -1,4 +1,4 @@
-# _dropout.py
+# _filter.py
 
 import numpy as np
 import pandas as pd

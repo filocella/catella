@@ -7,7 +7,7 @@ import numpy as np
 from catella._batches import _row_batches
 from catella._jagged import _interval_mask
 from catella.experiment._contexts import NONE
-from catella.experiment._dropout import _source_mol_strand
+from catella.experiment._filter import _source_mol_strand
 
 _UNMAPPED_STRAND_MSG = (
     "cannot do normalization by strand with unmapped strands '.'"

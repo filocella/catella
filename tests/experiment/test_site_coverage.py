@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-from catella.experiment._dropout import _dropout_fracs, _site_coverage
+from catella.experiment._filter import _dropout_fracs, _site_coverage
 
 _L = 10
 

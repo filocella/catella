@@ -5,7 +5,7 @@ import pandas as pd
 
 from catella._batches import _row_batches
 from catella._jagged import _interval_mask
-from catella.experiment._dropout import _nan_dropped_rows
+from catella.experiment._filter import _nan_dropped_rows
 from catella.experiment._reads import _window_spanned
 from catella.h5_array import H5Array
 

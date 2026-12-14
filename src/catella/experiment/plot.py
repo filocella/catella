@@ -35,7 +35,7 @@ from catella._plotting import (
 )
 from catella._regions import _per_region, _region_list
 from catella._warnings import _warn
-from catella.experiment._dropout import _check_source_rows, _check_which
+from catella.experiment._filter import _check_source_rows, _check_which
 
 # Position of each plot_qc_ecdf split_by field in a dropout key.
 _ECDF_FIELDS = {"region": 0, "source": 1, "channel": 2}

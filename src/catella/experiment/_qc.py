@@ -10,7 +10,7 @@ from catella.experiment._contexts import (
     _strand_site_masks,
 )
 from catella.experiment._controls import _streamed_call_count
-from catella.experiment._dropout import (
+from catella.experiment._filter import (
     _dropout_fracs,
     _source_coverage,
     _source_mol_strand,
