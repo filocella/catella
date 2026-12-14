@@ -52,6 +52,7 @@ from catella.experiment._contexts import (
     _strand_site_masks,
 )
 from catella.experiment._dropout import (
+    _check_range,
     _dropout_fracs,
     _nan_dropped_rows,
     _resolve_sources,
@@ -1791,8 +1792,7 @@ class MethPrintExperiment:
         which: str | None = None,
         channels: str | list | None = None,
         regions: str | list | None = None,
-        thres_min: float = 0.0,
-        thres_max: float = 1.0,
+        dropout: tuple = (0.0, 1.0),
         unmapped_strand: str = "union",
         method: str = "separate",
         subset: str = "kept",
@@ -1827,19 +1827,17 @@ class MethPrintExperiment:
         regions : str or list of str, optional
             Regions of `self.regions` to evaluate. None (default)
             evaluates every region.
-        thres_min : float, default 0.0
-            Min allowed no-signal fraction (per channel, or of the
-            pooled total under `method="aggregate"`) to be kept.
-        thres_max : float, default 1.0
-            Max allowed no-signal fraction (per channel, or of the
-            pooled total under `method="aggregate"`) to be kept.
+        dropout : (float or None, float or None), default (0.0, 1.0)
+            Allowed `(lo, hi)` no-signal fraction (per channel, or of
+            the pooled total under `method="aggregate"`) to be kept,
+            inclusive; None leaves that side unbounded.
         unmapped_strand : {"union", "drop", "+", "-"}, default "union"
             How to evaluate unmapped ('.') strand molecules: union of
             '+'/'-' position sets, always dropout, or treat as that
             strand.
         method : {"separate", "aggregate"}, default "separate"
             How multiple channels combine into `keep`. "separate":
-            must clear `thres_min`/`thres_max` per channel.
+            must lie in `dropout` per channel.
             "aggregate": site counts pooled across channels into one
             fraction first. Irrelevant for a single channel.
         subset : str, default "kept"
@@ -1860,8 +1858,8 @@ class MethPrintExperiment:
         ValueError
             If `mtase` is unset on this experiment, `channels` is
             invalid (see `qc`), `regions` contains a region
-            not in `self.regions`, `thres_min` or `thres_max` is not
-            in [0, 1], `thres_min` is greater than `thres_max`,
+            not in `self.regions`, `dropout` is not a pair of None or
+            numbers in [0, 1] with lo <= hi,
             `unmapped_strand`/`method`/`span` is invalid, a requested
             source is missing for some region, `refseq` is missing, or
             `span` is "read" without read extents.
@@ -1876,19 +1874,7 @@ class MethPrintExperiment:
             _warn("drop_others has no effect without regions")
         codes = self._resolve_dropout_channels(channels)
         regions = self._resolve_region_list(regions)
-        if not (0.0 <= thres_min <= 1.0):
-            raise ValueError(
-                f"'thres_min' must be in [0, 1], got {thres_min}"
-            )
-        if not (0.0 <= thres_max <= 1.0):
-            raise ValueError(
-                f"'thres_max' must be in [0, 1], got {thres_max}"
-            )
-        if thres_min > thres_max:
-            raise ValueError(
-                "'thres_min' must be <= 'thres_max', got "
-                f"thres_min={thres_min}, thres_max={thres_max}"
-            )
+        lo, hi = _check_range("dropout", dropout)
         if unmapped_strand not in _VALID_UNMAPPED_STRAND:
             raise ValueError(
                 "'unmapped_strand' must be one of "
@@ -1933,16 +1919,12 @@ class MethPrintExperiment:
                 if method == "separate":
                     # NaN channels (no sites to measure) are skipped
                     valid = ~np.isnan(dropout_frac)
-                    in_range = (dropout_frac >= thres_min) & (
-                        dropout_frac <= thres_max
-                    )
+                    in_range = (dropout_frac >= lo) & (dropout_frac <= hi)
                     keep = valid.any(axis=0) & (in_range | ~valid).all(
                         axis=0
                     )
                 else:
-                    keep = (combined_frac >= thres_min) & (
-                        combined_frac <= thres_max
-                    )
+                    keep = (combined_frac >= lo) & (combined_frac <= hi)
 
                 self._subsets[region][f"{src}_{subset}"] = keep
 

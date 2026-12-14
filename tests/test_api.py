@@ -325,8 +325,8 @@ class TestFilterMols:
             nmol=6, nbp=nbp, seed=3, refseq="A" * nbp, mtase=("A",)
         )
 
-        catella.filter_mols(exp, thres_max=0.5)
-        expected.filter_mols(thres_max=0.5)
+        catella.filter_mols(exp, dropout=(None, 0.5))
+        expected.filter_mols(dropout=(None, 0.5))
 
         np.testing.assert_array_equal(
             exp.subsets["chr1"]["test_kept"],
@@ -354,7 +354,7 @@ class TestFilterMols:
         exp = _make_experiment(
             nmol=6, nbp=nbp, seed=3, refseq="A" * nbp, mtase=("A",)
         )
-        catella.filter_mols(exp, thres_max=0.5)
+        catella.filter_mols(exp, dropout=(None, 0.5))
         assert "test_kept" in exp.subsets["chr1"]
 
 

@@ -14,8 +14,9 @@ import h5py
 import numpy as np
 import pandas as pd
 import pytest
+import typer
 from catella import utils
-from catella.cli import app
+from catella.cli import app, range_parser
 from catella.experiment.methdata import MethPrintExperiment
 from catella.experiment.preprocessing import MethPrintAnalysis
 from catella.h5_array import H5Array
@@ -345,6 +346,26 @@ def _load_raw_a_mtase(tmp_path, *, nmol=5, nbp=30, step=1):
     return raw_file, chromsize, test_file, fasta_file
 
 
+class TestRangeParser:
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("0,0.8", (0.0, 0.8)),
+            (",0.8", (None, 0.8)),
+            ("0.08,", (0.08, None)),
+            (",", (None, None)),
+            (None, None),
+        ],
+    )
+    def test_parses(self, value, expected):
+        assert range_parser(value) == expected
+
+    @pytest.mark.parametrize("value", ["1", "a,b", "1,2,3", ""])
+    def test_bad_raises(self, value):
+        with pytest.raises(typer.BadParameter):
+            range_parser(value)
+
+
 class TestFilterMols:
     def test_matches_direct_api_call_and_persists_subset(self, tmp_path):
         raw_file, chromsize, test_file, fasta_file = _load_raw_a_mtase(
@@ -357,8 +378,8 @@ class TestFilterMols:
             [
                 "filter_mols",
                 str(raw_file),
-                "--thres-max",
-                "0.5",
+                "--dropout",
+                ",0.5",
                 "--out-file",
                 str(cli_out),
             ],
@@ -371,7 +392,7 @@ class TestFilterMols:
             fasta_file=fasta_file,
             mtase="A",
         )
-        catella.filter_mols(expected, thres_max=0.5)
+        catella.filter_mols(expected, dropout=(None, 0.5))
 
         got = MethPrintExperiment.load(cli_out)
         np.testing.assert_array_equal(
@@ -387,8 +408,8 @@ class TestFilterMols:
             [
                 "filter_mols",
                 str(raw_file),
-                "--thres-max",
-                "0.5",
+                "--dropout",
+                ",0.5",
                 "--subset",
                 "qc_subset",
             ],
@@ -465,8 +486,8 @@ class TestFilterMols:
             [
                 "filter_mols",
                 str(raw_file),
-                "--thres-max",
-                "0.5",
+                "--dropout",
+                ",0.5",
                 "--remove",
                 "--out-file",
                 str(out),

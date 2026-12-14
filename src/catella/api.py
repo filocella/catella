@@ -716,8 +716,7 @@ def filter_mols(
     which: str | None = None,
     channels: str | list | None = None,
     regions: str | list | None = None,
-    thres_min: float = 0.0,
-    thres_max: float = 1.0,
+    dropout: tuple = (0.0, 1.0),
     unmapped_strand: str = "union",
     method: str = "separate",
     subset: str = "kept",
@@ -745,19 +744,17 @@ def filter_mols(
     regions : str or list of str, optional
         Regions of `exp.regions` to evaluate. None (default) evaluates
         every region.
-    thres_min : float, default 0.0
-        Min allowed no-signal fraction (per channel, or of the pooled
-        total under `method="aggregate"`) to be kept.
-    thres_max : float, default 1.0
-        Max allowed no-signal fraction (per channel, or of the pooled
-        total under `method="aggregate"`) to be kept.
+    dropout : (float or None, float or None), default (0.0, 1.0)
+        Allowed `(lo, hi)` no-signal fraction (per channel, or of the
+        pooled total under `method="aggregate"`) to be kept, inclusive;
+        None leaves that side unbounded.
     unmapped_strand : {"union", "drop", "+", "-"}, default "union"
         How to evaluate unmapped ('.') strand molecules: union of
         '+'/'-' position sets, always dropout, or treat as that
         strand.
     method : {"separate", "aggregate"}, default "separate"
         How multiple channels combine into `keep`. "separate": must
-        clear `thres_min`/`thres_max` per channel. "aggregate": site
+        lie in `dropout` per channel. "aggregate": site
         counts pooled across channels into one fraction first.
         Irrelevant for a single channel.
     subset : str, default "kept"
@@ -778,8 +775,7 @@ def filter_mols(
         which=which,
         channels=channels,
         regions=regions,
-        thres_min=thres_min,
-        thres_max=thres_max,
+        dropout=dropout,
         unmapped_strand=unmapped_strand,
         method=method,
         subset=subset,

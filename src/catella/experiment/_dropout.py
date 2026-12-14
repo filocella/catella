@@ -24,6 +24,50 @@ def _check_which(which):
     return which
 
 
+def _check_range(name, rng):
+    """
+    Validate a `(lo, hi)` range of a per-molecule QC metric.
+
+    Parameters
+    ----------
+    name : str
+        Argument name, for error messages.
+    rng : tuple of (float or None, float or None)
+        Bounds in [0, 1]; None leaves that side unbounded.
+
+    Returns
+    -------
+    (float, float)
+        The bounds, with None as -inf (lo) or inf (hi).
+
+    Raises
+    ------
+    ValueError
+        If `rng` is not a pair, a bound is neither None nor a number
+        in [0, 1], or `lo` is greater than `hi`.
+    """
+    try:
+        lo, hi = rng
+    except (TypeError, ValueError):
+        raise ValueError(
+            f"{name} must be a (lo, hi) pair, got {rng!r}"
+        ) from None
+    bounds = []
+    for v, inf in ((lo, -np.inf), (hi, np.inf)):
+        if v is None:
+            bounds.append(inf)
+            continue
+        is_num = isinstance(v, (int, float, np.number))
+        if isinstance(v, bool) or not is_num or not 0.0 <= v <= 1.0:
+            raise ValueError(
+                f"{name} bounds must be None or in [0, 1], got {rng!r}"
+            )
+        bounds.append(float(v))
+    if bounds[0] > bounds[1]:
+        raise ValueError(f"{name} must have lo <= hi, got {rng!r}")
+    return bounds[0], bounds[1]
+
+
 def _source_nmol(exp, region, which):
     """Number of `which` molecules of `region`, or None if it has none."""
     try:

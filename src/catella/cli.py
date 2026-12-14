@@ -57,6 +57,21 @@ def vlines_parser(value: str | None):
         )
 
 
+def range_parser(value: str | None):
+    if value is None:
+        return None
+    parts = value.split(",")
+    try:
+        if len(parts) != 2:
+            raise ValueError
+        return tuple(float(p) if p.strip() else None for p in parts)
+    except ValueError:
+        raise typer.BadParameter(
+            f"range must be 'lo,hi' with an empty side for no bound, "
+            f"got {value!r}"
+        )
+
+
 # Option of the position plots: dashed vertical lines
 _Vlines = Annotated[
     str | None,
@@ -351,12 +366,13 @@ def filter_mols(
             callback=csv_parser(str), help="Regions to evaluate"
         ),
     ] = None,
-    thres_min: Annotated[
-        float, typer.Option(help="Min allowed no-signal fraction")
-    ] = 0.0,
-    thres_max: Annotated[
-        float, typer.Option(help="Max allowed no-signal fraction")
-    ] = 1.0,
+    dropout: Annotated[
+        str | None,
+        typer.Option(
+            callback=range_parser,
+            help="Allowed no-signal fraction 'lo,hi', e.g. 0,0.8 or ,0.8",
+        ),
+    ] = None,
     unmapped_strand: Annotated[
         str, typer.Option(help="union, drop, +, or -")
     ] = "union",
@@ -407,8 +423,7 @@ def filter_mols(
         which=which,
         channels=channels,
         regions=regions,
-        thres_min=thres_min,
-        thres_max=thres_max,
+        dropout=(None, None) if dropout is None else dropout,
         unmapped_strand=unmapped_strand,
         method=method,
         subset=subset,
