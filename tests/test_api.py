@@ -107,7 +107,7 @@ class TestSortByLinkage:
 
     def test_dataset_dispatch_stores_link_mat(self, tmp_path):
         dataset = _make_dataset(tmp_path)
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         _, ref_link = utils.compute_linkage(occup)
 
@@ -164,7 +164,7 @@ class TestSortByLinkage:
 
     def test_store_link_mat_false_skips_persistence(self, tmp_path):
         dataset = _make_dataset(tmp_path)
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
 
         link_mats = catella.sort_by_linkage(
             dataset, store_link_mat=False
@@ -175,7 +175,7 @@ class TestSortByLinkage:
 
     def test_fill_nan_avoids_crash_on_all_nan_row(self, tmp_path):
         dataset = _make_dataset(tmp_path)
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         occup[0, :] = np.nan
         dataset.analysis["chr1"]["occup_nan"] = pd.DataFrame(occup)
@@ -325,7 +325,7 @@ class TestFilterDropout:
             nmol=6, nbp=nbp, seed=3, refseq="A" * nbp, mtase=("A",)
         )
 
-        catella.filter_dropout(exp=exp, thres_max=0.5)
+        catella.filter_dropout(exp, thres_max=0.5)
         expected.filter_dropout(thres_max=0.5)
 
         np.testing.assert_array_equal(
@@ -339,7 +339,7 @@ class TestFilterDropout:
             nmol=6, nbp=nbp, seed=3, refseq="A" * nbp, mtase=("A",)
         )
         with pytest.raises(ValueError):
-            catella.filter_dropout(exp=exp, regions=["bogus"])
+            catella.filter_dropout(exp, regions=["bogus"])
 
     def test_channels_forwarded(self):
         nbp = 10
@@ -347,7 +347,7 @@ class TestFilterDropout:
             nmol=6, nbp=nbp, seed=3, refseq="A" * nbp, mtase=("A",)
         )
         with pytest.raises(ValueError):
-            catella.filter_dropout(exp=exp, channels=["GC"])
+            catella.filter_dropout(exp, channels=["GC"])
 
     def test_exp_accepted_positionally(self):
         nbp = 10
@@ -404,25 +404,25 @@ class TestQC:
         )
 
     def test_matches_direct_method_call(self):
-        got = catella.qc(exp=self._make(), percentiles=[25, 75])
+        got = catella.qc(self._make(), percentiles=[25, 75])
         expected = self._make().qc(percentiles=[25, 75])
         pd.testing.assert_frame_equal(got, expected)
 
     def test_stores_table(self):
         exp = self._make()
-        df = catella.qc(exp=exp)
+        df = catella.qc(exp)
         pd.testing.assert_frame_equal(exp.global_analysis["qc"], df)
 
     def test_overwrite_forwarded(self):
         exp = self._make()
-        catella.qc(exp=exp)
+        catella.qc(exp)
         with pytest.raises(ValueError):
-            catella.qc(exp=exp)
-        catella.qc(exp=exp, overwrite=True)
+            catella.qc(exp)
+        catella.qc(exp, overwrite=True)
 
     def test_regions_forwarded(self):
         with pytest.raises(ValueError):
-            catella.qc(exp=self._make(), regions=["bogus"])
+            catella.qc(self._make(), regions=["bogus"])
 
 
 class TestComputeEmpiricalProb:
@@ -430,10 +430,10 @@ class TestComputeEmpiricalProb:
         exp = _make_experiment(nmol=6, nbp=10, seed=3)
         expected = _make_experiment(nmol=6, nbp=10, seed=3)
 
-        catella.compute_empirical_prob(exp=exp, lnuc=3)
+        catella.compute_empirical_prob(exp, lnuc=3)
 
         ana = MethPrintAnalysis()
-        ana.empirical_prob(exp=expected, lnuc=3)
+        ana.empirical_prob(expected, lnuc=3)
 
         np.testing.assert_allclose(
             exp.analysis["chr1"]["meth_prob"].to_numpy(),
@@ -451,7 +451,7 @@ class TestComputeEmpiricalProb:
         exp.subsets["chr1"]["test_kept"] = keep
 
         catella.compute_empirical_prob(
-            exp=exp, lnuc=3, subset="kept"
+            exp, lnuc=3, subset="kept"
         )
 
         # Last lnuc-1 columns have no full window to summarize and
@@ -464,10 +464,10 @@ class TestComputeEmpiricalProb:
         exp = _make_experiment(nmol=6, nbp=10, seed=3)
         expected = _make_experiment(nmol=6, nbp=10, seed=3)
 
-        catella.compute_empirical_prob(exp=exp, lnuc=3, fill_edge=0.5, seed=7)
+        catella.compute_empirical_prob(exp, lnuc=3, fill_edge=0.5, seed=7)
 
         ana = MethPrintAnalysis()
-        ana.empirical_prob(exp=expected, lnuc=3, fill_edge=0.5, seed=7)
+        ana.empirical_prob(expected, lnuc=3, fill_edge=0.5, seed=7)
 
         np.testing.assert_allclose(
             exp.analysis["chr1"]["meth_prob"].to_numpy(),
@@ -497,10 +497,10 @@ class TestComputeModelProb:
             chromsize=chromsize, test_file=test_file, fasta_file=fasta_file
         )
 
-        catella.compute_model_prob(exp=exp, lnuc=30)
+        catella.compute_model_prob(exp, lnuc=30)
 
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=expected, lnuc=30)
+        ana.model_prob(expected, lnuc=30)
 
         np.testing.assert_allclose(
             exp.analysis["chr1"]["meth_prob"].to_numpy(),
@@ -511,7 +511,7 @@ class TestComputeModelProb:
     def test_missing_refseq_raises(self):
         exp = _make_experiment(nmol=6, nbp=10, seed=3)
         with pytest.raises(ValueError):
-            catella.compute_model_prob(exp=exp, lnuc=10)
+            catella.compute_model_prob(exp, lnuc=10)
 
     def test_store_rho_propagates(self, tmp_path):
         rng = np.random.default_rng(11)
@@ -535,11 +535,11 @@ class TestComputeModelProb:
         )
 
         catella.compute_model_prob(
-            exp=exp, lnuc=30, eta_max_lag=4, store_rho=True
+            exp, lnuc=30, eta_max_lag=4, store_rho=True
         )
 
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=expected, lnuc=30, eta_max_lag=4, store_rho=True)
+        ana.model_prob(expected, lnuc=30, eta_max_lag=4, store_rho=True)
 
         assert ("meth_prob_rho" in exp.global_analysis) == (
             "meth_prob_rho" in expected.global_analysis
@@ -570,8 +570,8 @@ class TestComputeModelProb:
             chromsize=chromsize, test_file=test_file, fasta_file=fasta_file
         )
 
-        catella.compute_model_prob(exp=exp, lnuc=30, span="calls")
-        MethPrintAnalysis().model_prob(exp=expected, lnuc=30, span="calls")
+        catella.compute_model_prob(exp, lnuc=30, span="calls")
+        MethPrintAnalysis().model_prob(expected, lnuc=30, span="calls")
 
         assert exp.global_analysis["meth_prob_params"]["span"][0] == "calls"
         np.testing.assert_allclose(
@@ -600,8 +600,8 @@ class TestComputeModelProb:
             chromsize=chromsize, test_file=test_file, fasta_file=fasta_file
         )
 
-        catella.compute_model_prob(exp=exp, lnuc=30, channels="GCH")
-        MethPrintAnalysis().model_prob(exp=expected, lnuc=30, channels="GCH")
+        catella.compute_model_prob(exp, lnuc=30, channels="GCH")
+        MethPrintAnalysis().model_prob(expected, lnuc=30, channels="GCH")
 
         params = exp.global_analysis["meth_prob_params"]
         assert params["channels"][0] == "GCH"
@@ -909,7 +909,7 @@ class TestComputeConfig:
         dataset = _make_tm_dataset(tmp_path)
         catella.compute_config(dataset)
         ref = _make_tm_dataset(tmp_path / "ref")
-        SimAnalysis().compute_best_match_config(dataset=ref, name="ref")
+        SimAnalysis().compute_best_match_config(ref, name="ref")
         got = catella.extract_config(dataset, region="chr1", name="best_match")
         want = catella.extract_config(ref, region="chr1", name="ref")
         for a, b in zip(got, want, strict=True):
@@ -1634,10 +1634,10 @@ class TestComputeOccup:
         dataset = _make_tm_dataset(tmp_path)
         catella.compute_occup(dataset, compute_var=True)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, name="ref_occup")
-        ana.compute_mean_nnuc(dataset=dataset, name="ref_mean_nnuc")
-        ana.compute_var_nnuc(dataset=dataset, name="ref_var_nnuc")
-        ana.compute_var_occup(dataset=dataset, name="ref_var_occup")
+        ana.compute_occup(dataset, name="ref_occup")
+        ana.compute_mean_nnuc(dataset, name="ref_mean_nnuc")
+        ana.compute_var_nnuc(dataset, name="ref_var_nnuc")
+        ana.compute_var_occup(dataset, name="ref_var_occup")
         analysis = dataset.analysis["chr1"]
         for name in ["occup", "var_occup"]:
             np.testing.assert_array_equal(
@@ -1704,7 +1704,7 @@ def _plot_calls(tmp_path):
     )
     dataset = _make_tm_dataset(tmp_path)
     catella.compute_linker_hist(dataset, lmax=3, regions="chr1")
-    SimAnalysis().compute_best_match_config(dataset=dataset, name="bm")
+    SimAnalysis().compute_best_match_config(dataset, name="bm")
     return {
         "plot_meth": lambda **kw: catella.plot_meth(
             np.full((2, 10), 0.5), **kw

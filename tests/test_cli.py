@@ -371,7 +371,7 @@ class TestFilterDropout:
             fasta_file=fasta_file,
             mtase="A",
         )
-        catella.filter_dropout(exp=expected, thres_max=0.5)
+        catella.filter_dropout(expected, thres_max=0.5)
 
         got = MethPrintExperiment.load(cli_out)
         np.testing.assert_array_equal(
@@ -558,7 +558,7 @@ class TestQC:
     def test_prints_tsv_writes_tsv_and_saves(self, tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
         expected = catella.qc(
-            exp=MethPrintExperiment.load(raw_file), percentiles=[25, 75]
+            MethPrintExperiment.load(raw_file), percentiles=[25, 75]
         )
 
         tsv_out = tmp_path / "qc.tsv"
@@ -811,7 +811,7 @@ class TestComputeEmpiricalProb:
         expected = catella.load_raw(
             chromsize=chromsize, test_file=test_file, max_nmol=3, seed=7
         )
-        catella.compute_empirical_prob(exp=expected, lnuc=5)
+        catella.compute_empirical_prob(expected, lnuc=5)
 
         got = MethPrintExperiment.load(cli_out)
         np.testing.assert_allclose(
@@ -936,7 +936,7 @@ class TestComputeEmpiricalProb:
             chromsize=chromsize, test_file=test_file, max_nmol=3, seed=7
         )
         catella.compute_empirical_prob(
-            exp=expected, lnuc=5, fill_edge=0.5, seed=9
+            expected, lnuc=5, fill_edge=0.5, seed=9
         )
 
         got = MethPrintExperiment.load(cli_out)
@@ -999,7 +999,7 @@ class TestComputeModelProb:
             max_nmol=3,
             seed=7,
         )
-        catella.compute_model_prob(exp=expected, lnuc=30)
+        catella.compute_model_prob(expected, lnuc=30)
 
         got = MethPrintExperiment.load(cli_out)
         np.testing.assert_allclose(
@@ -1325,7 +1325,7 @@ class TestComputeModelProb:
             chromsize=chromsize, test_file=test_file, fasta_file=fasta_file
         )
         catella.compute_model_prob(
-            exp=expected, lnuc=30, eta_max_lag=4, store_rho=True
+            expected, lnuc=30, eta_max_lag=4, store_rho=True
         )
 
         got = MethPrintExperiment.load(cli_out)
@@ -1411,7 +1411,7 @@ class TestComputeModelProb:
 
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         with pytest.raises(ValueError):
-            catella.compute_model_prob(exp=exp)
+            catella.compute_model_prob(exp)
 
 
 class TestRun:
@@ -1423,7 +1423,7 @@ class TestRun:
         write_chromsize(chromsize, {"chr1": 30})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
-        catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
+        catella.compute_empirical_prob(exp, out_file=exp_file, lnuc=5)
 
         settings_file = tmp_path / "settings.json"
         _write_settings_json(settings_file)
@@ -1495,7 +1495,7 @@ class TestRun:
         write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
-        catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
+        catella.compute_empirical_prob(exp, out_file=exp_file, lnuc=5)
 
         settings_file = tmp_path / "settings.json"
         _write_settings_json(settings_file)
@@ -1542,7 +1542,7 @@ class TestRun:
         write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
-        catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
+        catella.compute_empirical_prob(exp, out_file=exp_file, lnuc=5)
         settings_file = tmp_path / "settings.json"
         _write_settings_json(settings_file)
         out_dir = tmp_path / "fill_out"
@@ -1692,7 +1692,7 @@ class TestComputeOccup:
         assert result.exit_code == 0, result.output
 
         catella.compute_occup(
-            dataset=direct_dataset,
+            direct_dataset,
             occup_name="my_occup",
             mean_nnuc_name="my_nnuc",
         )
@@ -1862,7 +1862,7 @@ class TestDownsample:
 
     def test_dataset_downsample_matches_utils(self, tmp_path):
         dataset = _make_dataset(tmp_path, nmol=8, nbp=10)
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
         dataset.save()
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         expected = utils.downsample(occup, 3, how="mean")
@@ -1896,7 +1896,7 @@ class TestDownsample:
         write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
-        catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
+        catella.compute_empirical_prob(exp, out_file=exp_file, lnuc=5)
         exp = MethPrintExperiment.load(exp_file)
         expected = utils.downsample(
             exp.analysis["chr1"]["meth_prob"], 2, how="mean"
@@ -1959,7 +1959,7 @@ class TestSortByLinkage:
 
     def test_dataset_linkage_matches_oracle_and_is_stored(self, tmp_path):
         dataset = _make_dataset(tmp_path, nmol=6, nbp=10)
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
         dataset.save()
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         _, ref_link = utils.compute_linkage(occup)
@@ -1986,7 +1986,7 @@ class TestSortByLinkage:
         write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
-        catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
+        catella.compute_empirical_prob(exp, out_file=exp_file, lnuc=5)
         exp = MethPrintExperiment.load(exp_file)
         before = set(exp.analysis["chr1"])
         _close_all_h5arrays(exp)
@@ -2022,7 +2022,7 @@ class TestSortByLinkage:
             dataset_name="results",
             seed=3,
         )
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
         dataset.save()
 
         result = runner.invoke(
@@ -2054,7 +2054,7 @@ class TestSortByLinkage:
         write_chromsize(chromsize, {"chr1": 20, "chr2": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
-        catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
+        catella.compute_empirical_prob(exp, out_file=exp_file, lnuc=5)
 
         result = runner.invoke(
             app,
@@ -2101,7 +2101,7 @@ class TestSortByLinkage:
 
     def test_all_nan_row_clusters_without_fill_nan(self, tmp_path):
         dataset = _make_dataset(tmp_path, nmol=6, nbp=10)
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         occup[0, :] = np.nan
         dataset.analysis["chr1"]["occup_nan"] = pd.DataFrame(occup)
@@ -2123,7 +2123,7 @@ class TestSortByLinkage:
 
     def test_fill_nan_avoids_crash_on_all_nan_row(self, tmp_path):
         dataset = _make_dataset(tmp_path, nmol=6, nbp=10)
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         occup[0, :] = np.nan
         dataset.analysis["chr1"]["occup_nan"] = pd.DataFrame(occup)
@@ -2148,7 +2148,7 @@ class TestSortByLinkage:
 
     def test_fill_nan_invalid_value_rejected(self, tmp_path):
         dataset = _make_dataset(tmp_path, nmol=4, nbp=10)
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
         dataset.save()
 
         result = runner.invoke(
@@ -2291,8 +2291,8 @@ class TestPlotOccup:
     )
     def test_writes_figure_file(self, tmp_path):
         dataset = _make_dataset(tmp_path, nmol=6, nbp=10)
-        SimAnalysis().compute_occup(dataset=dataset)
-        SimAnalysis().sort_by_linkage(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
+        SimAnalysis().sort_by_linkage(dataset)
         dataset.save()
         out_file = tmp_path / "occup_sorted.png"
 
@@ -2413,7 +2413,7 @@ class TestPlotOccup:
     )
     def test_with_mols_cmap(self, tmp_path):
         dataset = _make_dataset(tmp_path, nmol=6, nbp=10)
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
         dataset.save()
         out_file = tmp_path / "occup_subset.png"
 
@@ -2502,7 +2502,7 @@ class TestPlotOccup:
         )
         for region, shape in (("chr1", (4, 20)), ("chr2", (3, 30))):
             dataset.analysis[region]["occup"] = pd.DataFrame(rng.random(shape))
-        SimAnalysis().sort_by_linkage(dataset=dataset)
+        SimAnalysis().sort_by_linkage(dataset)
         dataset.save()
         return dataset._dataset_file
 
@@ -2558,9 +2558,9 @@ class TestPlotMeth:
         write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
-        catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
+        catella.compute_empirical_prob(exp, out_file=exp_file, lnuc=5)
         exp = MethPrintExperiment.load(exp_file)
-        MethPrintAnalysis().sort_by_linkage(exp=exp, data_name="meth_prob")
+        MethPrintAnalysis().sort_by_linkage(exp, data_name="meth_prob")
         exp.save()
         out_file = tmp_path / "methmap_sorted.png"
 
@@ -2590,7 +2590,7 @@ class TestPlotMeth:
         write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
-        catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
+        catella.compute_empirical_prob(exp, out_file=exp_file, lnuc=5)
         out_file = tmp_path / "methmap_cmap.png"
 
         result = runner.invoke(
@@ -2619,7 +2619,7 @@ class TestPlotMeth:
         write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
-        catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
+        catella.compute_empirical_prob(exp, out_file=exp_file, lnuc=5)
         out_file = tmp_path / "methmap_cbar_label.png"
 
         result = runner.invoke(
@@ -2735,10 +2735,10 @@ class TestPlotMeth:
         write_chromsize(chromsize, {"chr1": 20, "chr2": 30})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
-        catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
+        catella.compute_empirical_prob(exp, out_file=exp_file, lnuc=5)
         exp = MethPrintExperiment.load(exp_file)
         MethPrintAnalysis().sort_by_linkage(
-            exp=exp, data_name="meth_prob", fill_nan=0.0
+            exp, data_name="meth_prob", fill_nan=0.0
         )
         exp.save()
         return exp_file
@@ -2924,7 +2924,7 @@ class TestPlotMethEnergy:
         write_chromsize(chromsize, {"chr1": 20})
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
-        catella.compute_empirical_prob(exp=exp, out_file=exp_file, lnuc=5)
+        catella.compute_empirical_prob(exp, out_file=exp_file, lnuc=5)
         return exp_file
 
     def test_writes_figure_file(self, tmp_path):

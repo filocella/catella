@@ -44,7 +44,7 @@ class TestComputeOccup:
     def test_output_is_h5array(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=5, nbp=40)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
 
         arr = dataset.analysis["chr1"]["occup"]
         assert isinstance(arr, H5Array)
@@ -54,8 +54,8 @@ class TestComputeOccup:
     def test_batching_matches_single_batch(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=7, nbp=30)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, name="occup_batched", batch_size=2)
-        ana.compute_occup(dataset=dataset, name="occup_full", batch_size=1000)
+        ana.compute_occup(dataset, name="occup_batched", batch_size=2)
+        ana.compute_occup(dataset, name="occup_full", batch_size=1000)
 
         batched = dataset.analysis["chr1"]["occup_batched"].to_numpy()
         full = dataset.analysis["chr1"]["occup_full"].to_numpy()
@@ -64,13 +64,13 @@ class TestComputeOccup:
     def test_nonpositive_batch_size_raises(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=3, nbp=20)
         with pytest.raises(ValueError, match="batch_size must be positive"):
-            SimAnalysis().compute_occup(dataset=dataset, batch_size=-5)
+            SimAnalysis().compute_occup(dataset, batch_size=-5)
 
     def test_record_time_appends_suffix(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=3, nbp=20)
         ana = SimAnalysis()
         time = dataset.raw["chr1", 0, 0].time[-1]
-        ana.compute_occup(dataset=dataset, record_time=True, batch_size=2)
+        ana.compute_occup(dataset, record_time=True, batch_size=2)
 
         assert f"occup_t_{time}" in dataset.analysis["chr1"]
 
@@ -80,7 +80,7 @@ class TestComputeOccup:
             dataset.mcmc_file("chr1", 2, run).unlink()
 
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
 
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         assert occup.shape == (5, 16)
@@ -101,7 +101,7 @@ class TestComputeOccup:
             dataset.mcmc_file("chr1", 0, run).unlink()
 
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
 
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         assert np.isnan(occup[0]).all()
@@ -112,7 +112,7 @@ class TestComputeOccup:
         dataset.mcmc_file("chr1", 0, 0).unlink()
 
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
 
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         assert not np.isnan(occup).any()
@@ -123,7 +123,7 @@ class TestComputeOccup:
             dataset.mcmc_file("chr1", mol, 0).unlink()
 
         with pytest.raises(ValueError):
-            SimAnalysis().compute_occup(dataset=dataset)
+            SimAnalysis().compute_occup(dataset)
 
 
 class TestComputeMeanNnuc:
@@ -182,8 +182,8 @@ class TestSaveLoadRoundTrip:
     def test_h5array_analysis_round_trips(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=4, nbp=20)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
-        ana.compute_mean_nnuc(dataset=dataset)
+        ana.compute_occup(dataset, batch_size=2)
+        ana.compute_mean_nnuc(dataset)
 
         dataset.save()
         loaded = SimDataset.load(dataset._dataset_file)
@@ -199,7 +199,7 @@ class TestSaveLoadRoundTrip:
     def test_resave_to_backing_file_keeps_h5array(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=3, nbp=10)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
         dataset.save()
         loaded = SimDataset.load(dataset._dataset_file)
         want = loaded.analysis["chr1"]["occup"].to_numpy()
@@ -219,10 +219,10 @@ class TestSortByLinkage:
     def test_linkage_matches_oracle(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=6, nbp=20)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
 
-        link_mats = ana.sort_by_linkage(dataset=dataset, batch_size=2)
+        link_mats = ana.sort_by_linkage(dataset, batch_size=2)
 
         _, ref_link = utils.compute_linkage(occup)
         np.testing.assert_allclose(link_mats["chr1"], ref_link)
@@ -240,19 +240,19 @@ class TestSortByLinkage:
     def test_stores_only_the_linkage(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=5, nbp=12)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
         before = set(dataset.analysis["chr1"])
 
-        ana.sort_by_linkage(dataset=dataset, batch_size=2)
+        ana.sort_by_linkage(dataset, batch_size=2)
         assert set(dataset.analysis["chr1"]) - before == {"occup_linkage"}
 
     def test_custom_link_mat_name(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=4, nbp=10)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
 
         ana.sort_by_linkage(
-            dataset=dataset, link_mat_name="my_link", batch_size=2
+            dataset, link_mat_name="my_link", batch_size=2
         )
         assert "my_link" in dataset.analysis["chr1"]
 
@@ -269,9 +269,9 @@ class TestSortByLinkage:
             seed=2,
         )
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
 
-        ana.sort_by_linkage(dataset=dataset, regions="chr1", batch_size=2)
+        ana.sort_by_linkage(dataset, regions="chr1", batch_size=2)
         assert "occup_linkage" in dataset.analysis["chr1"]
         assert "occup_linkage" not in dataset.analysis["chr2"]
 
@@ -279,17 +279,17 @@ class TestSortByLinkage:
         dataset = make_dataset(tmp_path, nmol=3, nbp=10)
         ana = SimAnalysis()
         with pytest.raises(KeyError):
-            ana.sort_by_linkage(dataset=dataset)
+            ana.sort_by_linkage(dataset)
 
     def test_works_with_legacy_dataframe_source(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=5, nbp=8)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         dataset.analysis["chr1"]["occup_df"] = pd.DataFrame(occup)
 
         link_mats = ana.sort_by_linkage(
-            dataset=dataset, data_name="occup_df", batch_size=2
+            dataset, data_name="occup_df", batch_size=2
         )
         _, want = utils.compute_linkage(occup)
         np.testing.assert_allclose(link_mats["chr1"], want)
@@ -297,18 +297,18 @@ class TestSortByLinkage:
     def test_fill_nan_avoids_crash_on_all_nan_row(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=5, nbp=8)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         occup[0, :] = np.nan
         dataset.analysis["chr1"]["occup_nan"] = pd.DataFrame(occup)
 
         link_mats = ana.sort_by_linkage(
-            dataset=dataset, data_name="occup_nan", batch_size=2
+            dataset, data_name="occup_nan", batch_size=2
         )
         assert np.isfinite(link_mats["chr1"]).all()
 
         link_mats = ana.sort_by_linkage(
-            dataset=dataset,
+            dataset,
             data_name="occup_nan",
             batch_size=2,
             fill_nan="mean",
@@ -329,7 +329,7 @@ def _calls_dataset(tmp_path, nmol=8, nbp=30):
         out_dir=tmp_path / "calls",
         seed=6,
     )
-    SimAnalysis().compute_best_match_config(dataset=dataset, name="bm")
+    SimAnalysis().compute_best_match_config(dataset, name="bm")
     return dataset
 
 
@@ -502,7 +502,7 @@ class TestComputeOccupTM:
         settings = make_tm_settings()
         dataset = make_tm_dataset(tmp_path, nmol=2, nbp=16, seed=3)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset)
+        ana.compute_occup(dataset)
         occup_arr = dataset.analysis["chr1"]["occup"].to_numpy()
         for mol in range(2):
             edata = dataset.edata["chr1"][mol]
@@ -522,7 +522,7 @@ class TestComputeOccupTM:
         dataset = make_tm_dataset(tmp_path, nmol=1, nbp=16)
         ana = SimAnalysis()
         with pytest.raises(ValueError):
-            ana.compute_occup(dataset=dataset, time=5)
+            ana.compute_occup(dataset, time=5)
 
     def test_requires_edata(self, tmp_path):
         rng = np.random.default_rng(1)
@@ -540,15 +540,15 @@ class TestComputeOccupTM:
         )
         ana = SimAnalysis()
         with pytest.raises(ValueError):
-            ana.compute_occup(dataset=dataset)
+            ana.compute_occup(dataset)
 
 
 class TestComputeOccupBundle:
     def test_tm_stores_mean_nnuc_matching_compute_mean_nnuc(self, tmp_path):
         dataset = make_tm_dataset(tmp_path, nmol=2, nbp=16, seed=4)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset)
-        ana.compute_mean_nnuc(dataset=dataset, name="direct")
+        ana.compute_occup(dataset)
+        ana.compute_mean_nnuc(dataset, name="direct")
         np.testing.assert_allclose(
             dataset.analysis["chr1"]["mean_nnuc"].to_numpy(),
             dataset.analysis["chr1"]["direct"].to_numpy(),
@@ -556,15 +556,15 @@ class TestComputeOccupBundle:
 
     def test_mean_nnuc_name_none_skips(self, tmp_path):
         dataset = make_tm_dataset(tmp_path, nmol=2, nbp=16)
-        SimAnalysis().compute_occup(dataset=dataset, mean_nnuc_name=None)
+        SimAnalysis().compute_occup(dataset, mean_nnuc_name=None)
         assert set(dataset.analysis["chr1"]) == {"occup"}
 
     def test_tm_compute_var_matches_var_methods(self, tmp_path):
         dataset = make_tm_dataset(tmp_path, nmol=2, nbp=16, seed=5)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, compute_var=True)
-        ana.compute_var_nnuc(dataset=dataset, name="vn")
-        ana.compute_var_occup(dataset=dataset, name="vo")
+        ana.compute_occup(dataset, compute_var=True)
+        ana.compute_var_nnuc(dataset, name="vn")
+        ana.compute_var_occup(dataset, name="vo")
         ana_chr = dataset.analysis["chr1"]
         np.testing.assert_allclose(
             ana_chr["var_nnuc"].to_numpy(), ana_chr["vn"].to_numpy()
@@ -576,14 +576,14 @@ class TestComputeOccupBundle:
     def test_compute_var_on_mcmc_raises_before_work(self, tmp_path):
         dataset = make_dataset(tmp_path)
         with pytest.raises(ValueError, match="compute_var=True requires"):
-            SimAnalysis().compute_occup(dataset=dataset, compute_var=True)
+            SimAnalysis().compute_occup(dataset, compute_var=True)
         assert "occup" not in dataset.analysis["chr1"]
 
     def test_mcmc_stores_mean_nnuc(self, tmp_path):
         dataset = make_dataset(tmp_path)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset)
-        ana.compute_mean_nnuc(dataset=dataset, name="direct")
+        ana.compute_occup(dataset)
+        ana.compute_mean_nnuc(dataset, name="direct")
         np.testing.assert_allclose(
             dataset.analysis["chr1"]["mean_nnuc"].to_numpy(),
             dataset.analysis["chr1"]["direct"].to_numpy(),
@@ -593,7 +593,7 @@ class TestComputeOccupBundle:
         dataset = make_dataset(tmp_path)
         time = dataset.raw["chr1", 0, 0].time[-1]
         SimAnalysis().compute_occup(
-            dataset=dataset, time=time, record_time=True
+            dataset, time=time, record_time=True
         )
         assert {f"occup_t_{time}", f"mean_nnuc_t_{time}"} <= set(
             dataset.analysis["chr1"]
@@ -605,7 +605,7 @@ class TestComputeMeanNnucTM:
         settings = make_tm_settings()
         dataset = make_tm_dataset(tmp_path, nmol=2, nbp=16, seed=4)
         ana = SimAnalysis()
-        ana.compute_mean_nnuc(dataset=dataset)
+        ana.compute_mean_nnuc(dataset)
         df = dataset.analysis["chr1"]["mean_nnuc"]
         for mol in range(2):
             edata = dataset.edata["chr1"][mol]
@@ -623,7 +623,7 @@ class TestComputeMeanNnucTM:
         dataset = make_tm_dataset(tmp_path, nmol=1, nbp=16)
         ana = SimAnalysis()
         with pytest.raises(ValueError):
-            ana.compute_mean_nnuc(dataset=dataset, record_time=True)
+            ana.compute_mean_nnuc(dataset, record_time=True)
 
 
 class TestComputeVarNnuc:
@@ -633,7 +633,7 @@ class TestComputeVarNnuc:
         settings = make_tm_settings()
         dataset = make_tm_dataset(tmp_path, nmol=1, nbp=14, seed=6)
         ana = SimAnalysis()
-        ana.compute_var_nnuc(dataset=dataset)
+        ana.compute_var_nnuc(dataset)
         df = dataset.analysis["chr1"]["var_nnuc"]
 
         edata = dataset.edata["chr1"][0]
@@ -684,15 +684,15 @@ class TestComputeVarNnuc:
         dataset = make_dataset(tmp_path, nmol=2, nbp=20)
         ana = SimAnalysis()
         with pytest.raises(ValueError):
-            ana.compute_var_nnuc(dataset=dataset)
+            ana.compute_var_nnuc(dataset)
 
 
 class TestComputeVarOccup:
     def test_matches_bernoulli_closed_form(self, tmp_path):
         dataset = make_tm_dataset(tmp_path, nmol=2, nbp=16, seed=7)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset)
-        ana.compute_var_occup(dataset=dataset)
+        ana.compute_occup(dataset)
+        ana.compute_var_occup(dataset)
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         var_occup = dataset.analysis["chr1"]["var_occup"].to_numpy()
         expected = occup * (1.0 - occup)
@@ -702,7 +702,7 @@ class TestComputeVarOccup:
         dataset = make_dataset(tmp_path, nmol=2, nbp=20)
         ana = SimAnalysis()
         with pytest.raises(ValueError):
-            ana.compute_var_occup(dataset=dataset)
+            ana.compute_var_occup(dataset)
 
 
 def _partial_meth_prob(seed=3):
@@ -742,13 +742,13 @@ class TestOccupSpanned:
     @pytest.mark.parametrize("method", ["tm", "mcmc"])
     def test_occup_nan_exactly_at_unspanned_bp(self, tmp_path, method):
         dataset = _run_partial(tmp_path, method)
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         np.testing.assert_array_equal(~np.isnan(occup), _expected_spanned())
 
     def test_tm_spanned_values_unchanged(self, tmp_path):
         dataset = _run_partial(tmp_path, "tm")
-        SimAnalysis().compute_occup(dataset=dataset, compute_var=True)
+        SimAnalysis().compute_occup(dataset, compute_var=True)
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         var_occup = dataset.analysis["chr1"]["var_occup"].to_numpy()
         mask = _expected_spanned()
@@ -762,7 +762,7 @@ class TestOccupSpanned:
     @pytest.mark.parametrize("method", ["tm", "mcmc"])
     def test_mean_nnuc_counts_spanned_occupancy(self, tmp_path, method):
         dataset = _run_partial(tmp_path, method)
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         mean_n = dataset.analysis["chr1"]["mean_nnuc"].to_numpy().ravel()
         np.testing.assert_allclose(mean_n, np.nansum(occup, axis=1) / 3)
@@ -770,9 +770,9 @@ class TestOccupSpanned:
     def test_tm_compute_mean_nnuc_matches_bundle(self, tmp_path):
         dataset = _run_partial(tmp_path, "tm")
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, compute_var=True)
-        ana.compute_mean_nnuc(dataset=dataset, name="m")
-        ana.compute_var_nnuc(dataset=dataset, name="v")
+        ana.compute_occup(dataset, compute_var=True)
+        ana.compute_mean_nnuc(dataset, name="m")
+        ana.compute_var_nnuc(dataset, name="v")
         analysis = dataset.analysis["chr1"]
         np.testing.assert_allclose(
             analysis["m"].to_numpy(), analysis["mean_nnuc"].to_numpy()
@@ -783,7 +783,7 @@ class TestOccupSpanned:
 
     def test_tm_full_molecule_count_unchanged(self, tmp_path):
         dataset = _run_partial(tmp_path, "tm")
-        SimAnalysis().compute_occup(dataset=dataset, compute_var=True)
+        SimAnalysis().compute_occup(dataset, compute_var=True)
         tm = _direct_tm(dataset, 2, make_tm_settings())
         analysis = dataset.analysis["chr1"]
         assert analysis["mean_nnuc"].iloc[2, 0] == pytest.approx(
@@ -796,7 +796,7 @@ class TestOccupSpanned:
     def test_config_footprints_nan_at_unspanned_bp(self, tmp_path):
         dataset = _run_partial(tmp_path, "tm")
         ana = SimAnalysis()
-        ana.compute_best_match_config(dataset=dataset, name="bm")
+        ana.compute_best_match_config(dataset, name="bm")
         arr = ana._config_footprints(
             dataset, "chr1", "bm", 2, dataset.resolve_tmp_dir()
         )
@@ -811,13 +811,13 @@ class TestOccupSpanned:
     def test_sort_by_config_runs_without_fill_nan(self, tmp_path):
         dataset = _run_partial(tmp_path, "tm")
         ana = SimAnalysis()
-        ana.compute_best_match_config(dataset=dataset, name="bm")
+        ana.compute_best_match_config(dataset, name="bm")
         link = ana.sort_by_linkage(dataset, config_name="bm")
         assert link["chr1"].shape == (2, 4)
 
     def test_linker_hist_sums_spanned_intervals(self, tmp_path):
         dataset = _run_partial(tmp_path, "tm")
-        SimAnalysis().compute_linker_hist(dataset=dataset, lmax=4)
+        SimAnalysis().compute_linker_hist(dataset, lmax=4)
         hist = dataset.analysis["chr1"]["linker_hist"].to_numpy()
         pieces = [[(8, 20)], [(0, 8), (14, 20)], [(0, 20)]]
         for mol, windows in enumerate(pieces):
@@ -829,7 +829,7 @@ class TestOccupSpanned:
 
     def test_linker_hist_trims_each_interval(self, tmp_path):
         dataset = _run_partial(tmp_path, "tm")
-        SimAnalysis().compute_linker_hist(dataset=dataset, lmax=4, trim=1)
+        SimAnalysis().compute_linker_hist(dataset, lmax=4, trim=1)
         hist = dataset.analysis["chr1"]["linker_hist"].to_numpy()
         pieces = [[(9, 19)], [(1, 7)], [(1, 19)]]
         for mol, windows in enumerate(pieces):
@@ -843,12 +843,12 @@ class TestOccupSpanned:
         self, tmp_path, recwarn
     ):
         dataset = _run_partial(tmp_path, "tm")
-        SimAnalysis().compute_linker_hist(dataset=dataset, lmax=4)
+        SimAnalysis().compute_linker_hist(dataset, lmax=4)
         assert not [w for w in recwarn if "fill_nan" in str(w.message)]
 
     def test_compute_var_occup_nan_at_unspanned_bp(self, tmp_path):
         dataset = _run_partial(tmp_path, "tm")
-        SimAnalysis().compute_var_occup(dataset=dataset)
+        SimAnalysis().compute_var_occup(dataset)
         var_occup = dataset.analysis["chr1"]["var_occup"].to_numpy()
         np.testing.assert_array_equal(
             ~np.isnan(var_occup), _expected_spanned()
@@ -889,7 +889,7 @@ class TestComputeConfigs:
         settings = make_tm_settings()
         dataset = make_tm_dataset(tmp_path, nmol=3, nbp=20, seed=5)
         ana = SimAnalysis()
-        getattr(ana, method)(dataset=dataset)
+        getattr(ana, method)(dataset)
         energy_df = dataset.analysis["chr1"][f"{name}_energy"]
         configs = ana.extract_config(dataset, region="chr1", name=name)
         for mol in range(3):
@@ -904,7 +904,7 @@ class TestComputeConfigs:
     def test_flat_offset_layout(self, tmp_path):
         dataset = make_tm_dataset(tmp_path, nmol=3, nbp=20, seed=5)
         ana = SimAnalysis()
-        ana.compute_most_likely_config(dataset=dataset)
+        ana.compute_most_likely_config(dataset)
         flat = dataset.analysis["chr1"]["most_likely_position_flat"]
         offset = dataset.analysis["chr1"]["most_likely_position_offset"]
         assert list(flat.columns) == ["position"]
@@ -917,7 +917,7 @@ class TestComputeConfigs:
         settings = make_tm_settings()
         dataset = make_tm_dataset(tmp_path, nmol=2, nbp=20, seed=5)
         ana = SimAnalysis()
-        ana.compute_best_match_config(dataset=dataset, name="calls", gamma=3.0)
+        ana.compute_best_match_config(dataset, name="calls", gamma=3.0)
         tm = _direct_tm(dataset, 1, settings)
         np.testing.assert_array_equal(
             ana.extract_config(
@@ -929,7 +929,7 @@ class TestComputeConfigs:
     def test_round_trips_through_save(self, tmp_path):
         dataset = make_tm_dataset(tmp_path, nmol=3, nbp=20, seed=5)
         ana = SimAnalysis()
-        ana.compute_best_match_config(dataset=dataset)
+        ana.compute_best_match_config(dataset)
         expected = ana.extract_config(
             dataset, region="chr1", name="best_match"
         )
@@ -942,7 +942,7 @@ class TestComputeConfigs:
     def test_extract_config_out_of_range_raises(self, tmp_path):
         dataset = make_tm_dataset(tmp_path, nmol=2, nbp=20, seed=5)
         ana = SimAnalysis()
-        ana.compute_most_likely_config(dataset=dataset)
+        ana.compute_most_likely_config(dataset)
         with pytest.raises(IndexError):
             ana.extract_config(
                 dataset, region="chr1", name="most_likely", mols=[2]
@@ -957,7 +957,7 @@ class TestComputeConfigs:
     def test_extract_config_run_with_name_raises(self, tmp_path):
         dataset = make_tm_dataset(tmp_path, nmol=2, nbp=20, seed=5)
         ana = SimAnalysis()
-        ana.compute_most_likely_config(dataset=dataset)
+        ana.compute_most_likely_config(dataset)
         with pytest.raises(ValueError, match="cannot be given with name"):
             ana.extract_config(
                 dataset, region="chr1", name="most_likely", run=0
@@ -968,7 +968,7 @@ class TestComputeConfigs:
         dataset = make_tm_dataset(tmp_path, nmol=1, nbp=20, seed=5)
         ana = SimAnalysis()
         with pytest.raises(ValueError, match="gamma must be positive"):
-            ana.compute_best_match_config(dataset=dataset, gamma=gamma)
+            ana.compute_best_match_config(dataset, gamma=gamma)
 
     @pytest.mark.parametrize(
         "method", ["compute_most_likely_config", "compute_best_match_config"]
@@ -977,7 +977,7 @@ class TestComputeConfigs:
         dataset = make_dataset(tmp_path, nmol=2, nbp=20)
         ana = SimAnalysis()
         with pytest.raises(ValueError, match="requires a method='tm'"):
-            getattr(ana, method)(dataset=dataset)
+            getattr(ana, method)(dataset)
 
     @pytest.mark.parametrize(
         "method", ["compute_most_likely_config", "compute_best_match_config"]
@@ -997,7 +997,7 @@ class TestComputeConfigs:
         )
         ana = SimAnalysis()
         with pytest.raises(ValueError):
-            getattr(ana, method)(dataset=dataset)
+            getattr(ana, method)(dataset)
 
 
 def _make_multi_region_tm_dataset(tmp_path):
@@ -1041,8 +1041,8 @@ class TestParallelTM:
     def test_stat_matches_serial(self, tmp_path, method):
         dataset = _make_multi_region_tm_dataset(tmp_path)
         ana = SimAnalysis()
-        getattr(ana, method)(dataset=dataset, name="serial", nworker=1)
-        getattr(ana, method)(dataset=dataset, name="par", nworker=2)
+        getattr(ana, method)(dataset, name="serial", nworker=1)
+        getattr(ana, method)(dataset, name="par", nworker=2)
         for region in ["chr1", "chr2"]:
             analysis = dataset.analysis[region]
             np.testing.assert_array_equal(
@@ -1053,8 +1053,8 @@ class TestParallelTM:
     def test_config_matches_serial(self, tmp_path, method):
         dataset = _make_multi_region_tm_dataset(tmp_path)
         ana = SimAnalysis()
-        getattr(ana, method)(dataset=dataset, name="serial", nworker=1)
-        getattr(ana, method)(dataset=dataset, name="par", nworker=2)
+        getattr(ana, method)(dataset, name="serial", nworker=1)
+        getattr(ana, method)(dataset, name="par", nworker=2)
         for region in ["chr1", "chr2"]:
             analysis = dataset.analysis[region]
             for suffix in ["position_flat", "position_offset", "energy"]:
@@ -1066,10 +1066,10 @@ class TestParallelTM:
         dataset = _make_multi_region_tm_dataset(tmp_path)
         ana = SimAnalysis()
         ana.compute_best_match_config(
-            dataset=dataset, name="serial", gamma=3.0, nworker=1
+            dataset, name="serial", gamma=3.0, nworker=1
         )
         ana.compute_best_match_config(
-            dataset=dataset, name="par", gamma=3.0, nworker=2
+            dataset, name="par", gamma=3.0, nworker=2
         )
         for region in ["chr1", "chr2"]:
             pd.testing.assert_frame_equal(
@@ -1081,9 +1081,9 @@ class TestParallelTM:
     def test_small_batch_size_matches_default(self, tmp_path, method):
         dataset = _make_multi_region_tm_dataset(tmp_path)
         ana = SimAnalysis()
-        getattr(ana, method)(dataset=dataset, name="default")
+        getattr(ana, method)(dataset, name="default")
         getattr(ana, method)(
-            dataset=dataset, name="small", batch_size=2, nworker=2
+            dataset, name="small", batch_size=2, nworker=2
         )
         for region in ["chr1", "chr2"]:
             analysis = dataset.analysis[region]
@@ -1096,20 +1096,20 @@ class TestParallelTM:
         dataset = make_tm_dataset(tmp_path)
         ana = SimAnalysis()
         with pytest.raises(ValueError, match="nworker must be positive"):
-            getattr(ana, method)(dataset=dataset, nworker=0)
+            getattr(ana, method)(dataset, nworker=0)
 
     @pytest.mark.parametrize("method", ["compute_occup", "compute_mean_nnuc"])
     def test_parallel_mcmc_raises(self, tmp_path, method):
         dataset = make_dataset(tmp_path, nmol=2, nbp=20)
         ana = SimAnalysis()
         with pytest.raises(ValueError, match="nworker > 1 requires"):
-            getattr(ana, method)(dataset=dataset, nworker=2)
+            getattr(ana, method)(dataset, nworker=2)
 
     @pytest.mark.parametrize("method", ["compute_occup", "compute_mean_nnuc"])
     def test_serial_mcmc_accepts_nworker_one(self, tmp_path, method):
         dataset = make_dataset(tmp_path, nmol=2, nbp=20)
         ana = SimAnalysis()
-        getattr(ana, method)(dataset=dataset, name="x", nworker=1)
+        getattr(ana, method)(dataset, name="x", nworker=1)
         assert "x" in dataset.analysis["chr1"]
 
 

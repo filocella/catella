@@ -297,7 +297,7 @@ def compute_empirical_prob(
     # Smooth and normalize the data - compute methylation probability
     ana = MethPrintAnalysis()
     ana.empirical_prob(
-        exp=exp,
+        exp,
         lnuc=lnuc,
         prob_name=prob_name,
         clip_low=clip_low,
@@ -492,7 +492,7 @@ def compute_model_prob(
     # Compute methylation probability via the calibrated log-odds model
     ana = MethPrintAnalysis()
     ana.model_prob(
-        exp=exp,
+        exp,
         prob_name=prob_name,
         q_thres=q_thres,
         channels=channels,
@@ -1823,8 +1823,8 @@ def plot_occup(
     """
     simplot = _plotter(SimPlot, fontsize)
     return simplot.plot_occup(
+        dataset,
         regions=regions,
-        dataset=dataset,
         time=time,
         occup_name=occup_name,
         mols=mols,
@@ -2317,7 +2317,7 @@ def sort_by_linkage(
                 "MethPrintExperiment"
             )
         return SimAnalysis().sort_by_linkage(
-            dataset=obj, config_name=config_name, **kwargs
+            obj, config_name=config_name, **kwargs
         )
     if config_name is not None:
         raise ValueError("'config_name' is only used with a SimDataset")
@@ -2325,4 +2325,4 @@ def sort_by_linkage(
         kwargs["which"] = which
     if subset is not None:
         kwargs["subset"] = subset
-    return MethPrintAnalysis().sort_by_linkage(exp=obj, **kwargs)
+    return MethPrintAnalysis().sort_by_linkage(obj, **kwargs)

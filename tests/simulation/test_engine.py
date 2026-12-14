@@ -178,16 +178,16 @@ class TestPerRegionLlink:
 
     def test_occupancy_uses_region_value(self, tmp_path):
         mixed = self._run(tmp_path / "mix", {"a": 0, "b": 30}, "tm", nsim=0)
-        SimAnalysis().compute_occup(dataset=mixed, batch_size=2)
+        SimAnalysis().compute_occup(mixed, batch_size=2)
         for region, llink in (("a", 0), ("b", 30)):
             uniform = self._run(tmp_path / f"u{llink}", llink, "tm", nsim=0)
-            SimAnalysis().compute_occup(dataset=uniform, batch_size=2)
+            SimAnalysis().compute_occup(uniform, batch_size=2)
             np.testing.assert_allclose(
                 mixed.analysis[region]["occup"][:],
                 uniform.analysis[region]["occup"][:],
             )
         other = self._run(tmp_path / "o", 0, "tm", nsim=0)
-        SimAnalysis().compute_occup(dataset=other, batch_size=2)
+        SimAnalysis().compute_occup(other, batch_size=2)
         assert not np.allclose(
             mixed.analysis["b"]["occup"][:], other.analysis["b"]["occup"][:]
         )
@@ -487,7 +487,7 @@ class TestSimManagerRerun:
         target_file.unlink()
         assert dataset.find_incomplete_runs()["missing"] == [("chr1", 1, 0)]
 
-        manager.rerun(dataset=dataset, meth_prob=meth_prob)
+        manager.rerun(dataset, meth_prob=meth_prob)
 
         incomplete = dataset.find_incomplete_runs()
         assert incomplete == {"missing": [], "corrupted": [], "truncated": []}
@@ -538,7 +538,7 @@ class TestSimManagerRerun:
         )
 
         manager.rerun(
-            dataset=dataset, meth_prob=meth_prob, only=[("chr1", 0, 0)]
+            dataset, meth_prob=meth_prob, only=[("chr1", 0, 0)]
         )
         assert calls == [("chr1", 0, 0)]
 
@@ -558,12 +558,12 @@ class TestSimManagerRerun:
 
         with pytest.raises(ValueError, match="out_type"):
             manager.rerun(
-                dataset=dataset, meth_prob=meth_prob, only=[("chr1", 0, 0)]
+                dataset, meth_prob=meth_prob, only=[("chr1", 0, 0)]
             )
 
         with pytest.raises(ValueError, match="seed"):
             manager.rerun(
-                dataset=dataset,
+                dataset,
                 meth_prob=meth_prob,
                 only=[("chr1", 0, 0)],
                 out_type=Dump.OutputType.All,
@@ -584,7 +584,7 @@ class TestSimManagerRerun:
         target_file = dataset.mcmc_file("chr1", 0, 0)
 
         manager.rerun(
-            dataset=dataset,
+            dataset,
             meth_prob=meth_prob,
             only=[("chr1", 0, 0)],
             seed=999,
@@ -609,7 +609,7 @@ class TestSimManagerRerun:
         target_file.write_bytes(b"not a valid hdf5 file")
         assert dataset.find_incomplete_runs()["corrupted"] == [("chr1", 0, 0)]
 
-        manager.rerun(dataset=dataset, meth_prob=meth_prob)
+        manager.rerun(dataset, meth_prob=meth_prob)
 
         assert dataset.find_incomplete_runs() == {
             "missing": [],
@@ -802,7 +802,7 @@ class TestRerunTM:
         )
         with pytest.raises(ValueError):
             manager.rerun(
-                dataset=dataset,
+                dataset,
                 meth_prob=meth_prob,
                 only=[("chr1", 0, 0)],
             )
@@ -822,7 +822,7 @@ class TestRerunTM:
         dataset.tm_file("chr1", 1).unlink()
         assert dataset.find_incomplete_runs()["missing"] != []
 
-        manager.rerun(dataset=dataset, meth_prob=meth_prob)
+        manager.rerun(dataset, meth_prob=meth_prob)
 
         assert dataset.find_incomplete_runs() == {
             "missing": [],
@@ -847,7 +847,7 @@ class TestRerunTM:
         dataset.tm_file("chr1", 0).unlink()
 
         manager.rerun(
-            dataset=dataset, meth_prob=meth_prob, only=[("chr1", 0)]
+            dataset, meth_prob=meth_prob, only=[("chr1", 0)]
         )
 
         # Reproduced with the same seed_table, so the exact sample
@@ -903,7 +903,7 @@ class TestNoData:
 
     def test_mcmc_occupancy_is_nan(self, tmp_path, capsys):
         dataset, _ = _run_no_data(tmp_path)
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
         occup = np.asarray(dataset.analysis["chr1"]["occup"])
         assert np.isnan(occup[1]).all()
         assert not np.isnan(occup[[0, 2]]).any()
@@ -919,8 +919,8 @@ class TestNoData:
     def test_tm_exact_stats_are_nan(self, tmp_path):
         dataset, _ = _run_no_data(tmp_path, method="tm", nsim=0)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset)
-        ana.compute_mean_nnuc(dataset=dataset)
+        ana.compute_occup(dataset)
+        ana.compute_mean_nnuc(dataset)
         occup = np.asarray(dataset.analysis["chr1"]["occup"])
         mean_n = dataset.analysis["chr1"]["mean_nnuc"].to_numpy().ravel()
         assert np.isnan(occup[1]).all()
@@ -931,7 +931,7 @@ class TestNoData:
     def test_tm_config_is_empty_with_nan_energy(self, tmp_path):
         dataset, _ = _run_no_data(tmp_path, method="tm", nsim=0)
         ana = SimAnalysis()
-        ana.compute_best_match_config(dataset=dataset)
+        ana.compute_best_match_config(dataset)
         energy = dataset.analysis["chr1"]["best_match_energy"]
         assert np.isnan(energy["energy"][1])
         assert np.isnan(energy["log_prob"][1])
@@ -970,7 +970,7 @@ class TestNoData:
         dataset, meth_prob = _run_no_data(tmp_path)
         dataset.mcmc_file("chr1", 2, 0).unlink()
         manager = SimManager(nworker=1, verbose=False)
-        manager.rerun(dataset=dataset, meth_prob=meth_prob)
+        manager.rerun(dataset, meth_prob=meth_prob)
         assert dataset.mcmc_file("chr1", 2, 0).exists()
         assert not dataset.mcmc_file("chr1", 1, 0).exists()
 
@@ -980,7 +980,7 @@ class TestNoData:
         other[0, : 400 - 147 + 1] = np.nan
         manager = SimManager(nworker=1, verbose=False)
         with pytest.raises(ValueError, match="molecules with no data differ"):
-            manager.rerun(dataset=dataset, meth_prob=other)
+            manager.rerun(dataset, meth_prob=other)
 
     @pytest.mark.parametrize(
         ("method", "target"),
@@ -990,7 +990,7 @@ class TestNoData:
         dataset, meth_prob = _run_no_data(tmp_path, method=method)
         manager = SimManager(nworker=1, verbose=False)
         with pytest.raises(ValueError, match="has no data"):
-            manager.rerun(dataset=dataset, meth_prob=meth_prob, only=[target])
+            manager.rerun(dataset, meth_prob=meth_prob, only=[target])
 
 
 def _partial_nan_meth_prob(nmol=3, nbp=400):
@@ -1047,14 +1047,14 @@ class TestSpanned:
         meth_prob = _partial_read_meth_prob()
         dataset = self._run(tmp_path, meth_prob, nsim=2)
         manager = SimManager(nworker=1, verbose=False)
-        manager.rerun(dataset=dataset, meth_prob=meth_prob, only=[("chr1", 0)])
+        manager.rerun(dataset, meth_prob=meth_prob, only=[("chr1", 0)])
 
     def test_rerun_with_different_spanned_raises(self, tmp_path):
         dataset = self._run(tmp_path, _partial_read_meth_prob(), nsim=2)
         other = _partial_read_meth_prob(read_start=15)
         manager = SimManager(nworker=1, verbose=False)
         with pytest.raises(ValueError, match="spanned positions differ"):
-            manager.rerun(dataset=dataset, meth_prob=other)
+            manager.rerun(dataset, meth_prob=other)
 
     def test_unspanned_molecule_is_not_simulated(self, tmp_path):
         meth_prob = _partial_read_meth_prob()
@@ -1064,7 +1064,7 @@ class TestSpanned:
             dataset = self._run(tmp_path, meth_prob, nsim=2)
         assert dataset.no_data["chr1"].tolist() == [False, True, True]
         assert not dataset.tm_file("chr1", 2).exists()
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
         occup = np.asarray(dataset.analysis["chr1"]["occup"])
         assert np.isnan(occup[2]).all()
 
@@ -1120,7 +1120,7 @@ class TestFillNan:
             before = f["data"]["energy"][()]
         target.unlink()
         SimManager(nworker=1, verbose=False).rerun(
-            dataset=dataset, meth_prob=meth_prob
+            dataset, meth_prob=meth_prob
         )
         with h5py.File(target, "r") as f:
             np.testing.assert_array_equal(f["data"]["energy"][()], before)

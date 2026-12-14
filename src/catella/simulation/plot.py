@@ -1640,7 +1640,7 @@ class SimPlot:
             # Compute occupancy on-the-fly if the analysis cannot be found
             ana = SimAnalysis()
             ana.compute_occup(
-                dataset=dataset,
+                dataset,
                 time=time,
                 regions=region,
                 name=occup_name,

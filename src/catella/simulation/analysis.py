@@ -1550,7 +1550,7 @@ class SimAnalysis:
         for region in regions:
             if occup_name not in dataset.analysis[region]:
                 self.compute_occup(
-                    dataset=dataset,
+                    dataset,
                     time=time,
                     regions=region,
                     name=occup_name,

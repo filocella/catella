@@ -107,7 +107,7 @@ class TestRunOccupyReadEnds:
 
     def test_tm_occupancy_matches_cropped_molecule(self, tmp_path):
         dataset = _run(tmp_path)
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         settings = _tm_settings()
         for mol, (lo, hi) in enumerate(_EXTENTS):
@@ -121,7 +121,7 @@ class TestRunOccupyReadEnds:
 
     def test_true_matches_default_run(self, tmp_path):
         on = _run(tmp_path, occupy_read_ends=True, name="on")
-        SimAnalysis().compute_occup(dataset=on)
+        SimAnalysis().compute_occup(on)
         ref = SimManager(nworker=1, verbose=False).run(
             regions="chr1",
             nsim=0,
@@ -132,7 +132,7 @@ class TestRunOccupyReadEnds:
             seed=3,
             fill_nan=0.5,
         )
-        SimAnalysis().compute_occup(dataset=ref)
+        SimAnalysis().compute_occup(ref)
         np.testing.assert_array_equal(
             on.analysis["chr1"]["occup"].to_numpy(),
             ref.analysis["chr1"]["occup"].to_numpy(),
@@ -150,9 +150,9 @@ class TestRunOccupyReadEnds:
         dataset = _run(tmp_path)
         ana = SimAnalysis()
         if name == "most_likely":
-            ana.compute_most_likely_config(dataset=dataset, name=name)
+            ana.compute_most_likely_config(dataset, name=name)
         else:
-            ana.compute_best_match_config(dataset=dataset, name=name)
+            ana.compute_best_match_config(dataset, name=name)
         configs = ana.extract_config(dataset, region="chr1", name=name)
         for (lo, hi), pos in zip(_EXTENTS, configs, strict=True):
             assert ((pos >= lo) & (pos + 3 <= hi)).all()
@@ -169,7 +169,7 @@ class TestRunOccupyReadEnds:
         dataset = _run(tmp_path, method="mcmc", nsim=2)
         dataset.mcmc_file("chr1", 0, 1).unlink()
         SimManager(nworker=1, verbose=False).rerun(
-            dataset=dataset, meth_prob=_meth_prob()
+            dataset, meth_prob=_meth_prob()
         )
         for pos in dataset.raw["chr1", 0, 1].position:
             pos = np.asarray(pos)

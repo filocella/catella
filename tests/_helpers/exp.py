@@ -42,5 +42,5 @@ def make_empirical_exp(tmp_path):
     chromsize = tmp_path / "sizes.tsv"
     write_chromsize(chromsize, {"chr1": 20})
     exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
-    catella.compute_empirical_prob(exp=exp, lnuc=5)
+    catella.compute_empirical_prob(exp, lnuc=5)
     return exp

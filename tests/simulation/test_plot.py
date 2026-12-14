@@ -31,7 +31,7 @@ class TestPlotOccupMolsSlicing:
         dataset.analysis["chr1"]["occup"] = pd.DataFrame(
             np.random.default_rng(3).random((6, 20))
         )
-        link_mats = SimAnalysis().sort_by_linkage(dataset=dataset)
+        link_mats = SimAnalysis().sort_by_linkage(dataset)
         SimPlot().plot_occup(
             dataset,
             regions="chr1",
@@ -45,7 +45,7 @@ class TestPlotOccupMolsSlicing:
 
     def test_link_mat_with_mols_raises(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=6, nbp=20)
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
         link_mat = utils.compute_linkage(np.random.rand(6, 3))[1]
         with pytest.raises(ValueError, match="mols cannot be combined"):
             SimPlot().plot_occup(
@@ -58,7 +58,7 @@ class TestPlotOccupMolsSlicing:
 
     def test_size_warning_counts_shown_molecules(self, tmp_path, monkeypatch):
         dataset = make_dataset(tmp_path, nmol=6, nbp=20)
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
         monkeypatch.setattr(
             "catella._plotting._RENDER_WARN_BYTES", 3 * 20 * 80
         )
@@ -73,9 +73,9 @@ class TestPlotOccupMolsSlicing:
     def test_mols_none_shows_all_molecules(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=6, nbp=20)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
 
-        SimPlot().plot_occup(regions="chr1", dataset=dataset, show=False)
+        SimPlot().plot_occup(dataset, regions="chr1", show=False)
 
         img = plt.gcf().axes[0].images[0].get_array()
         assert img.shape[0] == 6
@@ -83,12 +83,12 @@ class TestPlotOccupMolsSlicing:
     def test_mols_restricts_displayed_rows(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=6, nbp=20)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
 
         mols = [0, 2, 5]
         SimPlot().plot_occup(
-            regions="chr1", dataset=dataset, mols=mols, show=False
+            dataset, regions="chr1", mols=mols, show=False
         )
 
         img = plt.gcf().axes[0].images[0].get_array()
@@ -98,11 +98,11 @@ class TestPlotOccupMolsSlicing:
     def test_mols_with_plot_edata_does_not_raise(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=6, nbp=20)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
 
         SimPlot().plot_occup(
+            dataset,
             regions="chr1",
-            dataset=dataset,
             mols=[1, 3],
             plot_edata=True,
             show=False,
@@ -128,11 +128,11 @@ class TestPlotOccupMolsSlicing:
             seed=3,
         )
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
         assert np.isnan(dataset.edata["chr1"][:, 5]).all()
 
         SimPlot().plot_occup(
-            regions="chr1", dataset=dataset, plot_edata=True, show=False
+            dataset, regions="chr1", plot_edata=True, show=False
         )
 
     def test_plot_edata_skips_ylim_when_all_nan(self, tmp_path):
@@ -152,11 +152,11 @@ class TestPlotOccupMolsSlicing:
             seed=4,
         )
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
         assert np.isnan(dataset.edata["chr1"][0, :]).all()
 
         SimPlot().plot_occup(
-            regions="chr1", dataset=dataset, mols=[0], plot_edata=True,
+            dataset, regions="chr1", mols=[0], plot_edata=True,
             show=False,
         )
 
@@ -169,10 +169,10 @@ class TestPlotOccupMolsSlicing:
         # off the visible axis.
         dataset = make_dataset(tmp_path, nmol=6, nbp=20)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
 
         SimPlot().plot_occup(
-            regions="chr1", dataset=dataset, plot_edata=True, show=False
+            dataset, regions="chr1", plot_edata=True, show=False
         )
 
         edata_ax = plt.gcf().axes[2]
@@ -190,21 +190,21 @@ class TestPlotOccupCmapAndNan:
     def test_nan_cells_do_not_raise(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=6, nbp=20)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
         occup = dataset.analysis["chr1"]["occup"].to_numpy()
         occup[0, 0] = np.nan
         dataset.analysis["chr1"]["occup"] = pd.DataFrame(occup)
 
-        SimPlot().plot_occup(regions="chr1", dataset=dataset, show=False)
+        SimPlot().plot_occup(dataset, regions="chr1", show=False)
 
     def test_cmap_override_does_not_mutate_instance(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=6, nbp=20)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
 
         simplot = SimPlot()
         simplot.plot_occup(
-            regions="chr1", dataset=dataset, cmap="viridis", show=False
+            dataset, regions="chr1", cmap="viridis", show=False
         )
         assert simplot.cmap == "OrRd"
 
@@ -347,7 +347,7 @@ class TestPlotOccupMultiRegion:
 
     def test_link_mat_dict_sorts_each_region(self, tmp_path):
         dataset = _make_two_region_dataset(tmp_path)
-        links = SimAnalysis().sort_by_linkage(dataset=dataset)
+        links = SimAnalysis().sort_by_linkage(dataset)
         SimPlot().plot_occup(
             dataset, regions=["chr1", "chr2"], link_mat=links, show=False
         )
@@ -360,7 +360,7 @@ class TestPlotOccupMultiRegion:
 
     def test_link_mat_dict_with_region_subset(self, tmp_path):
         dataset = _make_two_region_dataset(tmp_path)
-        links = SimAnalysis().sort_by_linkage(dataset=dataset)
+        links = SimAnalysis().sort_by_linkage(dataset)
         SimPlot().plot_occup(
             dataset, regions="chr2", link_mat=links, show=False
         )
@@ -371,7 +371,7 @@ class TestPlotOccupMultiRegion:
 
     def test_link_mat_dict_missing_region_is_unsorted(self, tmp_path):
         dataset = _make_two_region_dataset(tmp_path)
-        links = SimAnalysis().sort_by_linkage(dataset=dataset)
+        links = SimAnalysis().sort_by_linkage(dataset)
         SimPlot().plot_occup(
             dataset,
             regions=["chr1", "chr2"],
@@ -451,7 +451,7 @@ class TestPlotOccupMean:
 
     def test_mean_unchanged_by_link_mat(self, tmp_path):
         dataset = _make_two_region_dataset(tmp_path)
-        links = SimAnalysis().sort_by_linkage(dataset=dataset)
+        links = SimAnalysis().sort_by_linkage(dataset)
         SimPlot().plot_occup(
             dataset, regions="chr1", link_mat=links, plot_mean=True, show=False
         )
@@ -528,7 +528,7 @@ class TestPositionalDatasetArg:
     def test_plot_occup_accepts_dataset_positionally(self, tmp_path):
         dataset = make_dataset(tmp_path, nmol=4, nbp=20)
         ana = SimAnalysis()
-        ana.compute_occup(dataset=dataset, batch_size=2)
+        ana.compute_occup(dataset, batch_size=2)
 
         SimPlot().plot_occup(dataset, regions="chr1", show=False)
 
@@ -886,7 +886,7 @@ def _tm_calls_dataset(tmp_path, nmol=5, nsim=0):
         out_dir=tmp_path / "tm_calls",
         seed=9,
     )
-    SimAnalysis().compute_best_match_config(dataset=dataset, name="bm")
+    SimAnalysis().compute_best_match_config(dataset, name="bm")
     return dataset
 
 
@@ -971,7 +971,7 @@ class TestFootprintsUnspanned:
 
     def test_energy_panels_draw_with_partial_reads(self, tmp_path):
         dataset = _partial_dataset(tmp_path, "tm")
-        SimAnalysis().compute_occup(dataset=dataset)
+        SimAnalysis().compute_occup(dataset)
         plot = SimPlot()
         plot.plot_samples(
             dataset,
@@ -1339,7 +1339,7 @@ def _tm_two_region_dataset(tmp_path):
         out_dir=tmp_path / "tm_two",
         seed=9,
     )
-    SimAnalysis().compute_best_match_config(dataset=dataset, name="bm")
+    SimAnalysis().compute_best_match_config(dataset, name="bm")
     return dataset
 
 

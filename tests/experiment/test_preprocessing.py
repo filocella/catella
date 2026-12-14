@@ -138,7 +138,7 @@ class TestSmooth:
     def test_output_shape(self):
         exp = _make_experiment(nmol=5, nbp=8)
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=3, exp=exp, batch_size=100)
+        ana.smooth(exp, lwin=3, batch_size=100)
         arr = exp.analysis["chr1"]["test_smoothed"]
         assert isinstance(arr, H5Array)
         assert arr.shape == (5, 8)
@@ -147,8 +147,8 @@ class TestSmooth:
         exp_a = _make_experiment(nmol=7, nbp=12)
         exp_b = _make_experiment(nmol=7, nbp=12)
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=3, exp=exp_a, batch_size=1000)
-        ana.smooth(lwin=3, exp=exp_b, batch_size=2)
+        ana.smooth(exp_a, lwin=3, batch_size=1000)
+        ana.smooth(exp_b, lwin=3, batch_size=2)
 
         for key in ("test_smoothed", "meth_smoothed", "unmeth_smoothed"):
             a = exp_a.analysis["chr1"][key].to_numpy()
@@ -168,15 +168,15 @@ class TestSmooth:
         )
         ana = MethPrintAnalysis()
         ana.smooth(
+            exp_mean,
             lwin=1,
-            exp=exp_mean,
             nan_method="mean",
             fill_edge=0.0,
             batch_size=100,
         )
         ana.smooth(
+            exp_interp,
             lwin=1,
-            exp=exp_interp,
             nan_method="interpolate",
             fill_edge=0.0,
             batch_size=100,
@@ -201,7 +201,7 @@ class TestSmooth:
             positions=[1, 2, 5], values=[0.0, 0.4, 1.0], nbp=7
         )
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=1, exp=exp, nan_method="none", batch_size=100)
+        ana.smooth(exp, lwin=1, nan_method="none", batch_size=100)
         row = exp.analysis["chr1"]["test_smoothed"].to_numpy()[0]
         assert np.isnan(row[[0, 3, 4, 6]]).all()
         np.testing.assert_allclose(row[[1, 2, 5]], [0.0, 0.4, 1.0])
@@ -214,8 +214,8 @@ class TestSmooth:
 
         exp_nan = make()
         ana.smooth(
+            exp_nan,
             lwin=1,
-            exp=exp_nan,
             nan_method="interpolate",
             fill_edge=np.nan,
             batch_size=100,
@@ -225,8 +225,8 @@ class TestSmooth:
 
         exp_lit = make()
         ana.smooth(
+            exp_lit,
             lwin=1,
-            exp=exp_lit,
             nan_method="interpolate",
             fill_edge=0.5,
             batch_size=100,
@@ -236,8 +236,8 @@ class TestSmooth:
 
         exp_avg = make()
         ana.smooth(
+            exp_avg,
             lwin=1,
-            exp=exp_avg,
             nan_method="interpolate",
             fill_edge="mean",
             batch_size=100,
@@ -255,7 +255,7 @@ class TestSmooth:
         exp = _make_experiment(nmol=3, nbp=6)
         ana = MethPrintAnalysis()
         with pytest.raises(ValueError):
-            ana.smooth(lwin=2, exp=exp, nan_method="bogus", batch_size=100)
+            ana.smooth(exp, lwin=2, nan_method="bogus", batch_size=100)
 
     def test_fill_edge_out_of_range_raises(self):
         exp = _make_single_mol_experiment(
@@ -263,7 +263,7 @@ class TestSmooth:
         )
         ana = MethPrintAnalysis()
         with pytest.raises(ValueError):
-            ana.smooth(lwin=1, exp=exp, fill_edge=1.5, batch_size=100)
+            ana.smooth(exp, lwin=1, fill_edge=1.5, batch_size=100)
 
     def test_exp_accepted_positionally(self):
         exp_kw = _make_experiment(nmol=5, nbp=8)
@@ -282,7 +282,7 @@ class TestEmpiricalProb:
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
         ana.empirical_prob(
-            exp=exp,
+            exp,
             lnuc=3,
             batch_size=100,
             percentile_sample_size=1000,
@@ -298,7 +298,7 @@ class TestEmpiricalProb:
         exp_b = _make_experiment(nmol=8, nbp=10)
         ana = MethPrintAnalysis()
         ana.empirical_prob(
-            exp=exp_a,
+            exp_a,
             lnuc=3,
             batch_size=1000,
             percentile_sample_size=1000,
@@ -306,7 +306,7 @@ class TestEmpiricalProb:
             seed=0,
         )
         ana.empirical_prob(
-            exp=exp_b,
+            exp_b,
             lnuc=3,
             batch_size=2,
             percentile_sample_size=1000,
@@ -321,7 +321,7 @@ class TestEmpiricalProb:
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
         ana = MethPrintAnalysis()
         ana.empirical_prob(
-            exp=exp,
+            exp,
             lnuc=2,
             batch_size=100,
             percentile_sample_size=1000,
@@ -347,10 +347,10 @@ class TestEmpiricalProb:
 
         ana = MethPrintAnalysis()
         ana.empirical_prob(
-            exp=exp_narrow, lnuc=1, batch_size=100, percentile_sample_size=1000
+            exp_narrow, lnuc=1, batch_size=100, percentile_sample_size=1000
         )
         ana.empirical_prob(
-            exp=exp_wide, lnuc=1, batch_size=100, percentile_sample_size=1000
+            exp_wide, lnuc=1, batch_size=100, percentile_sample_size=1000
         )
 
         prob_narrow = exp_narrow.analysis["chr1"]["meth_prob"].to_numpy()
@@ -415,7 +415,7 @@ class TestEmpiricalProb:
 
         ana = MethPrintAnalysis()
         ana.empirical_prob(
-            exp=exp, lnuc=1, batch_size=100, percentile_sample_size=1000
+            exp, lnuc=1, batch_size=100, percentile_sample_size=1000
         )
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         # Positions 1 and 2 are fully covered by both control molecules
@@ -429,7 +429,7 @@ class TestEmpiricalProb:
         ana = MethPrintAnalysis()
         with pytest.raises(ValueError):
             ana.empirical_prob(
-                exp=exp, lnuc=2, batch_size=100, norm_by_strand=True
+                exp, lnuc=2, batch_size=100, norm_by_strand=True
             )
 
     def test_missing_positions_become_neutral_probability(self):
@@ -442,7 +442,7 @@ class TestEmpiricalProb:
         )
         ana = MethPrintAnalysis()
         ana.empirical_prob(
-            exp=exp, lnuc=1, batch_size=100, percentile_sample_size=1000
+            exp, lnuc=1, batch_size=100, percentile_sample_size=1000
         )
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         missing = [0, 3, 4, 6]
@@ -451,9 +451,9 @@ class TestEmpiricalProb:
     def test_lnuc_none_uses_cached_smooth_call(self):
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=3, exp=exp, nan_method="none", batch_size=100)
+        ana.smooth(exp, lwin=3, nan_method="none", batch_size=100)
         ana.empirical_prob(
-            exp=exp, lnuc=None, batch_size=100, percentile_sample_size=1000
+            exp, lnuc=None, batch_size=100, percentile_sample_size=1000
         )
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert prob.shape == (6, 10)
@@ -463,7 +463,7 @@ class TestEmpiricalProb:
         ana = MethPrintAnalysis()
         with pytest.raises(ValueError):
             ana.empirical_prob(
-                exp=exp, lnuc=None, batch_size=100, percentile_sample_size=1000
+                exp, lnuc=None, batch_size=100, percentile_sample_size=1000
             )
 
     def test_exp_accepted_positionally(self):
@@ -493,7 +493,7 @@ def _empirical_span_exp(**extra):
 class TestEmpiricalProbSpan:
     def _prob(self, exp, **kwargs):
         MethPrintAnalysis().empirical_prob(
-            exp=exp, lnuc=3, fill_edge=0.5, **kwargs
+            exp, lnuc=3, fill_edge=0.5, **kwargs
         )
         return exp.analysis["chr1"]["meth_prob"].to_numpy()[0]
 
@@ -535,7 +535,7 @@ class TestEmpiricalProbParams:
     def test_params_store_lnuc(self):
         exp = _make_experiment(nmol=6, nbp=10)
         MethPrintAnalysis().empirical_prob(
-            exp=exp, lnuc=3, batch_size=100, percentile_sample_size=1000
+            exp, lnuc=3, batch_size=100, percentile_sample_size=1000
         )
         params = exp.global_analysis["meth_prob_params"]
         assert params["lnuc"].iloc[0] == 3
@@ -544,7 +544,7 @@ class TestEmpiricalProbParams:
     def test_params_stored_under_prob_name(self):
         exp = _make_experiment(nmol=6, nbp=10)
         MethPrintAnalysis().empirical_prob(
-            exp=exp,
+            exp,
             lnuc=3,
             prob_name="emp",
             batch_size=100,
@@ -559,7 +559,7 @@ class TestEmpiricalProbParams:
             [{"lnuc": 147, "lbin": 30}]
         )
         MethPrintAnalysis().empirical_prob(
-            exp=exp, lnuc=3, batch_size=100, percentile_sample_size=1000
+            exp, lnuc=3, batch_size=100, percentile_sample_size=1000
         )
         params = exp.global_analysis["meth_prob_params"]
         assert params["lnuc"].iloc[0] == 3
@@ -571,7 +571,7 @@ class TestEmpiricalProbResmooth:
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
         ana.empirical_prob(
-            exp=exp,
+            exp,
             lnuc=3,
             fill_edge=0.5,
             batch_size=100,
@@ -583,10 +583,10 @@ class TestEmpiricalProbResmooth:
     def test_mismatched_lnuc_raises(self):
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=3, exp=exp, nan_method="none", batch_size=100)
+        ana.smooth(exp, lwin=3, nan_method="none", batch_size=100)
         with pytest.raises(ValueError):
             ana.empirical_prob(
-                exp=exp, lnuc=5, batch_size=100, percentile_sample_size=1000
+                exp, lnuc=5, batch_size=100, percentile_sample_size=1000
             )
 
     def test_reusing_smooth_not_run_with_nan_method_none_raises(self):
@@ -595,18 +595,18 @@ class TestEmpiricalProbResmooth:
         # caught as a mismatch.
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=3, exp=exp, batch_size=100)
+        ana.smooth(exp, lwin=3, batch_size=100)
         with pytest.raises(ValueError):
             ana.empirical_prob(
-                exp=exp, lnuc=3, batch_size=100, percentile_sample_size=1000
+                exp, lnuc=3, batch_size=100, percentile_sample_size=1000
             )
 
     def test_resmooth_recomputes_and_updates_params(self):
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=3, exp=exp, nan_method="none", batch_size=100)
+        ana.smooth(exp, lwin=3, nan_method="none", batch_size=100)
         ana.empirical_prob(
-            exp=exp,
+            exp,
             lnuc=5,
             resmooth=True,
             batch_size=100,
@@ -617,25 +617,25 @@ class TestEmpiricalProbResmooth:
     def test_old_lnuc_smoothing_params_are_read(self):
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=3, exp=exp, nan_method="none", batch_size=100)
+        ana.smooth(exp, lwin=3, nan_method="none", batch_size=100)
         params = exp.global_analysis["smoothed_params"]
         exp.global_analysis["smoothed_params"] = params.rename(
             columns={"lwin": "lnuc"}
         )
         ana.empirical_prob(
-            exp=exp, batch_size=100, percentile_sample_size=1000
+            exp, batch_size=100, percentile_sample_size=1000
         )
         with pytest.raises(ValueError, match="lwin"):
             ana.empirical_prob(
-                exp=exp, lnuc=4, batch_size=100, percentile_sample_size=1000
+                exp, lnuc=4, batch_size=100, percentile_sample_size=1000
             )
 
     def test_reuse_smooth_called_with_nan_method_none(self):
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=3, exp=exp, nan_method="none", batch_size=100)
+        ana.smooth(exp, lwin=3, nan_method="none", batch_size=100)
         ana.empirical_prob(
-            exp=exp, batch_size=100, percentile_sample_size=1000
+            exp, batch_size=100, percentile_sample_size=1000
         )
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert prob.shape == (6, 10)
@@ -647,10 +647,10 @@ class TestEmpiricalProbResmooth:
         exp.subsets["chr1"]["test_kept"] = [True, False, True, True]
         ana = MethPrintAnalysis()
         ana.smooth(
-            lwin=2, exp=exp, nan_method="none", batch_size=100
+            exp, lwin=2, nan_method="none", batch_size=100
         )  # no subset
         ana.empirical_prob(
-            exp=exp,
+            exp,
             lnuc=2,
             batch_size=100,
             percentile_sample_size=1000,
@@ -665,7 +665,7 @@ class TestSubsetName:
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
         exp.subsets["chr1"]["test_kept"] = [True, False, True, False]
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=2, exp=exp, batch_size=100, subset="kept")
+        ana.smooth(exp, lwin=2, batch_size=100, subset="kept")
         arr = exp.analysis["chr1"]["test_smoothed"].to_numpy()
         assert np.isnan(arr[1]).all()
         assert np.isnan(arr[3]).all()
@@ -676,7 +676,7 @@ class TestSubsetName:
         exp = _make_experiment(nmol=4, nbp=6, with_controls=False)
         exp.subsets["chr1"]["test_kept"] = [True, False, True, False]
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=2, exp=exp, batch_size=100)
+        ana.smooth(exp, lwin=2, batch_size=100)
         arr = exp.analysis["chr1"]["test_smoothed"].to_numpy()
         assert not np.isnan(arr[1]).all()
 
@@ -685,7 +685,7 @@ class TestSubsetName:
         ana = MethPrintAnalysis()
         with pytest.raises(KeyError):
             ana.smooth(
-                lwin=2, exp=exp, batch_size=100, subset="nonexistent"
+                exp, lwin=2, batch_size=100, subset="nonexistent"
             )
 
     def test_meth_prob_subsets_test_output(self):
@@ -693,7 +693,7 @@ class TestSubsetName:
         exp.subsets["chr1"]["test_kept"] = [True, False, True, False]
         ana = MethPrintAnalysis()
         ana.empirical_prob(
-            exp=exp,
+            exp,
             lnuc=2,
             batch_size=100,
             percentile_sample_size=1000,
@@ -713,13 +713,13 @@ class TestSubsetName:
         exp.subsets["chr1"]["test_kept"] = [True, False, True, True]
         ana = MethPrintAnalysis()
         ana.smooth(
-            lwin=2, exp=exp, nan_method="none", batch_size=100
+            exp, lwin=2, nan_method="none", batch_size=100
         )  # no subset
         smoothed_before = exp.analysis["chr1"]["test_smoothed"].to_numpy()
         assert not np.isnan(smoothed_before[1]).all()
 
         ana.empirical_prob(
-            exp=exp,
+            exp,
             lnuc=2,
             batch_size=100,
             percentile_sample_size=1000,
@@ -800,14 +800,14 @@ class TestSubsetName:
 
         ana = MethPrintAnalysis()
         ana.empirical_prob(
-            exp=exp_subset,
+            exp_subset,
             lnuc=1,
             batch_size=100,
             percentile_sample_size=1000,
             subset="kept",
         )
         ana.empirical_prob(
-            exp=exp_reference,
+            exp_reference,
             lnuc=1,
             batch_size=100,
             percentile_sample_size=1000,
@@ -822,9 +822,9 @@ class TestSaveLoadRoundTrip:
     def test_h5array_analysis_round_trips(self, tmp_path):
         exp = _make_experiment(nmol=5, nbp=8)
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=2, exp=exp, nan_method="none", batch_size=2)
+        ana.smooth(exp, lwin=2, nan_method="none", batch_size=2)
         ana.empirical_prob(
-            exp=exp, lnuc=2, batch_size=2, percentile_sample_size=1000
+            exp, lnuc=2, batch_size=2, percentile_sample_size=1000
         )
 
         expected = exp.analysis["chr1"]["meth_prob"].to_numpy()
@@ -839,7 +839,7 @@ class TestSaveLoadRoundTrip:
     def test_resave_to_backing_file_keeps_h5array(self, tmp_path):
         exp = _make_experiment(nmol=3, nbp=4)
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=2, exp=exp, batch_size=2)
+        ana.smooth(exp, lwin=2, batch_size=2)
 
         out_file = tmp_path / "experiment.h5"
         exp.save(out_file)
@@ -869,7 +869,7 @@ class TestSortByLinkage:
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
 
-        link_mats = ana.sort_by_linkage(exp=exp, batch_size=2)
+        link_mats = ana.sort_by_linkage(exp, batch_size=2)
         dense = exp.to_dense("chr1", which="test").to_numpy()
         _, want = utils.compute_linkage(dense)
         np.testing.assert_allclose(link_mats["chr1"], want)
@@ -878,9 +878,9 @@ class TestSortByLinkage:
     def test_default_sorts_raw_even_after_smoothing(self):
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=2, exp=exp, batch_size=2, fill_edge="mean")
+        ana.smooth(exp, lwin=2, batch_size=2, fill_edge="mean")
 
-        ana.sort_by_linkage(exp=exp, batch_size=2)
+        ana.sort_by_linkage(exp, batch_size=2)
         assert "test_linkage" in exp.analysis["chr1"]
         assert "test_smoothed_linkage" not in exp.analysis["chr1"]
 
@@ -893,30 +893,30 @@ class TestSortByLinkage:
     def test_stores_only_the_linkage(self):
         exp = _make_experiment(nmol=5, nbp=8)
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=2, exp=exp, batch_size=2, fill_edge="mean")
+        ana.smooth(exp, lwin=2, batch_size=2, fill_edge="mean")
         before = set(exp.analysis["chr1"])
 
-        ana.sort_by_linkage(exp=exp, data_name="test_smoothed", batch_size=2)
+        ana.sort_by_linkage(exp, data_name="test_smoothed", batch_size=2)
         assert set(exp.analysis["chr1"]) - before == {"test_smoothed_linkage"}
 
     def test_handles_unfilled_smoothing_edge_nan(self):
         exp = _make_experiment(nmol=5, nbp=8)
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=3, exp=exp, batch_size=2)
+        ana.smooth(exp, lwin=3, batch_size=2)
 
-        ana.sort_by_linkage(exp=exp, data_name="test_smoothed", batch_size=2)
+        ana.sort_by_linkage(exp, data_name="test_smoothed", batch_size=2)
         assert "test_smoothed_linkage" in exp.analysis["chr1"]
 
     def test_meth_prob_data_name_works(self):
         exp = _make_experiment(nmol=5, nbp=8)
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=2, exp=exp, nan_method="none", batch_size=2)
+        ana.smooth(exp, lwin=2, nan_method="none", batch_size=2)
         ana.empirical_prob(
-            exp=exp, lnuc=2, batch_size=2, percentile_sample_size=1000
+            exp, lnuc=2, batch_size=2, percentile_sample_size=1000
         )
 
         link_mats = ana.sort_by_linkage(
-            exp=exp, data_name="meth_prob", batch_size=2
+            exp, data_name="meth_prob", batch_size=2
         )
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         _, want = utils.compute_linkage(prob)
@@ -927,24 +927,24 @@ class TestSortByLinkage:
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
 
-        ana.sort_by_linkage(exp=exp, which="meth", batch_size=2)
+        ana.sort_by_linkage(exp, which="meth", batch_size=2)
         assert "meth_linkage" in exp.analysis["chr1"]
 
     def test_invalid_which_raises(self):
         exp = _make_experiment(nmol=5, nbp=8)
         with pytest.raises(ValueError, match="which must be one of"):
-            MethPrintAnalysis().sort_by_linkage(exp=exp, which="ctrl")
+            MethPrintAnalysis().sort_by_linkage(exp, which="ctrl")
 
     def test_control_data_name_with_subset(self):
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=2, exp=exp, batch_size=2, fill_edge="mean")
+        ana.smooth(exp, lwin=2, batch_size=2, fill_edge="mean")
         keep = np.array([i not in (1, 3) for i in range(6)])
         exp.subsets["chr1"]["meth_drop"] = keep
         stored = exp.analysis["chr1"]["meth_smoothed"].to_numpy().copy()
 
         link_mats = ana.sort_by_linkage(
-            exp=exp,
+            exp,
             data_name="meth_smoothed",
             which="meth",
             subset="drop",
@@ -963,30 +963,30 @@ class TestSortByLinkage:
         exp.subsets["chr1"]["test_drop"] = np.ones(6, dtype=bool)
         with pytest.raises(ValueError, match="one row per 'test' molecule"):
             ana.sort_by_linkage(
-                exp=exp, data_name="short", subset="drop", batch_size=2
+                exp, data_name="short", subset="drop", batch_size=2
             )
 
     def test_missing_non_default_data_name_raises_key_error(self):
         exp = _make_experiment(nmol=4, nbp=6)
         ana = MethPrintAnalysis()
         with pytest.raises(KeyError):
-            ana.sort_by_linkage(exp=exp, data_name="meth_prob")
+            ana.sort_by_linkage(exp, data_name="meth_prob")
 
     def test_custom_link_mat_name(self):
         exp = _make_experiment(nmol=4, nbp=6)
         ana = MethPrintAnalysis()
-        ana.sort_by_linkage(exp=exp, link_mat_name="custom", batch_size=2)
+        ana.sort_by_linkage(exp, link_mat_name="custom", batch_size=2)
         assert "custom" in exp.analysis["chr1"]
 
     def test_works_with_legacy_dataframe_source(self):
         exp = _make_experiment(nmol=5, nbp=6)
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=2, exp=exp, batch_size=2, fill_edge="mean")
+        ana.smooth(exp, lwin=2, batch_size=2, fill_edge="mean")
         smoothed = exp.analysis["chr1"]["test_smoothed"].to_numpy()
         exp.analysis["chr1"]["test_df"] = pd.DataFrame(smoothed)
 
         link_mats = ana.sort_by_linkage(
-            exp=exp, data_name="test_df", batch_size=2
+            exp, data_name="test_df", batch_size=2
         )
         _, want = utils.compute_linkage(smoothed)
         np.testing.assert_allclose(link_mats["chr1"], want)
@@ -998,11 +998,11 @@ class TestSortByLinkage:
         ana = MethPrintAnalysis()
 
         link_mats = ana.sort_by_linkage(
-            exp=exp, which="meth", subset="drop", batch_size=2
+            exp, which="meth", subset="drop", batch_size=2
         )
         assert np.isfinite(link_mats["chr1"]).all()
         link_mats = ana.sort_by_linkage(
-            exp=exp,
+            exp,
             which="meth",
             subset="drop",
             batch_size=2,
@@ -1014,23 +1014,23 @@ class TestSortByLinkage:
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
         with pytest.raises(KeyError):
-            ana.sort_by_linkage(exp=exp, subset="drop", batch_size=2)
+            ana.sort_by_linkage(exp, subset="drop", batch_size=2)
 
     def test_fill_nan_avoids_crash_on_all_nan_row(self):
         exp = _make_experiment(nmol=5, nbp=6)
         ana = MethPrintAnalysis()
-        ana.smooth(lwin=2, exp=exp, batch_size=2, fill_edge="mean")
+        ana.smooth(exp, lwin=2, batch_size=2, fill_edge="mean")
         smoothed = exp.analysis["chr1"]["test_smoothed"].to_numpy()
         smoothed[0, :] = np.nan
         exp.analysis["chr1"]["test_nan"] = pd.DataFrame(smoothed)
 
         link_mats = ana.sort_by_linkage(
-            exp=exp, data_name="test_nan", batch_size=2
+            exp, data_name="test_nan", batch_size=2
         )
         assert np.isfinite(link_mats["chr1"]).all()
 
         link_mats = ana.sort_by_linkage(
-            exp=exp, data_name="test_nan", batch_size=2, fill_nan="mean"
+            exp, data_name="test_nan", batch_size=2, fill_nan="mean"
         )
         assert np.isfinite(link_mats["chr1"]).all()
 
@@ -1063,7 +1063,7 @@ class TestSortByLinkage:
         )
         ana = MethPrintAnalysis()
 
-        link_mats = ana.sort_by_linkage(exp=exp, regions="chr1", batch_size=2)
+        link_mats = ana.sort_by_linkage(exp, regions="chr1", batch_size=2)
 
         assert "test_linkage" in exp.analysis["chr1"]
         assert "test_linkage" not in exp.analysis["chr2"]
@@ -1075,7 +1075,7 @@ class TestSortByLinkage:
         tmp_dir = Path(exp.resolve_tmp_dir())
         before = set(tmp_dir.glob("*.h5"))
 
-        ana.sort_by_linkage(exp=exp, which="meth", batch_size=2)
+        ana.sort_by_linkage(exp, which="meth", batch_size=2)
 
         assert set(tmp_dir.glob("*.h5")) == before
 
@@ -1085,7 +1085,7 @@ class TestSortByLinkage:
         tmp_dir = Path(exp.resolve_tmp_dir())
         before = set(tmp_dir.glob("*.h5"))
 
-        ana.sort_by_linkage(exp=exp, batch_size=2)
+        ana.sort_by_linkage(exp, batch_size=2)
 
         assert set(tmp_dir.glob("*.h5")) == before
 
@@ -1261,7 +1261,7 @@ class TestModelProb:
             with_controls=True, planted_edges=(30,), lnuc=30
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7)
+        ana.model_prob(exp, lnuc=30, batch_size=7)
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert prob.shape == (20, len(exp.raw["chr1"].refseq))
         planted = np.nanmean(prob[:, 30])
@@ -1284,7 +1284,7 @@ class TestModelProb:
             with_controls=True, planted_edges=(30,), lnuc=30, soft_q=True
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7)
+        ana.model_prob(exp, lnuc=30, batch_size=7)
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         planted = np.nanmean(prob[:, 30])
         background = np.nanmean(prob[:, 0])
@@ -1298,7 +1298,7 @@ class TestModelProb:
             lnuc=30,
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=17)
+        ana.model_prob(exp, lnuc=30, batch_size=17)
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         planted = np.nanmean(prob[:, 30])
         background = np.nanmean(prob[:, 0])
@@ -1320,7 +1320,7 @@ class TestModelProb:
         exp.subsets["chr1"]["unmeth_drop"] = keep_ctrl
 
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7, subset="drop")
+        ana.model_prob(exp, lnuc=30, batch_size=7, subset="drop")
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert np.isnan(prob[1]).all()
         assert np.isnan(prob[3]).all()
@@ -1332,7 +1332,7 @@ class TestModelProb:
         )
         ana = MethPrintAnalysis()
         with pytest.raises(KeyError):
-            ana.model_prob(exp=exp, lnuc=30, subset="nonexistent")
+            ana.model_prob(exp, lnuc=30, subset="nonexistent")
 
     def test_closes_transient_scratch_files(self):
         # with_controls=False also exercises the no-control EM
@@ -1350,7 +1350,7 @@ class TestModelProb:
         tmp_dir = Path(exp.resolve_tmp_dir())
         before = set(tmp_dir.glob("*.h5"))
 
-        ana.model_prob(exp=exp, lnuc=30, batch_size=17)
+        ana.model_prob(exp, lnuc=30, batch_size=17)
 
         # Only the persisted meth_prob output (one H5Array per
         # region) should remain.
@@ -1376,7 +1376,7 @@ class TestModelProb:
         with pytest.raises(ValueError) as excinfo:
             # lbin longer than the fiber -> _streamed_window_count raises
             # "too few windows" after streaming its batches.
-            ana.model_prob(exp=exp, lnuc=30, lbin=10**9, batch_size=17)
+            ana.model_prob(exp, lnuc=30, lbin=10**9, batch_size=17)
 
         assert set(tmp_dir.glob("*.h5")) == before
         del excinfo
@@ -1385,14 +1385,14 @@ class TestModelProb:
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
         with pytest.raises(ValueError):
-            ana.model_prob(exp=exp)
+            ana.model_prob(exp)
 
     def test_fill_edge_default_is_nan_on_trailing_positions(self):
         exp = _make_footprint_experiment(
             with_controls=True, nmol=10, meth_nmol=10, unmeth_nmol=10, lnuc=30
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=5)
+        ana.model_prob(exp, lnuc=30, batch_size=5)
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         nbp = prob.shape[1]
         assert np.isnan(prob[:, nbp - 30 + 1 :]).all()
@@ -1403,7 +1403,7 @@ class TestModelProb:
             with_controls=True, nmol=10, meth_nmol=10, unmeth_nmol=10, lnuc=30
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=5, fill_edge=0.25)
+        ana.model_prob(exp, lnuc=30, batch_size=5, fill_edge=0.25)
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         nbp = prob.shape[1]
         np.testing.assert_allclose(prob[:, nbp - 30 + 1 :], 0.25)
@@ -1413,7 +1413,7 @@ class TestModelProb:
             with_controls=True, nmol=10, meth_nmol=10, unmeth_nmol=10, lnuc=30
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=5)
+        ana.model_prob(exp, lnuc=30, batch_size=5)
         assert "meth_prob" in exp.analysis["chr1"]
 
 
@@ -1428,7 +1428,7 @@ class TestModelProbEta:
             with_controls=True, planted_edges=(30,), lnuc=30
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7)
+        ana.model_prob(exp, lnuc=30, batch_size=7)
         eta = _eta_from(exp)
         assert set(eta) == {"A", "GCH", "HCG", "GCG"}
         assert all(v > 0 for v in eta.values())
@@ -1445,7 +1445,7 @@ class TestModelProbEta:
             corr_lag=1,
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7)
+        ana.model_prob(exp, lnuc=30, batch_size=7)
         eta = _eta_from(exp)
         assert eta["A"] < 0.8
         assert eta["GCH"] > 0.8
@@ -1462,7 +1462,7 @@ class TestModelProbEta:
             corr_lag=1,
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7)
+        ana.model_prob(exp, lnuc=30, batch_size=7)
         assert _eta_from(exp)["A"] > 0.8
 
     def test_no_controls_falls_back_to_test_data(self):
@@ -1478,7 +1478,7 @@ class TestModelProbEta:
             corr_lag=1,
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=17)
+        ana.model_prob(exp, lnuc=30, batch_size=17)
         assert _eta_from(exp)["A"] < 0.8
 
     def test_float_override_applies_uniformly(self):
@@ -1486,7 +1486,7 @@ class TestModelProbEta:
             with_controls=True, planted_edges=(30,), lnuc=30
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7, eta=0.5)
+        ana.model_prob(exp, lnuc=30, batch_size=7, eta=0.5)
         assert _eta_from(exp) == {"A": 0.5, "GCH": 0.5, "HCG": 0.5, "GCG": 0.5}
 
     def test_dict_override_partial_leaves_rest_auto(self):
@@ -1494,7 +1494,7 @@ class TestModelProbEta:
             with_controls=True, planted_edges=(30,), lnuc=30
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7, eta={"A": 0.5})
+        ana.model_prob(exp, lnuc=30, batch_size=7, eta={"A": 0.5})
         eta = _eta_from(exp)
         assert eta["A"] == 0.5
         assert eta["GCH"] != 0.5
@@ -1505,7 +1505,7 @@ class TestModelProbEta:
         )
         ana = MethPrintAnalysis()
         with pytest.raises(ValueError):
-            ana.model_prob(exp=exp, lnuc=30, batch_size=7, eta={"bogus": 0.5})
+            ana.model_prob(exp, lnuc=30, batch_size=7, eta={"bogus": 0.5})
 
     def test_eta_max_lag_changes_estimate(self):
         from catella.experiment.preprocessing import A
@@ -1528,11 +1528,11 @@ class TestModelProbEta:
         )
         ana_short = MethPrintAnalysis()
         ana_short.model_prob(
-            exp=exp_short, lnuc=30, batch_size=7, eta_max_lag=1
+            exp_short, lnuc=30, batch_size=7, eta_max_lag=1
         )
         ana_long = MethPrintAnalysis()
         ana_long.model_prob(
-            exp=exp_long, lnuc=30, batch_size=7, eta_max_lag=10
+            exp_long, lnuc=30, batch_size=7, eta_max_lag=10
         )
         assert _eta_from(exp_short)["A"] != pytest.approx(
             _eta_from(exp_long)["A"], rel=1e-6
@@ -1545,7 +1545,7 @@ class TestModelProbStoreRho:
             with_controls=True, planted_edges=(30,), lnuc=30
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7)
+        ana.model_prob(exp, lnuc=30, batch_size=7)
         assert "meth_prob_rho" not in exp.global_analysis
 
     def test_stores_rho_for_auto_estimated_channels(self):
@@ -1554,7 +1554,7 @@ class TestModelProbStoreRho:
         )
         ana = MethPrintAnalysis()
         ana.model_prob(
-            exp=exp, lnuc=30, batch_size=7, eta_max_lag=5, store_rho=True
+            exp, lnuc=30, batch_size=7, eta_max_lag=5, store_rho=True
         )
         rho = exp.global_analysis["meth_prob_rho"]
         assert list(rho["lag"]) == [1, 2, 3, 4, 5]
@@ -1573,7 +1573,7 @@ class TestModelProbStoreRho:
         )
         ana = MethPrintAnalysis()
         ana.model_prob(
-            exp=exp, lnuc=30, batch_size=7, eta_max_lag=5, store_rho=True
+            exp, lnuc=30, batch_size=7, eta_max_lag=5, store_rho=True
         )
         rho = exp.global_analysis["meth_prob_rho"]
         expected = 1.0 / (1.0 + 2.0 * rho["rho_A"].sum())
@@ -1585,7 +1585,7 @@ class TestModelProbStoreRho:
         )
         ana = MethPrintAnalysis()
         ana.model_prob(
-            exp=exp, lnuc=30, batch_size=7, eta={"A": 0.5}, store_rho=True
+            exp, lnuc=30, batch_size=7, eta={"A": 0.5}, store_rho=True
         )
         rho = exp.global_analysis["meth_prob_rho"]
         assert "rho_A" not in rho.columns
@@ -1596,7 +1596,7 @@ class TestModelProbStoreRho:
             with_controls=True, planted_edges=(30,), lnuc=30
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7, eta=0.5, store_rho=True)
+        ana.model_prob(exp, lnuc=30, batch_size=7, eta=0.5, store_rho=True)
         assert "meth_prob_rho" not in exp.global_analysis
 
 
@@ -1656,7 +1656,7 @@ class TestModelProbWrap:
         exp = MethPrintExperiment._create(_raw_data={"chr1": raw}, _wrap=True)
 
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=10, rho_leak=0.1, batch_size=4)
+        ana.model_prob(exp, lnuc=10, rho_leak=0.1, batch_size=4)
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert prob.shape == (nmol, nbp)
 
@@ -1701,7 +1701,7 @@ class TestModelProbWrap:
         )
         exp = MethPrintExperiment._create(_raw_data={"chr1": raw}, _wrap=True)
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=10, rho_leak=0.1)
+        ana.model_prob(exp, lnuc=10, rho_leak=0.1)
         assert not any(issubclass(w.category, UserWarning) for w in recwarn)
 
     def test_small_disagreement_ignored_in_output(self):
@@ -1783,9 +1783,9 @@ class TestModelProbWrap:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             exp_low = make_exp(0.01)
-            ana.model_prob(exp=exp_low, lnuc=10, rho_leak=0.1)
+            ana.model_prob(exp_low, lnuc=10, rho_leak=0.1)
             exp_high = make_exp(0.99)
-            ana.model_prob(exp=exp_high, lnuc=10, rho_leak=0.1)
+            ana.model_prob(exp_high, lnuc=10, rho_leak=0.1)
         prob_low = exp_low.analysis["chr1"]["meth_prob"].to_numpy()
         prob_high = exp_high.analysis["chr1"]["meth_prob"].to_numpy()
         np.testing.assert_allclose(prob_low, prob_high)
@@ -1834,7 +1834,7 @@ class TestModelProbWrap:
         exp = MethPrintExperiment._create(_raw_data={"chr1": raw}, _wrap=True)
         ana = MethPrintAnalysis()
         with pytest.warns(UserWarning):
-            ana.model_prob(exp=exp, lnuc=10, rho_leak=0.1)
+            ana.model_prob(exp, lnuc=10, rho_leak=0.1)
 
 
 class TestModelProbStrand:
@@ -1851,7 +1851,7 @@ class TestModelProbStrand:
         )
         ana = MethPrintAnalysis()
         with pytest.raises(ValueError):
-            ana.model_prob(exp=exp, lnuc=30, norm_by_strand=True)
+            ana.model_prob(exp, lnuc=30, norm_by_strand=True)
 
     def test_rejects_unmapped_strand_no_controls(self):
         exp = _make_footprint_experiment(
@@ -1859,7 +1859,7 @@ class TestModelProbStrand:
         )
         ana = MethPrintAnalysis()
         with pytest.raises(ValueError):
-            ana.model_prob(exp=exp, lnuc=30, norm_by_strand=True)
+            ana.model_prob(exp, lnuc=30, norm_by_strand=True)
 
     @pytest.mark.parametrize("norm_by_strand", [False, True])
     def test_batching_matches_single_batch(self, norm_by_strand):
@@ -1871,10 +1871,10 @@ class TestModelProbStrand:
         )
         ana = MethPrintAnalysis()
         ana.model_prob(
-            exp=exp_a, lnuc=30, batch_size=1000, norm_by_strand=norm_by_strand
+            exp_a, lnuc=30, batch_size=1000, norm_by_strand=norm_by_strand
         )
         ana.model_prob(
-            exp=exp_b, lnuc=30, batch_size=3, norm_by_strand=norm_by_strand
+            exp_b, lnuc=30, batch_size=3, norm_by_strand=norm_by_strand
         )
         a = exp_a.analysis["chr1"]["meth_prob"].to_numpy()
         b = exp_b.analysis["chr1"]["meth_prob"].to_numpy()
@@ -1902,10 +1902,10 @@ class TestModelProbStrand:
         )
         ana = MethPrintAnalysis()
         ana.model_prob(
-            exp=exp_pooled, lnuc=30, batch_size=7, norm_by_strand=False
+            exp_pooled, lnuc=30, batch_size=7, norm_by_strand=False
         )
         ana.model_prob(
-            exp=exp_split, lnuc=30, batch_size=7, norm_by_strand=True
+            exp_split, lnuc=30, batch_size=7, norm_by_strand=True
         )
 
         neg = np.array([self._strand_of(m) for m in range(40)]) == "-"
@@ -1926,7 +1926,7 @@ class TestModelProbStrand:
             strand_of=self._strand_of,
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=17, norm_by_strand=True)
+        ana.model_prob(exp, lnuc=30, batch_size=17, norm_by_strand=True)
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         planted = np.nanmean(prob[:, 30])
         background = np.nanmean(prob[:, 0])
@@ -1940,9 +1940,9 @@ class TestModelProbStrand:
             with_controls=True, nmol=40, strand_of=self._strand_of, seed=1
         )
         ana_a = MethPrintAnalysis()
-        ana_a.model_prob(exp=exp_a, lnuc=30, norm_by_strand=False)
+        ana_a.model_prob(exp_a, lnuc=30, norm_by_strand=False)
         ana_b = MethPrintAnalysis()
-        ana_b.model_prob(exp=exp_b, lnuc=30, norm_by_strand=True)
+        ana_b.model_prob(exp_b, lnuc=30, norm_by_strand=True)
         eta_a, eta_b = _eta_from(exp_a), _eta_from(exp_b)
         for channel in ("A", "GCH", "HCG", "GCG"):
             assert eta_b[channel] == pytest.approx(eta_a[channel], rel=0.1)
@@ -1954,7 +1954,7 @@ class TestModelProbEtaTable:
             with_controls=True, planted_edges=(30,), lnuc=30
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7)
+        ana.model_prob(exp, lnuc=30, batch_size=7)
         assert "meth_prob_eta" in exp.global_analysis
         eta_row = exp.global_analysis["meth_prob_eta"].iloc[0]
         for ch in ("A", "GCH", "HCG", "GCG"):
@@ -1974,7 +1974,7 @@ class TestModelProbCalib:
             lnuc=30,
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=17)
+        ana.model_prob(exp, lnuc=30, batch_size=17)
         calib = exp.global_analysis["meth_prob_calib"]
         assert len(calib) == 1
         row = calib.iloc[0]
@@ -1998,7 +1998,7 @@ class TestModelProbCalib:
             with_controls=True, planted_edges=(30,), lnuc=30
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, rho_leak=0.1, batch_size=7)
+        ana.model_prob(exp, lnuc=30, rho_leak=0.1, batch_size=7)
         calib = exp.global_analysis["meth_prob_calib"]
         row = calib.iloc[0]
         assert row["has_controls"] == True
@@ -2019,7 +2019,7 @@ class TestModelProbCalib:
             lnuc=30,
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=17, max_iters=1)
+        ana.model_prob(exp, lnuc=30, batch_size=17, max_iters=1)
         calib = exp.global_analysis["meth_prob_calib"]
         assert calib.iloc[0]["iters"] <= 1
 
@@ -2033,7 +2033,7 @@ class TestModelProbCalib:
             strand_of=strand_of,
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=17, norm_by_strand=True)
+        ana.model_prob(exp, lnuc=30, batch_size=17, norm_by_strand=True)
         calib = exp.global_analysis["meth_prob_calib"]
         assert len(calib) == 2
         assert set(calib["strand"]) == {"+", "-"}
@@ -2045,7 +2045,7 @@ class TestModelProbCalib:
             with_controls=True, planted_edges=(30,), lnuc=30
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7, max_iters=50)
+        ana.model_prob(exp, lnuc=30, batch_size=7, max_iters=50)
         params = exp.global_analysis["meth_prob_params"]
         assert params.iloc[0]["max_iters"] == 50
         assert "iters" not in params.columns
@@ -2061,7 +2061,7 @@ class TestModelProbQThres:
             binarize_at=binarize_at,
         )
         MethPrintAnalysis().model_prob(
-            exp=exp, lnuc=30, batch_size=7, **kwargs
+            exp, lnuc=30, batch_size=7, **kwargs
         )
         return exp
 
@@ -2124,7 +2124,7 @@ class TestModelProbLbin:
         exp = _make_footprint_experiment(
             with_controls=True, planted_edges=(30,), lnuc=30
         )
-        MethPrintAnalysis().model_prob(exp=exp, lnuc=30, lbin=12, batch_size=7)
+        MethPrintAnalysis().model_prob(exp, lnuc=30, lbin=12, batch_size=7)
         assert exp.global_analysis["meth_prob_params"]["lbin"].iloc[0] == 12
 
     def test_lbin_changes_no_controls_fit(self):
@@ -2137,7 +2137,7 @@ class TestModelProbLbin:
         ana = MethPrintAnalysis()
         for name, lbin in (("a", 15), ("b", 60)):
             ana.model_prob(
-                exp=exp,
+                exp,
                 prob_name=name,
                 lnuc=30,
                 lbin=lbin,
@@ -2154,7 +2154,7 @@ class TestModelProbLbin:
         ana = MethPrintAnalysis()
         for name, lbin in (("a", 10), ("b", 60)):
             ana.model_prob(
-                exp=exp,
+                exp,
                 prob_name=name,
                 lnuc=30,
                 lbin=lbin,
@@ -2171,13 +2171,13 @@ class TestModelProbLbin:
             with_controls=False, planted_edges=(30,), lnuc=30
         )
         with pytest.raises(ValueError, match="lbin"):
-            MethPrintAnalysis().model_prob(exp=exp, lnuc=30, lbin=0)
+            MethPrintAnalysis().model_prob(exp, lnuc=30, lbin=0)
 
 
 class TestModelProbChannelSelection:
     def test_calib_and_params_record_channel_selection(self):
         exp = _make_footprint_experiment(with_controls=True, nmol=200)
-        MethPrintAnalysis().model_prob(exp=exp, lnuc=30, batch_size=50)
+        MethPrintAnalysis().model_prob(exp, lnuc=30, batch_size=50)
         row = exp.global_analysis["meth_prob_calib"].iloc[0]
         params = exp.global_analysis["meth_prob_params"].iloc[0]
         assert params["min_rel_contrast"] == 0.2
@@ -2193,7 +2193,7 @@ class TestModelProbChannelSelection:
                 planted_edges=(30, 120, 200),
             )
             MethPrintAnalysis().model_prob(
-                exp=exp, lnuc=30, min_rel_contrast=1.0, batch_size=50
+                exp, lnuc=30, min_rel_contrast=1.0, batch_size=50
             )
             theta = exp.analysis["chr1"]["meth_prob_theta"]
             assert not theta["informative"].any()
@@ -2204,13 +2204,13 @@ class TestModelProbChannelSelection:
     def test_invalid_threshold_raises(self, kwargs):
         exp = _make_footprint_experiment(with_controls=True)
         with pytest.raises(ValueError, match="must be in"):
-            MethPrintAnalysis().model_prob(exp=exp, lnuc=30, **kwargs)
+            MethPrintAnalysis().model_prob(exp, lnuc=30, **kwargs)
 
 
 class TestModelProbFitNu:
     def test_default_fits_nu_per_control_and_channel(self):
         exp = _make_footprint_experiment(with_controls=True, nmol=200)
-        MethPrintAnalysis().model_prob(exp=exp, lnuc=30, batch_size=50)
+        MethPrintAnalysis().model_prob(exp, lnuc=30, batch_size=50)
         row = exp.global_analysis["meth_prob_calib"].iloc[0]
         params = exp.global_analysis["meth_prob_params"].iloc[0]
         assert np.isnan(params["nu"])
@@ -2221,7 +2221,7 @@ class TestModelProbFitNu:
 
     def test_float_nu_skips_fit(self):
         exp = _make_footprint_experiment(with_controls=True, nmol=200)
-        MethPrintAnalysis().model_prob(exp=exp, lnuc=30, nu=10.0)
+        MethPrintAnalysis().model_prob(exp, lnuc=30, nu=10.0)
         calib = exp.global_analysis["meth_prob_calib"]
         assert not any(c.startswith("nu_") for c in calib.columns)
         assert 0 < calib["mean_rate_meth_A"].iloc[0] < 1
@@ -2230,7 +2230,7 @@ class TestModelProbFitNu:
     def test_negative_nu_raises(self):
         exp = _make_footprint_experiment(with_controls=True)
         with pytest.raises(ValueError, match="nu"):
-            MethPrintAnalysis().model_prob(exp=exp, lnuc=30, nu=-1.0)
+            MethPrintAnalysis().model_prob(exp, lnuc=30, nu=-1.0)
 
 
 class TestModelProbFitTau:
@@ -2244,7 +2244,7 @@ class TestModelProbFitTau:
 
     def test_default_fits_tau_with_kappa_one(self):
         exp = self._exp()
-        MethPrintAnalysis().model_prob(exp=exp, lnuc=30, batch_size=50)
+        MethPrintAnalysis().model_prob(exp, lnuc=30, batch_size=50)
         row = exp.global_analysis["meth_prob_calib"].iloc[0]
         params = exp.global_analysis["meth_prob_params"].iloc[0]
         assert np.isnan(params["rho_leak"])
@@ -2257,7 +2257,7 @@ class TestModelProbFitTau:
     def test_float_rho_leak_skips_fit(self):
         exp = self._exp()
         MethPrintAnalysis().model_prob(
-            exp=exp, lnuc=30, rho_leak=0.1, batch_size=50
+            exp, lnuc=30, rho_leak=0.1, batch_size=50
         )
         calib = exp.global_analysis["meth_prob_calib"]
         assert not any(c.startswith("tau_") for c in calib.columns)
@@ -2269,7 +2269,7 @@ class TestModelProbMtase:
             with_controls=True, planted_edges=(30,), lnuc=30, mtase=["A"]
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7)
+        ana.model_prob(exp, lnuc=30, batch_size=7)
         calib = exp.global_analysis["meth_prob_calib"]
         frac_cols = [
             c for c in calib.columns if c.startswith("frac_informative_")
@@ -2283,7 +2283,7 @@ class TestModelProbMtase:
             with_controls=True, planted_edges=(30,), lnuc=30, mtase=["CG"]
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7)
+        ana.model_prob(exp, lnuc=30, batch_size=7)
         eta_row = exp.global_analysis["meth_prob_eta"].iloc[0]
         assert set(eta_row.index) == {"eta_HCG", "eta_GCG"}
         calib = exp.global_analysis["meth_prob_calib"]
@@ -2301,7 +2301,7 @@ class TestModelProbMtase:
             mtase=["A"],
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=17)
+        ana.model_prob(exp, lnuc=30, batch_size=17)
         calib = exp.global_analysis["meth_prob_calib"]
         assert "theta_prot_A" in calib.columns
         assert "theta_acc_A" in calib.columns
@@ -2391,7 +2391,7 @@ class TestModelProbChannels:
             with_controls=True, planted_edges=(30,), lnuc=30, mtase=mtase
         )
         MethPrintAnalysis().model_prob(
-            exp=exp, lnuc=30, batch_size=7, **kwargs
+            exp, lnuc=30, batch_size=7, **kwargs
         )
         return exp
 
@@ -2484,7 +2484,7 @@ class TestModelProbTheta:
             lnuc=30,
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=17)
+        ana.model_prob(exp, lnuc=30, batch_size=17)
         theta = exp.analysis["chr1"]["meth_prob_theta"]
         nbp = len(exp.raw["chr1"].refseq)
         assert len(theta) == nbp
@@ -2501,7 +2501,7 @@ class TestModelProbTheta:
             with_controls=True, planted_edges=(30,), lnuc=30
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7)
+        ana.model_prob(exp, lnuc=30, batch_size=7)
         theta = exp.analysis["chr1"]["meth_prob_theta"]
         nbp = len(exp.raw["chr1"].refseq)
         assert len(theta) == nbp
@@ -2528,7 +2528,7 @@ class TestModelProbTheta:
             strand_of=strand_of,
         )
         ana = MethPrintAnalysis()
-        ana.model_prob(exp=exp, lnuc=30, batch_size=7, norm_by_strand=True)
+        ana.model_prob(exp, lnuc=30, batch_size=7, norm_by_strand=True)
         theta = exp.analysis["chr1"]["meth_prob_theta"]
         expected = {
             "pos",
@@ -2690,13 +2690,13 @@ class TestBothStrandMolecules:
     def test_model_prob_norm_by_strand_raises(self):
         with pytest.raises(ValueError, match="both strands"):
             MethPrintAnalysis().model_prob(
-                exp=self._make(), lnuc=30, norm_by_strand=True
+                self._make(), lnuc=30, norm_by_strand=True
             )
 
     def test_empirical_prob_norm_by_strand_raises(self):
         with pytest.raises(ValueError, match="both strands"):
             MethPrintAnalysis().empirical_prob(
-                exp=self._make(), lnuc=30, norm_by_strand=True
+                self._make(), lnuc=30, norm_by_strand=True
             )
 
 
@@ -2712,7 +2712,7 @@ class TestModelProbMissingCalls:
             strand_of=self._strand_of,
             **kwargs,
         )
-        MethPrintAnalysis().model_prob(exp=exp, lnuc=30, batch_size=7)
+        MethPrintAnalysis().model_prob(exp, lnuc=30, batch_size=7)
         seq = exp.raw["chr1"].refseq
         site = _reference_contexts(seq) != NONE
         theta = exp.analysis["chr1"]["meth_prob_theta"]["theta_acc"]
@@ -2737,7 +2737,7 @@ class TestModelProbMissingCalls:
             strand_of=self._strand_of,
             **kwargs,
         )
-        MethPrintAnalysis().model_prob(exp=exp, lnuc=30, batch_size=17)
+        MethPrintAnalysis().model_prob(exp, lnuc=30, batch_size=17)
         calib = exp.global_analysis["meth_prob_calib"]
         cols = [c for c in calib.columns if c.startswith("theta_acc_")]
         return calib[cols].to_numpy(dtype=float)
@@ -2765,7 +2765,7 @@ class TestModelProbMissingCalls:
             own_strand_only=True,
             **kwargs,
         )
-        MethPrintAnalysis().model_prob(exp=exp, lnuc=30, batch_size=11)
+        MethPrintAnalysis().model_prob(exp, lnuc=30, batch_size=11)
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         eta = exp.global_analysis["meth_prob_eta"].to_numpy(dtype=float)
         return prob, eta
@@ -2787,13 +2787,13 @@ class TestModelProbMissingCalls:
     def test_rejects_unknown_span(self):
         exp = _make_footprint_experiment(with_controls=True, lnuc=30)
         with pytest.raises(ValueError):
-            MethPrintAnalysis().model_prob(exp=exp, lnuc=30, span="bad")
+            MethPrintAnalysis().model_prob(exp, lnuc=30, span="bad")
 
     def test_calls_span_runs_and_records_span(self):
         exp = _make_footprint_experiment(
             with_controls=True, lnuc=30, own_strand_only=True
         )
-        MethPrintAnalysis().model_prob(exp=exp, lnuc=30, span="calls")
+        MethPrintAnalysis().model_prob(exp, lnuc=30, span="calls")
         params = exp.global_analysis["meth_prob_params"]
         assert params["span"].iloc[0] == "calls"
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
@@ -2821,7 +2821,7 @@ class TestModelProbMissingCalls:
     def test_read_span_without_extents_raises(self):
         with pytest.raises(ValueError, match="requires read extents"):
             MethPrintAnalysis().model_prob(
-                exp=self._footprint(), lnuc=30, span="read"
+                self._footprint(), lnuc=30, span="read"
             )
 
     def test_read_span_with_whole_fiber_extents_matches_full(self):
@@ -2830,8 +2830,8 @@ class TestModelProbMissingCalls:
 
         full = self._with_extents(self._footprint(), whole)
         read = self._with_extents(self._footprint(), whole)
-        MethPrintAnalysis().model_prob(exp=full, lnuc=30, span="full")
-        MethPrintAnalysis().model_prob(exp=read, lnuc=30, span="read")
+        MethPrintAnalysis().model_prob(full, lnuc=30, span="full")
+        MethPrintAnalysis().model_prob(read, lnuc=30, span="read")
         params = read.global_analysis["meth_prob_params"]
         assert params["span"].iloc[0] == "read"
         np.testing.assert_allclose(
@@ -2846,8 +2846,8 @@ class TestModelProbMissingCalls:
 
         full = self._with_extents(self._footprint(), half)
         read = self._with_extents(self._footprint(), half)
-        MethPrintAnalysis().model_prob(exp=full, lnuc=30, span="full")
-        MethPrintAnalysis().model_prob(exp=read, lnuc=30, span="read")
+        MethPrintAnalysis().model_prob(full, lnuc=30, span="full")
+        MethPrintAnalysis().model_prob(read, lnuc=30, span="read")
         p_full = full.analysis["chr1"]["meth_prob"].to_numpy()
         p_read = read.analysis["chr1"]["meth_prob"].to_numpy()
         assert not np.allclose(p_full, p_read, equal_nan=True)
@@ -2858,7 +2858,7 @@ class TestModelProbMissingCalls:
 
         exp = self._with_extents(self._footprint(), half)
         MethPrintAnalysis().model_prob(
-            exp=exp, lnuc=30, span="read", fill_edge=0.5
+            exp, lnuc=30, span="read", fill_edge=0.5
         )
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         mid = exp.raw["chr1"].nbp // 2
@@ -2888,7 +2888,7 @@ class TestModelProbMissingCalls:
 
     def test_window_inside_long_gap_is_nan(self):
         exp = self._with_test_gap((40, 100))
-        MethPrintAnalysis().model_prob(exp=exp, lnuc=30, fill_edge=0.5)
+        MethPrintAnalysis().model_prob(exp, lnuc=30, fill_edge=0.5)
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert np.isnan(prob[0, 40:71]).all()
         assert np.isfinite(prob[0, :40]).all()
@@ -2897,7 +2897,7 @@ class TestModelProbMissingCalls:
 
     def test_gap_shorter_than_window_leaves_no_nan(self):
         exp = self._with_test_gap((40, 60))
-        MethPrintAnalysis().model_prob(exp=exp, lnuc=30, fill_edge=0.5)
+        MethPrintAnalysis().model_prob(exp, lnuc=30, fill_edge=0.5)
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert np.isfinite(prob).all()
 
@@ -2933,7 +2933,7 @@ class TestModelProbMissingCalls:
 
         exp = self._with_test_data(edit)
         with pytest.warns(UserWarning, match="fraction of read sites"):
-            MethPrintAnalysis().model_prob(exp=exp, lnuc=30)
+            MethPrintAnalysis().model_prob(exp, lnuc=30)
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert np.isfinite(prob[0, : prob.shape[1] - 29]).all()
         assert np.nanmax(prob[0]) < 0.5
@@ -2941,7 +2941,7 @@ class TestModelProbMissingCalls:
     def test_molecule_without_rows_is_not_scored(self):
         exp = self._with_test_data(lambda df: df[df["mol_index"] != 0])
         with pytest.warns(UserWarning, match="fraction of read sites"):
-            MethPrintAnalysis().model_prob(exp=exp, lnuc=30)
+            MethPrintAnalysis().model_prob(exp, lnuc=30)
         prob = exp.analysis["chr1"]["meth_prob"].to_numpy()
         assert np.isnan(prob[0]).all()
         assert np.isfinite(prob[1, : prob.shape[1] - 29]).all()
@@ -2950,7 +2950,7 @@ class TestModelProbMissingCalls:
         exp = self._with_test_data(lambda df: df, nmol=20)
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            MethPrintAnalysis().model_prob(exp=exp, lnuc=30)
+            MethPrintAnalysis().model_prob(exp, lnuc=30)
         calib = exp.global_analysis["meth_prob_calib"].iloc[0]
         for source in ("test", "meth", "unmeth"):
             assert calib[f"call_frac_{source}_A"] == pytest.approx(1.0)
@@ -2961,7 +2961,7 @@ class TestModelProbMissingCalls:
             lambda df: df[rng.random(len(df)) > 0.2], nmol=20
         )
         with pytest.warns(UserWarning, match="fraction of read sites") as rec:
-            MethPrintAnalysis().model_prob(exp=exp, lnuc=30)
+            MethPrintAnalysis().model_prob(exp, lnuc=30)
         assert any("channel A " in str(w.message) for w in rec)
         calib = exp.global_analysis["meth_prob_calib"].iloc[0]
         assert calib["call_frac_test_A"] == pytest.approx(0.8, abs=0.03)
@@ -2977,7 +2977,7 @@ class TestModelProbMissingCalls:
         )
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            MethPrintAnalysis().model_prob(exp=exp, lnuc=30)
+            MethPrintAnalysis().model_prob(exp, lnuc=30)
 
 
 class TestWarnCallFracMismatch:

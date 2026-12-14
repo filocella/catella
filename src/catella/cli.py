@@ -403,7 +403,7 @@ def filter_dropout(
         )
     exp = MethPrintExperiment.load(source_file)
     catella.filter_dropout(
-        exp=exp,
+        exp,
         which=which,
         channels=channels,
         regions=regions,
@@ -493,7 +493,7 @@ def qc(
     """
     exp = MethPrintExperiment.load(source_file)
     df = catella.qc(
-        exp=exp,
+        exp,
         channels=channels,
         regions=regions,
         percentiles=percentiles,
@@ -580,7 +580,7 @@ def plot_dropout_ecdf(
     """
     exp = MethPrintExperiment.load(source_file)
     catella.plot_dropout_ecdf(
-        exp=exp,
+        exp,
         regions=regions,
         which=which,
         channels=channels,
@@ -658,7 +658,7 @@ def compute_empirical_prob(
     """
     exp = MethPrintExperiment.load(source_file)
     catella.compute_empirical_prob(
-        exp=exp,
+        exp,
         lnuc=lnuc,
         prob_name=prob_name,
         clip_low=clip_low,
@@ -795,7 +795,7 @@ def compute_model_prob(
     """
     exp = MethPrintExperiment.load(source_file)
     catella.compute_model_prob(
-        exp=exp,
+        exp,
         prob_name=prob_name,
         q_thres=q_thres,
         channels=channels,
@@ -980,7 +980,7 @@ def compute_occup(
     """
     dataset = SimDataset.load(dataset_file)
     catella.compute_occup(
-        dataset=dataset,
+        dataset,
         time=time,
         regions=regions,
         occup_name=occup_name,
@@ -1406,8 +1406,8 @@ def plot_occup(
         raise typer.BadParameter("--mols requires a single region")
     dataset = SimDataset.load(dataset_file)
     catella.plot_occup(
+        dataset,
         regions=regions,
-        dataset=dataset,
         time=time,
         out_file=out_file,
         occup_name=occup_name,
