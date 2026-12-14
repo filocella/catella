@@ -183,8 +183,8 @@ class TestPlot:
                 None,
                 exp=exp,
                 regions=list(REGIONS),
-                raw_which="test",
                 data_name=None,
+                which="test",
                 mols=None,
                 subset="kept",
                 link_mat=None,
@@ -196,7 +196,7 @@ class TestPlot:
             fig = plot.plot_meth_prob(
                 exp=exp,
                 regions=list(REGIONS),
-                raw_which="test",
+                which="test",
                 subset="kept",
                 coords=coords,
                 show=False,

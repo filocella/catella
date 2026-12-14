@@ -1200,7 +1200,7 @@ class TestPlotMeth:
         exp = _make_experiment(nmol=6, nbp=10, seed=3)
         out_file = tmp_path / "raw.png"
         catella.plot_meth(
-            exp=exp, regions="chr1", raw_which="test", out_file=out_file,
+            exp=exp, regions="chr1", which="test", out_file=out_file,
             show=False,
         )
         assert out_file.exists()
@@ -1261,7 +1261,7 @@ class TestPlotMeth:
         catella.plot_meth(
             exp=exp,
             regions=["chr1", "chr2"],
-            raw_which="test",
+            which="test",
             mols={"chr2": [0, 1]},
             show=False,
         )
@@ -1395,20 +1395,14 @@ class TestPlotMeth:
                 self._data(), exp=exp, regions="chr1", show=False
             )
 
-    def test_raw_which_and_data_name_raises(self):
+    def test_raw_without_data_name(self):
         exp = self._two_region_exp()
-        with pytest.raises(ValueError, match="exactly one of"):
-            catella.plot_meth(
-                exp=exp,
-                regions="chr1",
-                raw_which="test",
-                data_name="prob",
-                show=False,
-            )
+        catella.plot_meth(exp=exp, regions="chr1", show=False)
+        assert [im.get_array().shape for im in self._images()] == [(6, 10)]
 
     def test_mols_with_data_name_raises(self):
         exp = self._two_region_exp()
-        with pytest.raises(ValueError, match="requires 'raw_which'"):
+        with pytest.raises(ValueError, match="'mols' cannot be combined"):
             catella.plot_meth(
                 exp=exp, regions="chr1", data_name="prob", mols=[0],
                 show=False,
@@ -1442,11 +1436,11 @@ class TestPlotMeth:
         with pytest.raises(ValueError, match="emax"):
             catella.plot_meth(self._data(), emax=3.0, show=False)
 
-    def test_energy_with_raw_which_raises(self):
+    def test_energy_without_data_name_raises(self):
         exp = _make_experiment(nmol=6, nbp=10, seed=3)
-        with pytest.raises(ValueError, match="does not support raw_which"):
+        with pytest.raises(ValueError, match="'data_name'"):
             catella.plot_meth(
-                exp=exp, regions="chr1", raw_which="test", value="energy",
+                exp=exp, regions="chr1", which="test", value="energy",
                 show=False,
             )
 
@@ -1484,7 +1478,7 @@ def _tick_texts(ax):
 class TestPlotMethCoords:
     def _plot(self, exp, **kwargs):
         catella.plot_meth(
-            exp=exp, regions="reg", raw_which="test", show=False, **kwargs
+            exp=exp, regions="reg", which="test", show=False, **kwargs
         )
         fig = plt.gcf()
         fig.canvas.draw()
@@ -1555,7 +1549,7 @@ class TestPlotMethCoords:
         exp = _interval_exp(tmp_path, 0, length=1000, wrap=True)
         with pytest.raises(ValueError, match="is folded"):
             catella.plot_meth(
-                exp=exp, regions="chr1", raw_which="test", coords=True,
+                exp=exp, regions="chr1", which="test", coords=True,
                 show=False,
             )
 

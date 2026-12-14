@@ -1459,7 +1459,8 @@ def plot_meth(
     key: Annotated[
         str | None,
         typer.Option(
-            help="Analysis key to plot. Mutually exclusive with --raw-which"
+            help="Analysis key to plot; if omitted, the raw data of "
+            "--which is plotted"
         ),
     ] = None,
     value: Annotated[
@@ -1469,20 +1470,18 @@ def plot_meth(
             "logit(values) centered at zero (needs --key)"
         ),
     ] = "prob",
-    raw_which: Annotated[
+    which: Annotated[
         str | None,
         typer.Option(
-            help="Raw data source ('test', "
-            "'unmeth', or 'meth') to plot "
-            "directly via to_dense(). Mutually "
-            "exclusive with --key"
+            help="Source of the molecules ('test', 'unmeth', or 'meth'): "
+            "the raw data to plot, or the source the rows of --key "
+            "belong to; default 'test'"
         ),
     ] = None,
     subset: Annotated[
         str | None,
         typer.Option(
-            help="Subset name; leave out the molecules it drops (with "
-            "--key, the test subset is used)"
+            help="Subset name of --which; leave out the molecules it drops"
         ),
     ] = None,
     emax: Annotated[
@@ -1554,17 +1553,15 @@ def plot_meth(
     Plot a methylation heatmap, as probability or energy, for one or
     more regions.
     """
-    if (key is None) == (raw_which is None):
-        raise typer.BadParameter("specify exactly one of --key or --raw-which")
-    if value == "energy" and raw_which is not None:
+    if value == "energy" and key is None:
         raise typer.BadParameter("--value energy requires --key")
     exp = MethPrintExperiment.load(exp_file)
     catella.plot_meth(
         value=value,
         exp=exp,
         regions=regions,
-        raw_which=raw_which,
         data_name=key,
+        which=which,
         subset=subset,
         emax=emax,
         max_rows=max_rows,

@@ -50,8 +50,8 @@ def _sources(exp, **kwargs):
     args = {
         "exp": exp,
         "regions": "chr1",
-        "raw_which": None,
         "data_name": None,
+        "which": None,
         "mols": None,
         "subset": "kept",
         "link_mat": None,
@@ -90,15 +90,111 @@ class TestDataName:
     def test_row_count_mismatch_raises(self, tmp_path):
         exp = _load(tmp_path)
         exp.analysis["chr1"]["short"] = pd.DataFrame(np.zeros((3, NBP)))
-        with pytest.raises(ValueError, match="one row per test molecule"):
+        with pytest.raises(ValueError, match="one row per 'test' molecule"):
             _sources(exp, data_name="short")
 
 
-class TestRawWhich:
+def _with_control_array(exp):
+    for r in exp.regions:
+        exp.analysis[r]["meth_smoothed"] = pd.DataFrame(
+            np.arange(2 * NBP, dtype=float).reshape(2, NBP)
+        )
+        exp.subsets[r]["meth_kept"] = [False, True]
+    return exp
+
+
+class TestWhich:
+    def test_control_subset_used(self, tmp_path):
+        exp = _with_control_array(_load(tmp_path))
+        (src,) = _sources(exp, data_name="meth_smoothed", which="meth")
+        full = exp.analysis["chr1"]["meth_smoothed"].to_numpy()
+        np.testing.assert_array_equal(src["data"], full[[1]])
+
+    def test_test_is_default(self, tmp_path):
+        exp = _load(tmp_path)
+        (src,) = _sources(exp, data_name="meth_prob", which="test")
+        assert src["data"].shape[0] == 3
+
+    def test_control_array_without_which_suggests_source(self, tmp_path):
+        exp = _with_control_array(_load(tmp_path))
+        with pytest.raises(ValueError, match="pass which='meth'"):
+            _sources(exp, data_name="meth_smoothed")
+
+    def test_test_array_with_control_which_suggests_test(self, tmp_path):
+        exp = _with_control_array(_load(tmp_path))
+        with pytest.raises(ValueError, match="pass which='test'"):
+            _sources(exp, data_name="meth_prob", which="meth")
+
+    def test_no_subset_ignores_row_count(self, tmp_path):
+        exp = _with_control_array(_load(tmp_path))
+        (src,) = _sources(
+            exp, data_name="meth_smoothed", which="meth", subset=None
+        )
+        assert src["data"].shape[0] == 2
+
+    def test_invalid_which_raises(self, tmp_path):
+        exp = _load(tmp_path)
+        with pytest.raises(ValueError, match="which must be one of"):
+            _sources(exp, data_name="meth_prob", which="ctrl")
+
+    def test_mols_with_data_name_raises(self, tmp_path):
+        exp = _load(tmp_path)
+        with pytest.raises(ValueError, match="'mols' cannot be combined"):
+            _sources(exp, data_name="meth_prob", mols=[0])
+
+    def test_raw_test_without_data_name(self, tmp_path):
+        exp = _load(tmp_path)
+        (src,) = _sources(exp)
+        assert src["raw"] and src["data"].shape[0] == 3
+        src["data"].close()
+
+    def test_with_data_raises(self):
+        with pytest.raises(ValueError, match="cannot be combined"):
+            MethPlot().plot_meth_prob(
+                np.zeros((2, NBP)), which="meth", show=False
+            )
+
+    def test_plot_meth_energy_uses_which(self, tmp_path, monkeypatch):
+        exp = _with_control_array(_load(tmp_path))
+        for r in exp.regions:
+            exp.analysis[r]["meth_smoothed"] = pd.DataFrame(
+                np.full((2, NBP), 0.5)
+            )
+        seen = {}
+
+        def capture(self, sources, **kwargs):
+            seen["rows"] = [s["data"].shape[0] for s in sources]
+
+        monkeypatch.setattr(MethPlot, "_plot_panels", capture)
+        catella.plot_meth(
+            value="energy",
+            exp=exp,
+            regions=exp.regions,
+            data_name="meth_smoothed",
+            which="meth",
+            subset="kept",
+            show=False,
+        )
+        assert seen["rows"] == [1, 1]
+
+    def test_plot_meth_prob_uses_which(self, tmp_path):
+        exp = _with_control_array(_load(tmp_path))
+        fig = catella.plot_meth(
+            exp=exp,
+            regions="chr1",
+            data_name="meth_smoothed",
+            which="meth",
+            subset="kept",
+            show=False,
+        )
+        assert fig is not None
+
+
+class TestRaw:
     def test_control_subset_used(self, tmp_path):
         exp = _load(tmp_path)
         exp.subsets["chr1"]["meth_kept"] = [False, True]
-        (src,) = _sources(exp, raw_which="meth")
+        (src,) = _sources(exp, which="meth")
         assert src["data"].shape[0] == 1
         src["data"].close()
 
@@ -106,7 +202,7 @@ class TestRawWhich:
         exp = _load(tmp_path)
         exp.subsets["chr1"]["test_kept"] = [False] * 4
         exp.subsets["chr1"]["meth_kept"] = [True, True]
-        (src,) = _sources(exp, raw_which="meth")
+        (src,) = _sources(exp, which="meth")
         assert src["data"].shape[0] == 2
         src["data"].close()
 
@@ -114,7 +210,7 @@ class TestRawWhich:
         exp = _load(tmp_path)
         exp.subsets["chr1"]["meth_kept"] = [False, False]
         with pytest.raises(ValueError, match="no 'meth' molecules kept"):
-            _sources(exp, raw_which="meth")
+            _sources(exp, which="meth")
 
     def test_region_without_control_reports_missing_data(self, tmp_path):
         exp = _load(tmp_path)
@@ -125,14 +221,14 @@ class TestRawWhich:
         filtered = catella.MethPrintExperiment.load(out)
         filtered.subsets["chr2"]["test_kept"] = [True, True, True]
         with pytest.raises(ValueError, match="no 'meth' data available"):
-            _sources(filtered, regions="chr2", raw_which="meth")
+            _sources(filtered, regions="chr2", which="meth")
 
     def test_test_rows_removed_in_leaf_order(self, tmp_path):
         exp = _load(tmp_path)
         link = _link(4, seed=1)
         _, order = _leaf_order(link, 4)
         full = exp.to_dense("chr1", as_h5array=False).to_numpy()
-        (src,) = _sources(exp, raw_which="test", link_mat=link)
+        (src,) = _sources(exp, which="test", link_mat=link)
         ids = [int(i) for i in order if [True, False, True, True][i]]
         np.testing.assert_array_equal(np.asarray(src["data"]), full[ids])
         src["data"].close()
@@ -140,7 +236,7 @@ class TestRawWhich:
     def test_mols_all_dropped_raises(self, tmp_path):
         exp = _load(tmp_path)
         with pytest.raises(ValueError, match="no molecules left"):
-            _sources(exp, raw_which="test", mols=[1])
+            _sources(exp, which="test", mols=[1])
 
 
 class TestDendro:
@@ -189,10 +285,18 @@ class TestPlotMeth:
         )
         assert seen["rows"] == [3, 3]
 
-    def test_energy_rejects_raw_which(self, tmp_path):
+    def test_energy_requires_data_name(self, tmp_path):
         exp = _load(tmp_path)
-        with pytest.raises(ValueError, match="raw_which or mols"):
+        with pytest.raises(ValueError, match="'data_name'"):
             catella.plot_meth(
-                value="energy", exp=exp, regions="chr1", raw_which="test",
+                value="energy", exp=exp, regions="chr1", which="test",
+                show=False,
+            )
+
+    def test_energy_rejects_mols(self, tmp_path):
+        exp = _load(tmp_path)
+        with pytest.raises(ValueError, match="does not support mols"):
+            catella.plot_meth(
+                value="energy", exp=exp, regions="chr1", mols=[0],
                 show=False,
             )

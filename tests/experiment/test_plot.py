@@ -82,20 +82,20 @@ def test_plot_meth_prob_end_to_end_with_to_dense(tmp_path):
     assert out_file.exists()
 
 
-def test_plot_meth_prob_with_raw_which(tmp_path):
+def test_plot_meth_prob_with_raw(tmp_path):
     exp = _raw_test_exp()
-    out_file = tmp_path / "methmap_raw_which.png"
+    out_file = tmp_path / "methmap_raw.png"
     MethPlot().plot_meth_prob(
         exp=exp,
         regions="chr1",
-        raw_which="test",
+        which="test",
         out_file=out_file,
         show=False,
     )
     assert out_file.exists()
 
 
-def test_plot_meth_prob_raises_without_data_or_raw_which(methplot):
+def test_plot_meth_prob_raises_without_data_or_exp(methplot):
     with pytest.raises(ValueError):
         methplot.plot_meth_prob(show=False)
 
@@ -105,7 +105,7 @@ def test_plot_meth_prob_raises_when_data_and_exp_combined(methplot):
     values = np.random.default_rng(1).random((5, 4))
     with pytest.raises(ValueError):
         methplot.plot_meth_prob(
-            values, exp=exp, regions="chr1", raw_which="test", show=False
+            values, exp=exp, regions="chr1", which="test", show=False
         )
 
 
@@ -120,7 +120,7 @@ def test_plot_meth_prob_subset_forwarded(tmp_path):
     MethPlot().plot_meth_prob(
         exp=exp,
         regions="chr1",
-        raw_which="test",
+        which="test",
         subset="qc",
         out_file=out_file,
         show=False,
@@ -138,7 +138,7 @@ def test_plot_meth_prob_max_rows_downsamples(methplot, monkeypatch):
     assert not any(issubclass(w.category, UserWarning) for w in caught)
 
 
-def test_plot_meth_prob_raw_which_closes_scratch_file(tmp_path, monkeypatch):
+def test_plot_meth_prob_raw_closes_scratch_file(tmp_path, monkeypatch):
     exp = _raw_test_exp()
     orig_to_dense = MethPrintExperiment.to_dense
     paths = []
@@ -154,7 +154,7 @@ def test_plot_meth_prob_raw_which_closes_scratch_file(tmp_path, monkeypatch):
     MethPlot().plot_meth_prob(
         exp=exp,
         regions="chr1",
-        raw_which="test",
+        which="test",
         out_file=out_file,
         show=False,
     )
@@ -219,7 +219,7 @@ def test_plot_meth_prob_end_to_end_with_sort_by_linkage(tmp_path):
     MethPlot().plot_meth_prob(
         exp=exp,
         regions="chr1",
-        raw_which="test",
+        which="test",
         link_mat=link_mats["chr1"],
         out_file=out_file,
         show=False,

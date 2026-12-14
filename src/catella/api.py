@@ -1956,8 +1956,8 @@ def plot_meth(
     value: str = "prob",
     exp: MethPrintExperiment | None = None,
     regions: str | Iterable[str] | None = None,
-    raw_which: str | None = None,
     data_name: str | None = None,
+    which: str | None = None,
     mols: int | Sequence[int] | dict | None = None,
     subset: str | None = None,
     emax: float | None = None,
@@ -2000,31 +2000,32 @@ def plot_meth(
         the same quantity `catella.simulation.engine` treats as physical
         energy, on a color scale centered at zero. "energy" requires
         probabilities in [0, 1] (`data` or `data_name`) and cannot be
-        combined with `raw_which`/`mols`.
+        combined with `mols`.
     exp : MethPrintExperiment, optional
-        Experiment to read from, together with `regions` and exactly one
-        of `raw_which`/`data_name`. Not combined with `data`.
+        Experiment to read from, together with `regions`. Not combined
+        with `data`.
     regions : str or iterable of str, optional
         Region(s) to plot from `exp`, one panel each, in reading
         order.
-    raw_which : {"test", "unmeth", "meth"}, optional
-        Which raw table to plot per region. Calls
-        `exp.to_dense(region, which=raw_which, mols=mols,
-        subset=subset)` internally.
     data_name : str, optional
         Key of a dense array to plot per region, read from
-        `exp.analysis[region][data_name]` (e.g., "meth_prob").
+        `exp.analysis[region][data_name]` (e.g., "meth_prob"). If None,
+        the raw table of `which` is plotted, via `exp.to_dense(region,
+        which=which, mols=mols)`.
+    which : {"test", "unmeth", "meth"}, optional
+        Source of the molecules: the raw table to plot, or, with
+        `data_name`, the source whose molecules its rows are (e.g.
+        "unmeth" for "unmeth_smoothed"). None means "test".
     mols : int, sequence of int, or dict, optional
-        Molecule index/indices to include; only with `raw_which`. See
-        `MethPrintExperiment.to_dense`. With several regions, a dict keyed
-        by region (regions not in it show all molecules).
+        Molecule index/indices to include; only without `data_name`.
+        See `MethPrintExperiment.to_dense`. With several regions, a dict
+        keyed by region (regions not in it show all molecules).
     subset : str, optional
-        Name of a subset (see `MethPrintExperiment.subsets`); molecules it
-        drops are left out of the panels, after any `link_mat`
-        ordering. With `raw_which`, the subset of that source is used;
-        with `data_name`, the test subset, so the array must have one row
-        per test molecule. A region whose subset keeps no molecule is
-        skipped with a warning.
+        Name of a subset (see `MethPrintExperiment.subsets`) of `which`;
+        molecules it drops are left out of the panels, after any
+        `link_mat` ordering. With `data_name`, the array must have one
+        row per `which` molecule. A region whose subset keeps no
+        molecule is skipped with a warning.
     emax : float, optional
         For "energy" only: clamp energy to [-emax, emax] (matching
         `SimSettings.emax`'s clamping in `NucPosMCMC.setEnergy`) and
@@ -2101,12 +2102,12 @@ def plot_meth(
     ------
     ValueError
         If `value` is not "prob" or "energy"; if neither `data` nor
-        `exp` and `regions` with exactly one of `raw_which`/`data_name`
-        are given; if `data` is combined with any of `exp`/`regions`/
-        `raw_which`/`data_name`/`mols`/`subset`; if `mols` is given
-        without `raw_which`; if "energy" is combined with
-        `raw_which`/`mols`; if `emax` is given with "prob"; for an
-        invalid `subset` or `dendro` (see `MethPlot.plot_meth_prob`); if
+        `exp` and `regions` are given; if `data` is combined with any of
+        `exp`/`regions`/`data_name`/`which`/`mols`/`subset`; if `which`
+        is not a source name; if `mols` is combined with `data_name`;
+        if "energy" is given without `data`/`data_name` or with `mols`;
+        if `emax` is given with "prob"; for an invalid `subset` or
+        `dendro` (see `MethPlot.plot_meth_prob`); if
         `mols` or `link_mat` is not a dict with
         several regions; if a str `link_mat` is given with `data` or no
         linkage is stored under it for a region; or if `coords` is given
@@ -2129,6 +2130,7 @@ def plot_meth(
         "exp": exp,
         "regions": regions,
         "data_name": data_name,
+        "which": which,
         "max_rows": max_rows,
         "downsample_how": downsample_how,
         "vmin": vmin,
@@ -2150,14 +2152,10 @@ def plot_meth(
         if emax is not None:
             raise ValueError('emax is only valid with value="energy"')
         return methplot.plot_meth_prob(
-            data,
-            raw_which=raw_which,
-            mols=mols,
-            subset=subset,
-            **kwargs,
+            data, mols=mols, subset=subset, **kwargs
         )
-    if raw_which is not None or mols is not None:
-        raise ValueError('value="energy" does not support raw_which or mols')
+    if mols is not None:
+        raise ValueError('value="energy" does not support mols')
     return methplot.plot_meth_energy(data, emax=emax, subset=subset, **kwargs)
 
 

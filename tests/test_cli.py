@@ -2618,7 +2618,7 @@ class TestPlotMeth:
         assert result.exit_code == 0, result.output
         assert out_file.exists()
 
-    def test_with_raw_which(self, tmp_path):
+    def test_with_raw(self, tmp_path):
         rows = make_test_rows(nmol=6, nbp=20)
         test_file = tmp_path / "test.tsv"
         write_tsv(test_file, rows)
@@ -2627,7 +2627,7 @@ class TestPlotMeth:
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         exp.save(exp_file)
-        out_file = tmp_path / "methmap_raw_which.png"
+        out_file = tmp_path / "methmap_raw.png"
 
         result = runner.invoke(
             app,
@@ -2635,7 +2635,7 @@ class TestPlotMeth:
                 "plot_meth",
                 str(exp_file),
                 "chr1",
-                "--raw-which",
+                "--which",
                 "test",
                 "--out-file",
                 str(out_file),
@@ -2645,7 +2645,7 @@ class TestPlotMeth:
         assert result.exit_code == 0, result.output
         assert out_file.exists()
 
-    def test_key_and_raw_which_are_mutually_exclusive(self, tmp_path):
+    def test_which_passed_through(self, tmp_path, monkeypatch):
         rows = make_test_rows(nmol=6, nbp=20)
         test_file = tmp_path / "test.tsv"
         write_tsv(test_file, rows)
@@ -2654,11 +2654,8 @@ class TestPlotMeth:
         exp_file = tmp_path / "exp.h5"
         exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
         exp.save(exp_file)
-
-        result = runner.invoke(
-            app, ["plot_meth", str(exp_file), "chr1", "--no-show"]
-        )
-        assert result.exit_code != 0
+        seen = {}
+        monkeypatch.setattr(catella, "plot_meth", lambda **kw: seen.update(kw))
 
         result = runner.invoke(
             app,
@@ -2667,13 +2664,39 @@ class TestPlotMeth:
                 str(exp_file),
                 "chr1",
                 "--key",
-                "meth_prob",
-                "--raw-which",
-                "test",
+                "unmeth_smoothed",
+                "--which",
+                "unmeth",
                 "--no-show",
             ],
         )
-        assert result.exit_code != 0
+        assert result.exit_code == 0, result.output
+        assert seen["which"] == "unmeth"
+
+    def test_raw_test_without_key_or_which(self, tmp_path):
+        rows = make_test_rows(nmol=6, nbp=20)
+        test_file = tmp_path / "test.tsv"
+        write_tsv(test_file, rows)
+        chromsize = tmp_path / "sizes.tsv"
+        write_chromsize(chromsize, {"chr1": 20})
+        exp_file = tmp_path / "exp.h5"
+        exp = catella.load_raw(chromsize=chromsize, test_file=test_file)
+        exp.save(exp_file)
+        out_file = tmp_path / "methmap_default.png"
+
+        result = runner.invoke(
+            app,
+            [
+                "plot_meth",
+                str(exp_file),
+                "chr1",
+                "--out-file",
+                str(out_file),
+                "--no-show",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        assert out_file.exists()
 
     def _two_region_exp_file(self, tmp_path):
         rng = np.random.default_rng(7)
@@ -2748,7 +2771,7 @@ class TestPlotMeth:
                 "plot_meth",
                 str(exp_file),
                 "reg",
-                "--raw-which",
+                "--which",
                 "test",
                 "--coords",
                 "--no-show",
@@ -2769,7 +2792,7 @@ class TestPlotMeth:
         )
         result = runner.invoke(
             app,
-            ["plot_meth", str(exp_file), "chr1", "--raw-which", "test",
+            ["plot_meth", str(exp_file), "chr1", "--which", "test",
              "--no-show", *flags],
         )
         assert result.exit_code == 0, result.output
@@ -2786,7 +2809,7 @@ class TestPlotMeth:
         )
         result = runner.invoke(
             app,
-            ["plot_meth", str(exp_file), "chr1", "--raw-which", "test",
+            ["plot_meth", str(exp_file), "chr1", "--which", "test",
              "--vlines", value, "--no-show"],
         )
         if ok:
@@ -2811,7 +2834,7 @@ class TestPlotMeth:
                 "plot_meth",
                 str(exp_file),
                 "chr1",
-                "--raw-which",
+                "--which",
                 "test",
                 "--figsize",
                 value,
@@ -2837,7 +2860,7 @@ class TestPlotMeth:
                 "plot_meth",
                 str(exp_file),
                 "chr1",
-                "--raw-which",
+                "--which",
                 "test",
                 "--fontsize",
                 "11",
@@ -2847,7 +2870,7 @@ class TestPlotMeth:
         assert result.exit_code == 0, result.output
         assert seen["fontsize"] == 11.0
 
-    def test_several_regions_with_raw_which(self, tmp_path):
+    def test_several_regions_with_raw(self, tmp_path):
         exp_file = self._two_region_exp_file(tmp_path)
         out_file = tmp_path / "methmap_two_raw.png"
 
@@ -2857,7 +2880,7 @@ class TestPlotMeth:
                 "plot_meth",
                 str(exp_file),
                 "chr1,chr2",
-                "--raw-which",
+                "--which",
                 "test",
                 "--out-file",
                 str(out_file),
@@ -2952,7 +2975,7 @@ class TestPlotMethEnergy:
         assert result.exit_code == 0, result.output
         assert out_file.exists()
 
-    def test_energy_with_raw_which_fails(self, tmp_path):
+    def test_energy_without_key_fails(self, tmp_path):
         exp_file = self._make_exp_file(tmp_path)
 
         result = runner.invoke(
@@ -2963,7 +2986,7 @@ class TestPlotMethEnergy:
                 "chr1",
                 "--value",
                 "energy",
-                "--raw-which",
+                "--which",
                 "test",
                 "--no-show",
             ],

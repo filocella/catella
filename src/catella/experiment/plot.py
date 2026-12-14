@@ -35,6 +35,7 @@ from catella._plotting import (
 )
 from catella._regions import _per_region, _region_list
 from catella._warnings import _warn
+from catella.containers import _SOURCE_NAMES
 
 # Position of each plot_dropout_ecdf split_by field in a dropout key.
 _ECDF_FIELDS = {"region": 0, "source": 1, "channel": 2}
@@ -82,22 +83,41 @@ def _coord_starts(coords, exp, regions):
     return [starts[r] for r in regions]
 
 
-def _check_test_rows(exp, region, data_name, matrix):
+def _source_nmol(exp, region, which):
+    """Number of `which` molecules of `region`, or None if it has none."""
+    try:
+        return len(exp.is_kept(region, which=which, subset=None))
+    except KeyError:
+        return None
+
+
+def _check_source_rows(exp, region, data_name, matrix, which):
     """
-    Check that `matrix` has one row per test molecule of `region`.
+    Check that `matrix` has one row per `which` molecule of `region`.
 
     Raises
     ------
     ValueError
-        If the row count differs.
+        If the row count differs; names the sources whose molecule
+        count matches, if any.
     """
-    nmol = len(exp.is_kept(region, subset=None))
-    if matrix.shape[0] != nmol:
-        raise ValueError(
-            f"'{data_name}' of region '{region}' has {matrix.shape[0]} "
-            f"rows, but 'test' has {nmol} molecules; subset needs one row "
-            "per test molecule"
-        )
+    nrow = matrix.shape[0]
+    nmol = _source_nmol(exp, region, which)
+    if nrow == nmol:
+        return
+    msg = (
+        f"'{data_name}' of region '{region}' has {nrow} rows, but "
+        f"'{which}' has {nmol or 0} molecules; subset needs one row per "
+        f"'{which}' molecule"
+    )
+    match = [
+        s
+        for s in _SOURCE_NAMES
+        if s != which and _source_nmol(exp, region, s) == nrow
+    ]
+    if match:
+        msg += "; pass " + " or ".join(f"which='{s}'" for s in match)
+    raise ValueError(msg)
 
 
 @dataclass(slots=True, kw_only=True)
@@ -154,8 +174,8 @@ class MethPlot:
         *,
         exp=None,
         regions: str | Iterable[str] | None = None,
-        raw_which: str | None = None,
         data_name: str | None = None,
+        which: str | None = None,
         mols=None,
         subset: str | None = None,
         max_rows: int | None = None,
@@ -192,28 +212,30 @@ class MethPlot:
             result of `MethPrintExperiment.to_dense()`. Required unless
             `exp` and `regions` are given instead.
         exp : MethPrintExperiment, optional
-            Experiment to read from, together with `regions` and exactly
-            one of `raw_which`/`data_name`. Not combined with `data`.
+            Experiment to read from, together with `regions`. Not
+            combined with `data`.
         regions : str or iterable of str, optional
             Region(s) to plot from `exp`, one panel each, in
             reading order.
-        raw_which : {"test", "unmeth", "meth"}, optional
-            Which raw table to plot per region. Calls
-            `exp.to_dense(region, which=raw_which, mols=mols,
-            subset=subset)` internally.
         data_name : str, optional
             Key of a dense array to plot per region, read from
-            `exp.analysis[region][data_name]` (e.g., "meth_prob").
+            `exp.analysis[region][data_name]` (e.g., "meth_prob"). If
+            None, the raw table of `which` is plotted, via
+            `exp.to_dense(region, which=which, mols=mols)`.
+        which : {"test", "unmeth", "meth"}, optional
+            Source of the molecules: the raw table to plot, or, with
+            `data_name`, the source whose molecules its rows are (e.g.
+            "unmeth" for "unmeth_smoothed"). None means "test".
         mols : int, sequence of int, or dict, optional
-            Molecule index/indices to include; only with `raw_which`.
-            See `MethPrintExperiment.to_dense`. With several regions, a
-            dict keyed by region (regions not in it show all molecules).
+            Molecule index/indices to include; only without
+            `data_name`. See `MethPrintExperiment.to_dense`. With
+            several regions, a dict keyed by region (regions not in it
+            show all molecules).
         subset : str, optional
-            Name of a subset (see `MethPrintExperiment.subsets`);
-            molecules it drops are left out of the panels, after any
-            `link_mat` ordering. With `raw_which`, the subset of that
-            source is used; with `data_name`, the test subset, so the
-            array must have one row per test molecule (and is loaded
+            Name of a subset (see `MethPrintExperiment.subsets`) of
+            `which`; molecules it drops are left out of the panels,
+            after any `link_mat` ordering. With `data_name`, the array
+            must have one row per `which` molecule (and is loaded
             whole). Checked on every region before plotting; a region
             whose subset keeps no molecule is skipped with a warning.
         max_rows : int, optional
@@ -286,18 +308,17 @@ class MethPlot:
             plotted region is not in it, if its `nbp` differs from the
             region's, or if the region has no genomic coordinates or is
             folded (`wrap`). If neither `data` nor `exp` and `regions`
-            with exactly one of `raw_which`/`data_name` are given, if
-            `data` is combined
-            with any of `exp`/`regions`/`raw_which`/`data_name`/`mols`/
-            `subset`, if `mols` is given without `raw_which`, if
-            `regions` is empty, if `mols` or `link_mat`
+            are given, if `data` is combined with any of `exp`/
+            `regions`/`data_name`/`which`/`mols`/`subset`, if `which`
+            is not a source name, if `mols` is combined with
+            `data_name`, if `regions` is empty, if `mols` or `link_mat`
             is not a dict with several regions, if `link_mat` is
             combined with `mols` or does not match the number of
             molecules, if a str `link_mat` is given with `data` or no
             linkage is stored under it for a region, if `figsize` is
             not two positive numbers, if `dendro` is True with `subset`
             and `link_mat`, if `subset` is given with a `data_name` array
-            not of one row per test molecule, if `subset` leaves no
+            not of one row per `which` molecule, if `subset` leaves no
             molecule of `mols`, or if `vlines` is invalid.
         KeyError
             If `subset` is not found for some region.
@@ -323,8 +344,8 @@ class MethPlot:
             data,
             exp=exp,
             regions=regions,
-            raw_which=raw_which,
             data_name=data_name,
+            which=which,
             mols=mols,
             subset=subset,
             link_mat=link_mat,
@@ -358,8 +379,8 @@ class MethPlot:
         *,
         exp,
         regions,
-        raw_which,
         data_name,
+        which,
         mols,
         subset,
         link_mat,
@@ -378,11 +399,11 @@ class MethPlot:
             `MethPrintExperiment._subset_regions`) get no panel.
         """
         if data is not None:
-            given = (exp, regions, raw_which, data_name, mols, subset)
+            given = (exp, regions, data_name, which, mols, subset)
             if any(v is not None for v in given):
                 raise ValueError(
-                    "'exp'/'regions'/'raw_which'/'data_name'/'mols'/"
-                    "'subset' cannot be combined with 'data'"
+                    "'exp'/'regions'/'data_name'/'which'/'mols'/'subset' "
+                    "cannot be combined with 'data'"
                 )
             if isinstance(link_mat, str):
                 raise ValueError(
@@ -395,19 +416,19 @@ class MethPlot:
                 {"region": None, "title": None, "data": data,
                  "link_mat": link_mat, "raw": False}
             ]
-        if exp is None or regions is None or (
-            (raw_which is None) == (data_name is None)
-        ):
+        if exp is None or regions is None:
+            raise ValueError("provide either 'data', or 'exp' and 'regions'")
+        if data_name is not None and mols is not None:
+            raise ValueError("'mols' cannot be combined with 'data_name'")
+        if which is None:
+            which = "test"
+        elif which not in _SOURCE_NAMES:
             raise ValueError(
-                "provide either 'data', or 'exp' and 'regions' with "
-                "exactly one of 'raw_which' and 'data_name'"
+                f"which must be one of {list(_SOURCE_NAMES)}, got {which!r}"
             )
-        if raw_which is None and mols is not None:
-            raise ValueError("'mols' requires 'raw_which'")
+        raw = data_name is None
         regions = _region_list(regions)
-        shown = exp._subset_regions(
-            regions, subset, which=raw_which or "test"
-        )
+        shown = exp._subset_regions(regions, subset, which=which)
         mols = _per_region(mols, regions, "mols")
         if isinstance(link_mat, str):
             link_mat = _stored_link_mat(exp.analysis, link_mat, shown)
@@ -416,25 +437,25 @@ class MethPlot:
         try:
             for region in shown:
                 link, sel = link_mat[region], mols[region]
-                if raw_which is not None:
-                    source = exp.raw[region].sources.get(raw_which)
+                if raw:
+                    source = exp.raw[region].sources.get(which)
                     nmol = 0 if source is None else source.nmol
                     if link is not None:
                         link, sel = _leaf_order(link, nmol, sel)
                     if subset is not None and source is not None:
-                        keep = exp.is_kept(
-                            region, which=raw_which, subset=subset
-                        )
+                        keep = exp.is_kept(region, which=which, subset=subset)
                         sel = _kept_ids(keep, sel, region, subset)
-                    matrix = exp.to_dense(region, which=raw_which, mols=sel)
+                    matrix = exp.to_dense(region, which=which, mols=sel)
                 else:
                     matrix = exp.analysis[region][data_name]
                     order = None
                     if link is not None:
                         link, order = _leaf_order(link, matrix.shape[0])
                     if subset is not None:
-                        _check_test_rows(exp, region, data_name, matrix)
-                        keep = exp.is_kept(region, subset=subset)
+                        _check_source_rows(
+                            exp, region, data_name, matrix, which
+                        )
+                        keep = exp.is_kept(region, which=which, subset=subset)
                         order = _kept_ids(keep, order, region, subset)
                     if order is not None:
                         matrix = np.asarray(matrix)[order]
@@ -444,7 +465,7 @@ class MethPlot:
                         "title": region if len(regions) > 1 else None,
                         "data": matrix,
                         "link_mat": link,
-                        "raw": raw_which is not None,
+                        "raw": raw,
                     }
                 )
         except BaseException:
@@ -595,6 +616,7 @@ class MethPlot:
         exp=None,
         regions: str | Iterable[str] | None = None,
         data_name: str | None = None,
+        which: str | None = None,
         subset: str | None = None,
         emax: float | None = None,
         max_rows: int | None = None,
@@ -634,9 +656,12 @@ class MethPlot:
         data_name : str, optional
             Key of the probability array per region, read from
             `exp.analysis[region][data_name]`.
+        which : {"test", "unmeth", "meth"}, optional
+            Source whose molecules the rows of `data_name` are. None
+            means "test". See `plot_meth_prob`.
         subset : str, optional
-            Name of a test subset; molecules it drops are left out. See
-            `plot_meth_prob`.
+            Name of a subset of `which`; molecules it drops are left
+            out. See `plot_meth_prob`.
         emax : float, optional
             If given, clamp energy to [-emax, emax] (matching
             `SimSettings.emax`'s clamping in `NucPosMCMC.setEnergy`)
@@ -689,8 +714,8 @@ class MethPlot:
         ValueError
             If neither `data` nor `exp`, `regions`, and `data_name` are
             given, if `data` is combined with any of them, or for an
-            invalid `regions`, `link_mat`, `coords`, `vlines`, `figsize`,
-            `dendro` or `subset` (see `plot_meth_prob`).
+            invalid `regions`, `which`, `link_mat`, `coords`, `vlines`,
+            `figsize`, `dendro` or `subset` (see `plot_meth_prob`).
         KeyError
             If `subset` is not found for some region.
         """
@@ -705,8 +730,8 @@ class MethPlot:
             data,
             exp=exp,
             regions=regions,
-            raw_which=None,
             data_name=data_name,
+            which=which,
             mols=None,
             subset=subset,
             link_mat=link_mat,
