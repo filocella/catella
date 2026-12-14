@@ -228,6 +228,7 @@ def _site_coverage(
     extent=None,
     gaps=None,
     mol_strand=None,
+    with_scores=False,
 ):
     """
     Per-molecule covered/total site counts, per site set.
@@ -261,15 +262,20 @@ def _site_coverage(
         Strand label per molecule (see `_source_mol_strand`); if None,
         derived from the rows (see `_strand_of_mol`). 'b' molecules
         use the sites of both strands.
+    with_scores : bool, default False
+        Whether to also sum `mod_qual` over the counted rows; needs a
+        `mod_qual` column in `df`.
 
     Returns
     -------
-    dict of str to (np.ndarray, np.ndarray)
+    dict of str to tuple of np.ndarray
         Maps each name to `(covered, n_total)`, each length `nmol`:
         `covered` counts rows on that set's sites within the span (on
         each molecule's own strand); `n_total` is that set's site
         count for the molecule's strand within the span, without gap
-        sites lacking a call.
+        sites lacking a call. With `with_scores`, a third array
+        `score_sum` (float64) sums `mod_qual` over the rows counted
+        in `covered`.
     """
     strand = (
         _strand_of_mol(df, nmol)
@@ -279,6 +285,8 @@ def _site_coverage(
     pos = df["pos"].to_numpy().astype(np.int64)
     mol_index = df["mol_index"].to_numpy().astype(np.int64)
     row_strand = strand[mol_index]
+    if with_scores:
+        qual = df["mod_qual"].to_numpy(dtype=np.float64)
 
     L = len(next(iter(site_masks.values()))[0]) if site_masks else 0
     lo, hi = _span_bounds(pos, mol_index, nmol, L, site_masks, span, extent)
@@ -313,11 +321,19 @@ def _site_coverage(
             total -= _gap_sites(cum, which, lo, hi, gaps)
             total += np.bincount(mol_index[rows & in_gap], minlength=nmol)
 
-        result[name] = (covered, total)
+        if with_scores:
+            score_sum = np.bincount(
+                mol_index[rows], weights=qual[rows], minlength=nmol
+            )
+            result[name] = (covered, total, score_sum)
+        else:
+            result[name] = (covered, total)
     return result
 
 
-def _source_coverage(raw, region, src, site_masks, unmapped_strand, span):
+def _source_coverage(
+    raw, region, src, site_masks, unmapped_strand, span, with_scores=False
+):
     """
     `_site_coverage` of one source, with its stored extents and gaps.
 
@@ -329,7 +345,7 @@ def _source_coverage(raw, region, src, site_masks, unmapped_strand, span):
         Region identifier, for error messages.
     src : {"test", "meth", "unmeth"}
         Source to evaluate.
-    site_masks, unmapped_strand, span
+    site_masks, unmapped_strand, span, with_scores
         As in `_site_coverage`.
 
     Returns
@@ -367,6 +383,7 @@ def _source_coverage(raw, region, src, site_masks, unmapped_strand, span):
         extent=extent,
         mol_strand=_source_mol_strand(source),
         gaps=gaps,
+        with_scores=with_scores,
     )
 
 
@@ -458,6 +475,39 @@ def _dropout_fracs(cov, names):
         np.nan,
     )
     return frac, pooled
+
+
+def _mean_scores(cov, names, missing):
+    """
+    Per-site-set and pooled mean `mod_qual` from coverage counts.
+
+    Parameters
+    ----------
+    cov : dict of str to (np.ndarray, np.ndarray, np.ndarray)
+        Output of `_site_coverage(..., with_scores=True)`.
+    names : sequence of str
+        Site sets to evaluate, in the order to stack `score`.
+    missing : {"skip", "zero"}
+        "skip" divides by the number of called sites; "zero" by the
+        number of sites, so sites without a call count as 0.
+
+    Returns
+    -------
+    score : np.ndarray, shape (len(names), n_mol)
+        Mean score per site set; NaN if the denominator is 0.
+    pooled : np.ndarray, shape (n_mol,)
+        Mean score with sums pooled across sets; NaN if the pooled
+        denominator is 0.
+    """
+    i_den = 0 if missing == "skip" else 1
+    den = np.stack([cov[name][i_den] for name in names])
+    num = np.stack([cov[name][2] for name in names])
+    score = np.where(den > 0, num / np.maximum(den, 1), np.nan)
+    den_sum = den.sum(axis=0)
+    pooled = np.where(
+        den_sum > 0, num.sum(axis=0) / np.maximum(den_sum, 1), np.nan
+    )
+    return score, pooled
 
 
 def _nan_dropped_rows(data, keep, batch_size=20000):

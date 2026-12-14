@@ -670,6 +670,70 @@ class TestMolQC:
         exp.close()
 
 
+class TestMolQCMeanScore:
+    def _make(self, tmp_path):
+        rows = [
+            ("m0", 0, "chr1", "+", 0.2, "a"),
+            ("m0", 1, "chr1", "+", 0.4, "a"),
+            ("m0", 2, "chr1", "+", 0.6, "a"),
+            ("m0", 3, "chr1", "+", 0.8, "a"),
+            ("m0", 10, "chr1", "+", 1.0, "m"),
+            ("m1", 5, "chr1", "+", 0.0, "a"),
+        ]
+        return _load(tmp_path, "AAAAAAAAAACG", rows, mtase=["A", "CG"])
+
+    def _get(self, exp, **kwargs):
+        got = exp.mol_qc(metric="mean_score", **kwargs)
+        mol_id = list(exp.raw["chr1"].test.mol_id)
+        order = [mol_id.index("m0"), mol_id.index("m1")]
+        return {key[2]: np.asarray(val)[order] for key, val in got.items()}
+
+    def test_skip_averages_called_sites(self, tmp_path):
+        exp = self._make(tmp_path)
+        got = self._get(exp)
+        np.testing.assert_allclose(got["A"], [0.5, 0.0])
+        np.testing.assert_allclose(got["CG"], [1.0, np.nan])
+        np.testing.assert_allclose(got["all"], [0.6, 0.0])
+        exp.close()
+
+    def test_zero_averages_all_sites(self, tmp_path):
+        exp = self._make(tmp_path)
+        got = self._get(exp, missing="zero")
+        np.testing.assert_allclose(got["A"], [0.2, 0.0])
+        np.testing.assert_allclose(got["CG"], [1.0, 0.0])
+        np.testing.assert_allclose(got["all"], [3.0 / 11, 0.0])
+        exp.close()
+
+    def test_default_metric_is_dropout(self, tmp_path):
+        exp = self._make(tmp_path)
+        a = exp.mol_qc()
+        b = exp.mol_qc(metric="dropout", missing="zero")
+        for key in a:
+            np.testing.assert_array_equal(a[key], b[key])
+        exp.close()
+
+    def test_subset_restricts_molecules(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_mols(dropout=(None, 0.8))
+        keep = exp.subsets["chr1"]["test_kept"]
+        full = exp.mol_qc(metric="mean_score")
+        got = exp.mol_qc(metric="mean_score", subset="kept")
+        for key in full:
+            np.testing.assert_array_equal(got[key], full[key][keep])
+        assert keep.sum() == 1
+        exp.close()
+
+    @pytest.mark.parametrize(
+        ("kwargs", "match"),
+        [({"metric": "bogus"}, "metric"), ({"missing": "bogus"}, "missing")],
+    )
+    def test_invalid_option_raises(self, tmp_path, kwargs, match):
+        exp = self._make(tmp_path)
+        with pytest.raises(ValueError, match=match):
+            exp.mol_qc(**kwargs)
+        exp.close()
+
+
 class TestWrap:
     def _make(self, tmp_path):
         rows = [("m0", i, "chr1", "+", 0.5, "a") for i in range(5, 10)]

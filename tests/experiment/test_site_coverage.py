@@ -41,6 +41,31 @@ def _cov(df=None, nmol=2, **kwargs):
     return covered.tolist(), total.tolist()
 
 
+class TestScores:
+    def _scored_df(self):
+        return pd.DataFrame(
+            [
+                (0, 3, "+", 0.2),
+                (0, 5, "+", 0.4),
+                (1, 4, "-", 0.9),
+                (1, 3, "-", 0.7),
+            ],
+            columns=["mol_index", "pos", "strand", "mod_qual"],
+        )
+
+    def test_sums_scores_of_counted_rows(self):
+        cov = _site_coverage(
+            self._scored_df(), 2, _SITES, "union", with_scores=True
+        )["X"]
+        assert len(cov) == 3
+        assert cov[0].tolist() == [2, 1]
+        np.testing.assert_allclose(cov[2], [0.6, 0.9])
+
+    def test_without_scores_returns_pairs(self):
+        cov = _site_coverage(self._scored_df(), 2, _SITES, "union")["X"]
+        assert len(cov) == 2
+
+
 class TestSpan:
     def test_full_counts_every_site(self):
         assert _cov() == ([2, 1], [4, 4])

@@ -54,6 +54,7 @@ from catella.experiment._contexts import (
 from catella.experiment._dropout import (
     _check_range,
     _dropout_fracs,
+    _mean_scores,
     _nan_dropped_rows,
     _resolve_sources,
     _source_coverage,
@@ -562,10 +563,11 @@ def _coords_table(rows):
     return table.set_index("region")
 
 
-# Valid values for MethPrintExperiment.filter_mols()'s
-# 'unmapped_strand' and 'method' arguments.
+# Valid values for the filter_mols()/mol_qc() string arguments.
 _VALID_UNMAPPED_STRAND = {"union", "drop", "+", "-"}
 _VALID_FILTER_DROPOUT_METHOD = {"separate", "aggregate"}
+_VALID_QC_METRIC = {"dropout", "mean_score"}
+_VALID_MISSING = {"skip", "zero"}
 
 
 @dataclass(slots=True, init=False, weakref_slot=True)
@@ -1786,6 +1788,73 @@ class MethPrintExperiment:
         sites = _strand_site_masks(self, region, len(ctx))
         return _channel_site_masks(sites, ctx, codes)
 
+    def _iter_coverage(
+        self,
+        regions,
+        codes,
+        which,
+        unmapped_strand,
+        span,
+        *,
+        with_scores=False,
+        warn_empty=False,
+    ):
+        """
+        Site coverage of each source of each region.
+
+        Parameters
+        ----------
+        regions : iterable of str
+            Regions to evaluate.
+        codes : tuple of int
+            Channel codes, as from `_resolve_dropout_channels`.
+        which : {"test", "meth", "unmeth"} or None
+            Source to evaluate; None for every source present.
+        unmapped_strand, span, with_scores
+            As in `_site_coverage`.
+        warn_empty : bool, default False
+            Whether to warn about a region without sites of any
+            channel (all its molecules then get dropped).
+
+        Yields
+        ------
+        (str, str, dict, list of str)
+            `(region, source, cov, names)`: `cov` as from
+            `_site_coverage`, `names` the channel names.
+
+        Raises
+        ------
+        ValueError
+            If a region has no refseq, or as in `_source_coverage`.
+        """
+        for region in regions:
+            raw = self.raw[region]
+            if raw.refseq is None:
+                raise ValueError(
+                    f"no refseq available for region '{region}'; "
+                    "required to determine methylatable positions"
+                )
+            masks = self._channel_masks(region, codes)
+            names = list(masks)
+            if warn_empty and not any(
+                p.any() or m.any() for p, m in masks.values()
+            ):
+                _warn(
+                    f"region '{region}' has no sites of channel(s) "
+                    f"{names}; all molecules dropped"
+                )
+            for src in _resolve_sources(raw, which):
+                cov = _source_coverage(
+                    raw,
+                    region,
+                    src,
+                    masks,
+                    unmapped_strand,
+                    span,
+                    with_scores=with_scores,
+                )
+                yield region, src, cov, names
+
     def filter_mols(
         self,
         *,
@@ -1889,44 +1958,21 @@ class MethPrintExperiment:
             )
         _check_span(span)
 
-        for region in regions:
-            raw = self.raw[region]
-            if raw.refseq is None:
-                raise ValueError(
-                    f"no refseq available for region '{region}'; "
-                    "required to determine methylatable positions"
-                )
-            sources = _resolve_sources(raw, which)
-            masks = self._channel_masks(region, codes)
-            names = list(masks)
-            if not any(p.any() or m.any() for p, m in masks.values()):
-                _warn(
-                    f"region '{region}' has no sites of channel(s) "
-                    f"{names}; all molecules dropped"
-                )
+        covs = self._iter_coverage(
+            regions, codes, which, unmapped_strand, span, warn_empty=True
+        )
+        for region, src, cov, names in covs:
+            dropout_frac, combined_frac = _dropout_fracs(cov, names)
 
-            for src in sources:
-                cov = _source_coverage(
-                    raw,
-                    region,
-                    src,
-                    masks,
-                    unmapped_strand,
-                    span,
-                )
-                dropout_frac, combined_frac = _dropout_fracs(cov, names)
+            if method == "separate":
+                # NaN channels (no sites to measure) are skipped
+                valid = ~np.isnan(dropout_frac)
+                in_range = (dropout_frac >= lo) & (dropout_frac <= hi)
+                keep = valid.any(axis=0) & (in_range | ~valid).all(axis=0)
+            else:
+                keep = (combined_frac >= lo) & (combined_frac <= hi)
 
-                if method == "separate":
-                    # NaN channels (no sites to measure) are skipped
-                    valid = ~np.isnan(dropout_frac)
-                    in_range = (dropout_frac >= lo) & (dropout_frac <= hi)
-                    keep = valid.any(axis=0) & (in_range | ~valid).all(
-                        axis=0
-                    )
-                else:
-                    keep = (combined_frac >= lo) & (combined_frac <= hi)
-
-                self._subsets[region][f"{src}_{subset}"] = keep
+            self._subsets[region][f"{src}_{subset}"] = keep
 
         if drop_others:
             others = [r for r in self.regions if r not in regions]
@@ -2063,6 +2109,8 @@ class MethPrintExperiment:
     def mol_qc(
         self,
         *,
+        metric: str = "dropout",
+        missing: str = "skip",
         which: str | None = None,
         channels: str | list | None = None,
         regions: str | list | None = None,
@@ -2071,13 +2119,25 @@ class MethPrintExperiment:
         subset: str | None = None,
     ) -> dict:
         """
-        Return each molecule's dropout fraction (QC check).
+        Return a per-molecule QC metric.
 
-        A molecule with calls on both strands is measured on the sites
-        of both strands.
+        Both metrics use the channel's sites on the molecule's own
+        strand, within `span` and outside internal gaps. A molecule
+        with calls on both strands is measured on the sites of both
+        strands.
 
         Parameters
         ----------
+        metric : {"dropout", "mean_score"}, default "dropout"
+            "dropout": share of sites without a call. "mean_score":
+            mean `mod_qual` of the molecule, as set by `missing`.
+        missing : {"skip", "zero"}, default "skip"
+            Sites without a call under `metric="mean_score"`: "skip"
+            averages over called sites only (e.g., in vivo); "zero"
+            counts them as 0, averaging over all sites (e.g., in
+            vitro). Ignored for "dropout". Under "zero", unmapped ('.')
+            molecules with `unmapped_strand="union"` count the sites
+            of both strands, so their score is biased low.
         which : {"test", "meth", "unmeth"} or None, default None
             Source(s) to evaluate. None evaluates every source
             present for each region.
@@ -2091,7 +2151,11 @@ class MethPrintExperiment:
             region about to be plotted.
         unmapped_strand : {"union", "drop", "+", "-"}, default
             "union"
-            How to evaluate unmapped ('.') strand molecules.
+            How to evaluate unmapped ('.') strand molecules. "union"
+            suits strand-merged data whose calls keep their own
+            positions (e.g., PacBio m6A on A and T); if both strands
+            were collapsed onto one position (e.g., CpG calls combined
+            onto the '+' C), use "+".
         span : {"full", "calls", "read"}, default "full"
             As in `filter_mols`.
         subset : str, optional
@@ -2103,16 +2167,17 @@ class MethPrintExperiment:
         -------
         dict of (str, str, str) to np.ndarray
             Maps `(region, source, channel)` to that group's
-            per-molecule dropout fraction array (NaN without positions
-            to measure). Includes a `channel="all"` entry per
-            (region, source) pooling all channels, if more than one
-            channel is evaluated.
+            per-molecule metric array (NaN without sites, or without
+            calls under `missing="skip"`, to measure). Includes a
+            `channel="all"` entry per (region, source) pooling the
+            counts of all channels, if more than one channel is
+            evaluated.
 
         Raises
         ------
         ValueError
-            As in `filter_mols`, or if `subset` keeps no test molecule
-            in any region.
+            As in `filter_mols`, if `metric` or `missing` is invalid,
+            or if `subset` keeps no test molecule in any region.
         KeyError
             If `subset` is given but not found for some region; checked
             before any work.
@@ -2125,41 +2190,39 @@ class MethPrintExperiment:
                 f"{sorted(_VALID_UNMAPPED_STRAND)}, got "
                 f"{unmapped_strand!r}"
             )
+        if metric not in _VALID_QC_METRIC:
+            raise ValueError(
+                f"metric must be one of {sorted(_VALID_QC_METRIC)}, got "
+                f"{metric!r}"
+            )
+        if missing not in _VALID_MISSING:
+            raise ValueError(
+                f"missing must be one of {sorted(_VALID_MISSING)}, got "
+                f"{missing!r}"
+            )
         _check_span(span)
         regions = self._subset_regions(
             regions, subset, which=which or "test"
         )
 
+        scores = metric == "mean_score"
         result = {}
-        for region in regions:
-            raw = self.raw[region]
-            if raw.refseq is None:
-                raise ValueError(
-                    f"no refseq available for region '{region}'; "
-                    "required to determine methylatable positions"
-                )
-            sources = _resolve_sources(raw, which)
-            masks = self._channel_masks(region, codes)
-            names = list(masks)
+        covs = self._iter_coverage(
+            regions, codes, which, unmapped_strand, span, with_scores=scores
+        )
+        for region, src, cov, names in covs:
+            if scores:
+                vals, pooled = _mean_scores(cov, names, missing)
+            else:
+                vals, pooled = _dropout_fracs(cov, names)
+            if subset is not None:
+                keep = self.is_kept(region, which=src, subset=subset)
+                vals, pooled = vals[:, keep], pooled[keep]
 
-            for src in sources:
-                cov = _source_coverage(
-                    raw,
-                    region,
-                    src,
-                    masks,
-                    unmapped_strand,
-                    span,
-                )
-                frac, pooled = _dropout_fracs(cov, names)
-                if subset is not None:
-                    keep = self.is_kept(region, which=src, subset=subset)
-                    frac, pooled = frac[:, keep], pooled[keep]
-
-                for i, name in enumerate(names):
-                    result[(region, src, name)] = frac[i]
-                if len(names) > 1:
-                    result[(region, src, "all")] = pooled
+            for i, name in enumerate(names):
+                result[(region, src, name)] = vals[i]
+            if len(names) > 1:
+                result[(region, src, "all")] = pooled
 
         return result
 
