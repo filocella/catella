@@ -1150,16 +1150,20 @@ def sort_by_linkage(
             "footprints; dataset files only"
         ),
     ] = None,
-    raw_which: Annotated[
+    which: Annotated[
         str | None,
-        typer.Option(help="test, meth, or unmeth; experiment files only"),
+        typer.Option(
+            help="Source of the molecules ('test', 'unmeth', or 'meth'): "
+            "the raw data to cluster if --data-name is omitted, or the "
+            "source the rows of --data-name belong to; default 'test', "
+            "experiment files only"
+        ),
     ] = None,
     subset: Annotated[
         str | None,
         typer.Option(
-            help="Dropout subset name from "
-            "filter_dropout to apply; requires "
-            "raw_which, experiment files only"
+            help="Subset name of --which; the molecules it drops become "
+            "all-NaN rows; experiment files only"
         ),
     ] = None,
     store_link_mat: Annotated[
@@ -1203,7 +1207,7 @@ def sort_by_linkage(
             regions=regions,
             data_name=data_name,
             config_name=config_name,
-            raw_which=raw_which,
+            which=which,
             subset=subset,
             store_link_mat=store_link_mat,
             link_mat_name=link_mat_name,

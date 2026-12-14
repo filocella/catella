@@ -25,7 +25,12 @@ from catella.experiment._contexts import (
     A,
     _resolve_channels,
 )
-from catella.experiment._dropout import _source_mol_strand
+from catella.experiment._dropout import (
+    _check_source_rows,
+    _check_which,
+    _nan_dropped_rows,
+    _source_mol_strand,
+)
 from catella.experiment._empirical import (
     _clip_bounds,
     _control_means,
@@ -852,8 +857,8 @@ class MethPrintAnalysis:
         exp: MethPrintExperiment,
         *,
         regions: str | Iterable[str] | None = None,
-        data_name: str = "test_smoothed",
-        raw_which: str | None = None,
+        data_name: str | None = None,
+        which: str = "test",
         subset: str | None = None,
         store_link_mat: bool = True,
         link_mat_name: str | None = None,
@@ -868,10 +873,7 @@ class MethPrintAnalysis:
         Computes a hierarchical-clustering linkage of the molecules of a
         dense methylation signal, per region. Nothing is reordered or
         copied: pass the linkage as `link_mat` to `plot_meth`, which
-        puts its rows in its leaf order. By
-        default, clusters the smoothed test signal if `smooth` has been
-        run, or the raw test signal otherwise -- so this works whether or
-        not `smooth` has been called first.
+        puts its rows in its leaf order.
 
         Parameters
         ----------
@@ -880,25 +882,23 @@ class MethPrintAnalysis:
         regions : str or iterable of str, optional
             The region(s) to process. If None (default), all
             regions in `exp.regions` are processed.
-        data_name : str, default "test_smoothed"
+        data_name : str, optional
             The key of the dense analysis array to sort, looked up in
-            `exp.analysis[region]` (e.g. a `smooth` or `meth_prob`
-            output). Ignored if `raw_which` is given. If left at its
-            default and not found, falls back to raw test data (see
-            above); any other missing `data_name` raises `KeyError`.
-        raw_which : {"test", "meth", "unmeth"}, optional
-            If given, source the data to sort from the raw long-form
-            table instead of `exp.analysis`, via
-            `exp.to_dense(region, which=raw_which)`. Takes priority
-            over `data_name`.
+            `exp.analysis[region]` (e.g. "test_smoothed" or
+            "meth_prob"). If None (default), the raw table of `which`
+            is sorted, via `exp.to_dense(region, which=which)`.
+        which : {"test", "unmeth", "meth"}, default "test"
+            Source of the molecules: the raw table to sort, or, with
+            `data_name`, the source whose molecules its rows are (e.g.
+            "unmeth" for "unmeth_smoothed").
         subset : str, optional
-            Only used with `raw_which`. If given, forwarded to
-            `exp.to_dense(region, which=raw_which, subset=subset)`
-            so molecules flagged as dropout by a prior
-            `filter_dropout(subset=subset)` call are excluded
-            (returned as all-NaN rows). Checked on every region before
-            any work; a region whose subset keeps no test molecule is
-            skipped with a warning.
+            Name of a subset of `which` (see
+            `MethPrintExperiment.subsets`); molecules it drops become
+            all-NaN rows, so the linkage still has one leaf per
+            molecule. With `data_name`, the array must have one row per
+            `which` molecule. Checked on every region before any work;
+            a region whose subset keeps no molecule is skipped with a
+            warning.
         store_link_mat : bool, default True
             Whether to also persist each region's linkage matrix
             into `exp.analysis[region][link_mat_name]`. If False, the
@@ -906,8 +906,8 @@ class MethPrintAnalysis:
         link_mat_name : str, optional
             The key used to store the linkage matrix if
             `store_link_mat` is True. If None (default),
-            `f"{data_name}_linkage"` is used, or
-            `f"{raw_which}_linkage"` if `raw_which` is given.
+            `f"{data_name}_linkage"` is used, or `f"{which}_linkage"`
+            if `data_name` is None.
         metric : str, default "euclidean"
             Distance metric, forwarded to `utils.compute_linkage`.
         method : str, default "ward"
@@ -931,44 +931,33 @@ class MethPrintAnalysis:
         Raises
         ------
         ValueError
-            If `subset` is given but `raw_which` is None.
+            If `which` is not a source name, or if `subset` is given
+            with a `data_name` array not of one row per `which`
+            molecule.
         KeyError
-            If `raw_which` is None, `data_name` is not `"test_smoothed"`
-            (its default), and not found in `exp.analysis[region]` for
-            some region.
+            If `data_name` is not found in `exp.analysis[region]` for
+            some region, or if `subset` is not found for some region.
         """
-        if subset is not None and raw_which is None:
-            raise ValueError("'subset' requires 'raw_which' to be given")
+        _check_which(which)
         regions = exp._subset_regions(
             _normalize_regions(regions, default_regions=exp.regions),
             subset,
-            which=raw_which or "test",
+            which=which,
         )
         tmp_dir = exp.resolve_tmp_dir()
         link_mats = {}
         for region in regions:
             ana = exp.analysis[region]
             owns_data = False
-            if raw_which is not None:
+            if data_name is None:
                 data = exp.to_dense(
                     region,
-                    which=raw_which,
+                    which=which,
                     as_h5array=True,
                     batch_size=batch_size,
                     subset=subset,
                 )
-                base_name = raw_which
-                owns_data = True
-            elif data_name not in ana and data_name == "test_smoothed":
-                # Default target not computed yet -- fall back to the
-                # raw test signal rather than requiring smooth() first.
-                data = exp.to_dense(
-                    region,
-                    which="test",
-                    as_h5array=True,
-                    batch_size=batch_size,
-                )
-                base_name = "test"
+                base_name = which
                 owns_data = True
             else:
                 if data_name not in ana:
@@ -976,11 +965,15 @@ class MethPrintAnalysis:
                         f"'{data_name}' not found in "
                         f"exp.analysis['{region}']; run 'smooth' or "
                         "'meth_prob' first (matching the name/prob_name "
-                        "used there), or pass 'raw_which' to source "
-                        "from the raw long-form data instead"
+                        "used there), or leave out 'data_name' to sort "
+                        "the raw data"
                     )
                 data = ana[data_name]
                 base_name = data_name
+                if subset is not None:
+                    _check_source_rows(exp, region, data_name, data, which)
+                    keep = exp.is_kept(region, which=which, subset=subset)
+                    data = _nan_dropped_rows(np.asarray(data), keep)
 
             try:
                 _, link_mat = utils.compute_linkage(

@@ -1935,6 +1935,28 @@ class TestSortByLinkage:
         assert result.exit_code == 2
         assert "notacatellafile" in _squashed(result.output)
 
+    def test_experiment_which_passed_through(self, tmp_path, monkeypatch):
+        rows = make_test_rows(nmol=6, nbp=20)
+        test_file = tmp_path / "test.tsv"
+        write_tsv(test_file, rows)
+        chromsize = tmp_path / "sizes.tsv"
+        write_chromsize(chromsize, {"chr1": 20})
+        exp_file = tmp_path / "exp.h5"
+        catella.load_raw(chromsize=chromsize, test_file=test_file).save(
+            exp_file
+        )
+        seen = {}
+        monkeypatch.setattr(
+            catella, "sort_by_linkage", lambda **kw: seen.update(kw)
+        )
+
+        result = runner.invoke(
+            app,
+            ["sort_by_linkage", str(exp_file), "--which", "unmeth"],
+        )
+        assert result.exit_code == 0, result.output
+        assert seen["which"] == "unmeth"
+
     def test_dataset_linkage_matches_oracle_and_is_stored(self, tmp_path):
         dataset = _make_dataset(tmp_path, nmol=6, nbp=10)
         SimAnalysis().compute_occup(dataset=dataset)

@@ -124,10 +124,10 @@ class TestSortByLinkage:
         np.testing.assert_allclose(link_mats["chr1"], ref_link)
         assert "occup_sorted" not in dataset.analysis["chr1"]
 
-    def test_experiment_dispatch_with_raw_which(self):
+    def test_experiment_dispatch_with_which(self):
         exp = _make_experiment()
 
-        catella.sort_by_linkage(exp=exp, raw_which="test")
+        catella.sort_by_linkage(exp=exp, which="test")
 
         assert "test_linkage" in exp.analysis["chr1"]
 
@@ -138,7 +138,7 @@ class TestSortByLinkage:
         exp.subsets["chr1"]["test_drop"] = keep
 
         link_mats = catella.sort_by_linkage(
-            exp=exp, raw_which="test", subset="drop", fill_nan="mean"
+            exp=exp, which="test", subset="drop", fill_nan="mean"
         )
 
         assert len(link_mats["chr1"]) == 5
@@ -162,6 +162,11 @@ class TestSortByLinkage:
         dataset = _make_dataset(tmp_path)
         with pytest.raises(ValueError):
             catella.sort_by_linkage(dataset=dataset, subset="drop")
+
+    def test_which_with_dataset_raises(self, tmp_path):
+        dataset = _make_dataset(tmp_path)
+        with pytest.raises(ValueError, match="only used with 'exp'"):
+            catella.sort_by_linkage(dataset=dataset, which="test")
 
     def test_store_link_mat_false_skips_persistence(self, tmp_path):
         dataset = _make_dataset(tmp_path)

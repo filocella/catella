@@ -2209,7 +2209,7 @@ def sort_by_linkage(
     regions: str | Iterable[str] | None = None,
     data_name: str | None = None,
     config_name: str | None = None,
-    raw_which: str | None = None,
+    which: str | None = None,
     subset: str | None = None,
     store_link_mat: bool = True,
     link_mat_name: str | None = None,
@@ -2247,28 +2247,29 @@ def sort_by_linkage(
         Region(s) to process. If None (default), all regions
         in `dataset.regions` (or `exp.regions`) are processed.
     data_name : str, optional
-        Key of the analysis array to cluster. If None, the underlying
-        method's own default is used ("occup" for `dataset`,
-        "test_smoothed" for `exp`).
+        Key of the analysis array to cluster. If None, "occup" for
+        `dataset`, and the raw table of `which` for `exp`.
     config_name : str, optional
         Only used with `dataset`. The `name` of configurations stored by
         `compute_config`; molecules are clustered by their footprints
         (the base pairs occupied by their calls) instead of an analysis
         array. Cannot be combined with `data_name`.
-    raw_which : {"test", "meth", "unmeth"}, optional
-        Only used with `exp`. If given, clusters raw long-form data
-        instead of an `exp.analysis` entry.
+    which : {"test", "unmeth", "meth"}, optional
+        Only used with `exp`. Source of the molecules: the raw table to
+        cluster, or, with `data_name`, the source whose molecules its
+        rows are (e.g. "unmeth" for "unmeth_smoothed"). None means
+        "test".
     subset : str, optional
-        Only used with `exp` and `raw_which`. If given, molecules
-        flagged as dropout by a prior `filter_dropout(subset=
-        subset)` call are all-nan rows.
+        Only used with `exp`. Name of a subset of `which`; molecules it
+        drops (e.g. flagged by a prior `filter_dropout(subset=subset)`
+        call) are all-nan rows.
     store_link_mat : bool, default True
         Whether to also persist each region's linkage matrix into
         `.analysis[region][link_mat_name]`.
     link_mat_name : str, optional
         Key used to store the linkage matrix if `store_link_mat` is
         True. Defaults to `f"{data_name}_linkage"` (or
-        `f"{config_name}_linkage"`, `f"{raw_which}_linkage"`).
+        `f"{config_name}_linkage"`, `f"{which}_linkage"`).
     metric : str, default "euclidean"
         Distance metric, forwarded to `utils.compute_linkage`.
     method : str, default "ward"
@@ -2288,9 +2289,10 @@ def sort_by_linkage(
     Raises
     ------
     ValueError
-        If neither or both of `dataset`/`exp` are given, if `subset`
-        is given with `dataset` or `config_name` with `exp`, or if both
-        `data_name` and `config_name` are given.
+        If neither or both of `dataset`/`exp` are given, if `which` or
+        `subset` is given with `dataset` or `config_name` with `exp`,
+        if both `data_name` and `config_name` are given, or as in
+        `MethPrintAnalysis.sort_by_linkage`.
     """
     if (dataset is None) == (exp is None):
         raise ValueError("exactly one of 'dataset' or 'exp' must be given")
@@ -2309,13 +2311,13 @@ def sort_by_linkage(
     if regions is not None:
         kwargs["regions"] = regions
     if dataset is not None:
-        if subset is not None:
-            raise ValueError("'subset' is only used with 'exp'")
+        if which is not None or subset is not None:
+            raise ValueError("'which' and 'subset' are only used with 'exp'")
         return SimAnalysis().sort_by_linkage(
             dataset=dataset, config_name=config_name, **kwargs
         )
-    if raw_which is not None:
-        kwargs["raw_which"] = raw_which
+    if which is not None:
+        kwargs["which"] = which
     if subset is not None:
         kwargs["subset"] = subset
     return MethPrintAnalysis().sort_by_linkage(exp=exp, **kwargs)

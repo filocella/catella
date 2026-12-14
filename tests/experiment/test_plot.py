@@ -213,7 +213,7 @@ def test_plot_meth_prob_end_to_end_with_sort_by_linkage(tmp_path):
     exp = MethPrintExperiment._create(_raw_data={"chr1": raw})
 
     ana = MethPrintAnalysis()
-    link_mats = ana.sort_by_linkage(exp=exp, raw_which="test", batch_size=4)
+    link_mats = ana.sort_by_linkage(exp=exp, which="test", batch_size=4)
 
     out_file = tmp_path / "sorted_methmap.png"
     MethPlot().plot_meth_prob(

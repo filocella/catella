@@ -865,7 +865,7 @@ class TestSaveLoadRoundTrip:
 
 
 class TestSortByLinkage:
-    def test_default_falls_back_to_raw_test_before_smoothing(self):
+    def test_default_sorts_raw_test(self):
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
 
@@ -874,6 +874,15 @@ class TestSortByLinkage:
         _, want = utils.compute_linkage(dense)
         np.testing.assert_allclose(link_mats["chr1"], want)
         assert "test_linkage" in exp.analysis["chr1"]
+
+    def test_default_sorts_raw_even_after_smoothing(self):
+        exp = _make_experiment(nmol=6, nbp=10)
+        ana = MethPrintAnalysis()
+        ana.smooth(lwin=2, exp=exp, batch_size=2, fill_edge="mean")
+
+        ana.sort_by_linkage(exp=exp, batch_size=2)
+        assert "test_linkage" in exp.analysis["chr1"]
+        assert "test_smoothed_linkage" not in exp.analysis["chr1"]
 
     def test_exp_accepted_positionally(self):
         exp = _make_experiment(nmol=6, nbp=10)
@@ -887,17 +896,15 @@ class TestSortByLinkage:
         ana.smooth(lwin=2, exp=exp, batch_size=2, fill_edge="mean")
         before = set(exp.analysis["chr1"])
 
-        ana.sort_by_linkage(exp=exp, batch_size=2)
+        ana.sort_by_linkage(exp=exp, data_name="test_smoothed", batch_size=2)
         assert set(exp.analysis["chr1"]) - before == {"test_smoothed_linkage"}
 
-    def test_default_handles_unfilled_smoothing_edge_nan(self):
-        # smooth()'s default fill_edge=np.nan leaves trailing-edge nan;
-        # sort_by_linkage must not choke on it.
+    def test_handles_unfilled_smoothing_edge_nan(self):
         exp = _make_experiment(nmol=5, nbp=8)
         ana = MethPrintAnalysis()
         ana.smooth(lwin=3, exp=exp, batch_size=2)
 
-        ana.sort_by_linkage(exp=exp, batch_size=2)
+        ana.sort_by_linkage(exp=exp, data_name="test_smoothed", batch_size=2)
         assert "test_smoothed_linkage" in exp.analysis["chr1"]
 
     def test_meth_prob_data_name_works(self):
@@ -916,21 +923,48 @@ class TestSortByLinkage:
         np.testing.assert_allclose(link_mats["chr1"], want)
         assert "meth_prob_linkage" in exp.analysis["chr1"]
 
-    def test_raw_which_works_without_smoothing(self):
+    def test_raw_control_without_smoothing(self):
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
 
-        ana.sort_by_linkage(exp=exp, raw_which="meth", batch_size=2)
+        ana.sort_by_linkage(exp=exp, which="meth", batch_size=2)
         assert "meth_linkage" in exp.analysis["chr1"]
 
-    def test_raw_which_takes_priority_over_data_name(self):
+    def test_invalid_which_raises(self):
         exp = _make_experiment(nmol=5, nbp=8)
-        ana = MethPrintAnalysis()
+        with pytest.raises(ValueError, match="which must be one of"):
+            MethPrintAnalysis().sort_by_linkage(exp=exp, which="ctrl")
 
-        ana.sort_by_linkage(
-            exp=exp, raw_which="test", data_name="does_not_exist", batch_size=2
+    def test_control_data_name_with_subset(self):
+        exp = _make_experiment(nmol=6, nbp=10)
+        ana = MethPrintAnalysis()
+        ana.smooth(lwin=2, exp=exp, batch_size=2, fill_edge="mean")
+        keep = np.array([i not in (1, 3) for i in range(6)])
+        exp.subsets["chr1"]["meth_drop"] = keep
+        stored = exp.analysis["chr1"]["meth_smoothed"].to_numpy().copy()
+
+        link_mats = ana.sort_by_linkage(
+            exp=exp,
+            data_name="meth_smoothed",
+            which="meth",
+            subset="drop",
+            batch_size=2,
+            fill_nan="mean",
         )
-        assert "test_linkage" in exp.analysis["chr1"]
+        assert len(link_mats["chr1"]) == 5
+        np.testing.assert_array_equal(
+            exp.analysis["chr1"]["meth_smoothed"].to_numpy(), stored
+        )
+
+    def test_data_name_subset_row_mismatch_raises(self):
+        exp = _make_experiment(nmol=6, nbp=10)
+        ana = MethPrintAnalysis()
+        exp.analysis["chr1"]["short"] = pd.DataFrame(np.zeros((2, 10)))
+        exp.subsets["chr1"]["test_drop"] = np.ones(6, dtype=bool)
+        with pytest.raises(ValueError, match="one row per 'test' molecule"):
+            ana.sort_by_linkage(
+                exp=exp, data_name="short", subset="drop", batch_size=2
+            )
 
     def test_missing_non_default_data_name_raises_key_error(self):
         exp = _make_experiment(nmol=4, nbp=6)
@@ -964,22 +998,22 @@ class TestSortByLinkage:
         ana = MethPrintAnalysis()
 
         link_mats = ana.sort_by_linkage(
-            exp=exp, raw_which="meth", subset="drop", batch_size=2
+            exp=exp, which="meth", subset="drop", batch_size=2
         )
         assert np.isfinite(link_mats["chr1"]).all()
         link_mats = ana.sort_by_linkage(
             exp=exp,
-            raw_which="meth",
+            which="meth",
             subset="drop",
             batch_size=2,
             fill_nan="mean",
         )
         assert len(link_mats["chr1"]) == 5
 
-    def test_subset_without_raw_which_raises(self):
+    def test_missing_subset_raises(self):
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
-        with pytest.raises(ValueError):
+        with pytest.raises(KeyError):
             ana.sort_by_linkage(exp=exp, subset="drop", batch_size=2)
 
     def test_fill_nan_avoids_crash_on_all_nan_row(self):
@@ -1035,17 +1069,17 @@ class TestSortByLinkage:
         assert "test_linkage" not in exp.analysis["chr2"]
         assert list(link_mats) == ["chr1"]
 
-    def test_raw_which_closes_transient_scratch_file(self):
+    def test_raw_control_closes_transient_scratch_file(self):
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
         tmp_dir = Path(exp.resolve_tmp_dir())
         before = set(tmp_dir.glob("*.h5"))
 
-        ana.sort_by_linkage(exp=exp, raw_which="meth", batch_size=2)
+        ana.sort_by_linkage(exp=exp, which="meth", batch_size=2)
 
         assert set(tmp_dir.glob("*.h5")) == before
 
-    def test_default_fallback_closes_transient_scratch_file(self):
+    def test_default_raw_closes_transient_scratch_file(self):
         exp = _make_experiment(nmol=6, nbp=10)
         ana = MethPrintAnalysis()
         tmp_dir = Path(exp.resolve_tmp_dir())
