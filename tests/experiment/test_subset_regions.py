@@ -140,7 +140,7 @@ class TestUpfrontCheck:
         exp = _with_subsets(tmp_path)
         with pytest.warns(UserWarning, match="skipped"):
             got = catella.sort_by_linkage(
-                exp=exp, which="test", subset="kept", fill_nan="mean"
+                exp, which="test", subset="kept", fill_nan="mean"
             )
         assert set(got) == {"chr1", "chr3"}
 

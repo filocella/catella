@@ -255,7 +255,7 @@ class TestDendro:
 class TestPlotMeth:
     def test_stored_linkage_and_subset_without_dendro(self, tmp_path):
         exp = _load(tmp_path)
-        catella.sort_by_linkage(exp=exp, data_name="meth_prob")
+        catella.sort_by_linkage(exp, data_name="meth_prob")
         fig = catella.plot_meth(
             exp=exp,
             regions=exp.regions,
