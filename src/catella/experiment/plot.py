@@ -35,7 +35,7 @@ from catella._plotting import (
 )
 from catella._regions import _per_region, _region_list
 from catella._warnings import _warn
-from catella.containers import _SOURCE_NAMES
+from catella.experiment._dropout import _check_source_rows, _check_which
 
 # Position of each plot_dropout_ecdf split_by field in a dropout key.
 _ECDF_FIELDS = {"region": 0, "source": 1, "channel": 2}
@@ -81,43 +81,6 @@ def _coord_starts(coords, exp, regions):
     nbp = exp.region_coords["nbp"]
     starts = _region_starts(table, {r: int(nbp[r]) for r in regions})
     return [starts[r] for r in regions]
-
-
-def _source_nmol(exp, region, which):
-    """Number of `which` molecules of `region`, or None if it has none."""
-    try:
-        return len(exp.is_kept(region, which=which, subset=None))
-    except KeyError:
-        return None
-
-
-def _check_source_rows(exp, region, data_name, matrix, which):
-    """
-    Check that `matrix` has one row per `which` molecule of `region`.
-
-    Raises
-    ------
-    ValueError
-        If the row count differs; names the sources whose molecule
-        count matches, if any.
-    """
-    nrow = matrix.shape[0]
-    nmol = _source_nmol(exp, region, which)
-    if nrow == nmol:
-        return
-    msg = (
-        f"'{data_name}' of region '{region}' has {nrow} rows, but "
-        f"'{which}' has {nmol or 0} molecules; subset needs one row per "
-        f"'{which}' molecule"
-    )
-    match = [
-        s
-        for s in _SOURCE_NAMES
-        if s != which and _source_nmol(exp, region, s) == nrow
-    ]
-    if match:
-        msg += "; pass " + " or ".join(f"which='{s}'" for s in match)
-    raise ValueError(msg)
 
 
 @dataclass(slots=True, kw_only=True)
@@ -420,12 +383,7 @@ class MethPlot:
             raise ValueError("provide either 'data', or 'exp' and 'regions'")
         if data_name is not None and mols is not None:
             raise ValueError("'mols' cannot be combined with 'data_name'")
-        if which is None:
-            which = "test"
-        elif which not in _SOURCE_NAMES:
-            raise ValueError(
-                f"which must be one of {list(_SOURCE_NAMES)}, got {which!r}"
-            )
+        which = "test" if which is None else _check_which(which)
         raw = data_name is None
         regions = _region_list(regions)
         shown = exp._subset_regions(regions, subset, which=which)

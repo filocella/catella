@@ -4,7 +4,61 @@ import numpy as np
 import pandas as pd
 
 from catella._batches import _row_batches
+from catella.containers import _SOURCE_NAMES
 from catella.h5_array import H5Array
+
+
+def _check_which(which):
+    """
+    Return `which` if it is a source name.
+
+    Raises
+    ------
+    ValueError
+        If `which` is not in `_SOURCE_NAMES`.
+    """
+    if which not in _SOURCE_NAMES:
+        raise ValueError(
+            f"which must be one of {list(_SOURCE_NAMES)}, got {which!r}"
+        )
+    return which
+
+
+def _source_nmol(exp, region, which):
+    """Number of `which` molecules of `region`, or None if it has none."""
+    try:
+        return len(exp.is_kept(region, which=which, subset=None))
+    except KeyError:
+        return None
+
+
+def _check_source_rows(exp, region, data_name, matrix, which):
+    """
+    Check that `matrix` has one row per `which` molecule of `region`.
+
+    Raises
+    ------
+    ValueError
+        If the row count differs; names the sources whose molecule
+        count matches, if any.
+    """
+    nrow = matrix.shape[0]
+    nmol = _source_nmol(exp, region, which)
+    if nrow == nmol:
+        return
+    msg = (
+        f"'{data_name}' of region '{region}' has {nrow} rows, but "
+        f"'{which}' has {nmol or 0} molecules; subset needs one row per "
+        f"'{which}' molecule"
+    )
+    match = [
+        s
+        for s in _SOURCE_NAMES
+        if s != which and _source_nmol(exp, region, s) == nrow
+    ]
+    if match:
+        msg += "; pass " + " or ".join(f"which='{s}'" for s in match)
+    raise ValueError(msg)
 
 
 def _strand_of_mol(df, nmol):
