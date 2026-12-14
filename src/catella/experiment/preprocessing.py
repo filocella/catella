@@ -113,7 +113,7 @@ class MethPrintAnalysis:
             Number of molecules processed (and held in memory) per batch.
         subset : str, optional
             If given, molecules flagged as dropout by a prior
-            `MethPrintExperiment.filter_dropout(subset=subset)`
+            `MethPrintExperiment.filter_mols(subset=subset)`
             call are set to all-NaN in the smoothed output, per
             source. Looked up as `exp.subsets[region][f"{source}_
             {subset}"]` (see `MethPrintExperiment.is_kept`). A region
@@ -295,7 +295,7 @@ class MethPrintAnalysis:
             subsampling.
         subset : str, optional
             If given, molecules flagged as dropout by a prior
-            `MethPrintExperiment.filter_dropout(subset=subset)`
+            `MethPrintExperiment.filter_mols(subset=subset)`
             call are excluded (set to NaN) from the test signal and
             from control-based normalization statistics, per source --
             applied fresh on every call, regardless of whether this
@@ -657,7 +657,7 @@ class MethPrintAnalysis:
             "calls" restricts each molecule to its first to last call;
             with base callers that omit confident canonical calls,
             this trims protected ends of the molecule. Pass the same
-            `span` to `filter_dropout` for a `subset`, or it may
+            `span` to `filter_mols` for a `subset`, or it may
             drop partial reads. Under every span, sites
             inside internal gaps recorded by `load_raw` (see
             `min_gap`) are not read. Windows with no position inside
@@ -668,7 +668,7 @@ class MethPrintAnalysis:
             batch.
         subset : str, optional
             If given, molecules flagged as dropout by a prior
-            `MethPrintExperiment.filter_dropout(subset=subset)`
+            `MethPrintExperiment.filter_mols(subset=subset)`
             call are excluded from rate calibration, eta estimation,
             and the output, per source. A region whose subset keeps no
             test molecule is skipped with a warning and gets no output.

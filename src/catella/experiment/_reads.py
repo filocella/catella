@@ -298,7 +298,7 @@ def _iter_read_sites(
         Number of molecules processed per batch.
     subset : str or None
         If given, molecules flagged as dropout by
-        `filter_dropout(subset=subset)` are not kept.
+        `filter_mols(subset=subset)` are not kept.
     span : {"full", "calls", "read"}, default "full"
         Forwarded to `_read_sites`; "read" uses the read extents
         stored at ingest (`{which}_mol_start`/`{which}_mol_end`).

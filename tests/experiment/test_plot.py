@@ -379,7 +379,7 @@ def test_plot_meth_energy_default_cmap_and_label(methplot):
     assert drawn["cbar_label"] == "custom"
 
 
-def _dropout_fractions_exp(tmp_path):
+def _mol_qc_exp(tmp_path):
     # refseq "AAAAAAAAAACG": 10 A-sites, 1 CG-site. Two molecules
     # with different coverage, so groups have >1 value to sort.
     region, refseq = "chr1", "AAAAAAAAAACG"
@@ -423,52 +423,52 @@ def _legend_labels():
     return plt.gcf().axes[0].get_legend_handles_labels()[1]
 
 
-class TestPlotDropoutEcdf:
+class TestPlotQCECDF:
     def test_end_to_end_smoke(self, tmp_path):
-        exp = _dropout_fractions_exp(tmp_path)
-        fracs = exp.dropout_fractions()
+        exp = _mol_qc_exp(tmp_path)
+        fracs = exp.mol_qc()
 
         out_file = tmp_path / "dropout_ecdf.png"
-        MethPlot().plot_dropout_ecdf(
+        MethPlot().plot_qc_ecdf(
             fracs, "chr1", out_file=out_file, show=False
         )
         assert out_file.exists()
         exp.close()
 
     def test_which_filter_narrows_lines(self, tmp_path):
-        exp = _dropout_fractions_exp(tmp_path)
-        fracs = exp.dropout_fractions()
+        exp = _mol_qc_exp(tmp_path)
+        fracs = exp.mol_qc()
 
         out_file = tmp_path / "dropout_ecdf_which.png"
-        MethPlot().plot_dropout_ecdf(
+        MethPlot().plot_qc_ecdf(
             fracs, "chr1", which="test", out_file=out_file, show=False
         )
         assert out_file.exists()
         exp.close()
 
     def test_unknown_region_raises(self, tmp_path):
-        exp = _dropout_fractions_exp(tmp_path)
-        fracs = exp.dropout_fractions()
+        exp = _mol_qc_exp(tmp_path)
+        fracs = exp.mol_qc()
 
         with pytest.raises(ValueError):
-            MethPlot().plot_dropout_ecdf(fracs, "bogus", show=False)
+            MethPlot().plot_qc_ecdf(fracs, "bogus", show=False)
         exp.close()
 
     def test_unknown_which_raises(self, tmp_path):
-        exp = _dropout_fractions_exp(tmp_path)
-        fracs = exp.dropout_fractions()
+        exp = _mol_qc_exp(tmp_path)
+        fracs = exp.mol_qc()
 
         with pytest.raises(ValueError):
-            MethPlot().plot_dropout_ecdf(
+            MethPlot().plot_qc_ecdf(
                 fracs, "chr1", which="meth", show=False
             )
         exp.close()
 
     def test_multi_region_legend_shows_varying_fields(self, tmp_path):
         exp = _two_region_exp(tmp_path)
-        fracs = exp.dropout_fractions(channels=["A"])
+        fracs = exp.mol_qc(channels=["A"])
 
-        MethPlot().plot_dropout_ecdf(fracs, ["chr1", "chr2"], show=False)
+        MethPlot().plot_qc_ecdf(fracs, ["chr1", "chr2"], show=False)
         assert _legend_labels() == ["chr1", "chr2"]
         assert plt.gcf().axes[0].get_title() == "test/A"
         plt.close("all")
@@ -476,9 +476,9 @@ class TestPlotDropoutEcdf:
 
     def test_single_region_legend_unchanged_fields(self, tmp_path):
         exp = _two_region_exp(tmp_path)
-        fracs = exp.dropout_fractions(regions=["chr1"])
+        fracs = exp.mol_qc(regions=["chr1"])
 
-        MethPlot().plot_dropout_ecdf(fracs, "chr1", show=False)
+        MethPlot().plot_qc_ecdf(fracs, "chr1", show=False)
         assert _legend_labels() == ["A", "CG", "all"]
         assert plt.gcf().axes[0].get_title() == "chr1/test"
         plt.close("all")
@@ -486,7 +486,7 @@ class TestPlotDropoutEcdf:
 
     def test_nan_left_out(self):
         fracs = {("r", "test", "A"): np.array([0.3, np.nan, 0.1])}
-        MethPlot().plot_dropout_ecdf(fracs, "r", show=False)
+        MethPlot().plot_qc_ecdf(fracs, "r", show=False)
         line = plt.gcf().axes[0].lines[0]
         assert line.get_xdata().tolist() == [0.1, 0.3]
         assert line.get_ydata().tolist() == [50.0, 100.0]
@@ -494,37 +494,37 @@ class TestPlotDropoutEcdf:
 
     def test_unknown_region_in_list_raises(self, tmp_path):
         exp = _two_region_exp(tmp_path)
-        fracs = exp.dropout_fractions()
+        fracs = exp.mol_qc()
 
         with pytest.raises(ValueError):
-            MethPlot().plot_dropout_ecdf(
+            MethPlot().plot_qc_ecdf(
                 fracs, ["chr1", "bogus"], show=False
             )
         exp.close()
 
     def test_empty_regions_raises(self, tmp_path):
         exp = _two_region_exp(tmp_path)
-        fracs = exp.dropout_fractions()
+        fracs = exp.mol_qc()
 
         with pytest.raises(ValueError):
-            MethPlot().plot_dropout_ecdf(fracs, [], show=False)
+            MethPlot().plot_qc_ecdf(fracs, [], show=False)
         exp.close()
 
     def test_pooled_false_omits_all(self, tmp_path):
         exp = _two_region_exp(tmp_path)
-        fracs = exp.dropout_fractions(regions=["chr1"])
+        fracs = exp.mol_qc(regions=["chr1"])
 
-        MethPlot().plot_dropout_ecdf(fracs, "chr1", pooled=False, show=False)
+        MethPlot().plot_qc_ecdf(fracs, "chr1", pooled=False, show=False)
         assert _legend_labels() == ["A", "CG"]
         plt.close("all")
         exp.close()
 
     def test_pooled_false_single_channel_still_plots(self, tmp_path):
         exp = _two_region_exp(tmp_path)
-        fracs = exp.dropout_fractions(regions=["chr1"], channels=["A"])
+        fracs = exp.mol_qc(regions=["chr1"], channels=["A"])
 
         out_file = tmp_path / "single.png"
-        MethPlot().plot_dropout_ecdf(
+        MethPlot().plot_qc_ecdf(
             fracs, "chr1", pooled=False, out_file=out_file, show=False
         )
         assert out_file.exists()
@@ -533,9 +533,9 @@ class TestPlotDropoutEcdf:
 
     def test_split_by_channel_one_panel_per_channel(self, tmp_path):
         exp = _two_region_exp(tmp_path)
-        fracs = exp.dropout_fractions()
+        fracs = exp.mol_qc()
 
-        MethPlot().plot_dropout_ecdf(
+        MethPlot().plot_qc_ecdf(
             fracs, ["chr1", "chr2"], split_by="channel", show=False
         )
         visible = [ax for ax in plt.gcf().axes if ax.get_visible()]
@@ -550,7 +550,7 @@ class TestPlotDropoutEcdf:
             (f"chr{i}", "test", "A"): np.array([0.1, 0.2])
             for i in range(5)
         }
-        MethPlot().plot_dropout_ecdf(
+        MethPlot().plot_qc_ecdf(
             fracs, [k[0] for k in fracs], split_by="region", show=False
         )
         axes = plt.gcf().axes
@@ -564,7 +564,7 @@ class TestPlotDropoutEcdf:
             for i in range(11)
         }
         with pytest.warns(UserWarning, match="colors repeat"):
-            MethPlot().plot_dropout_ecdf(
+            MethPlot().plot_qc_ecdf(
                 fracs, [k[0] for k in fracs], show=False
             )
         plt.close("all")
@@ -576,7 +576,7 @@ class TestPlotDropoutEcdf:
         }
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            MethPlot().plot_dropout_ecdf(
+            MethPlot().plot_qc_ecdf(
                 fracs, [k[0] for k in fracs], show=False
             )
         plt.close("all")
@@ -588,24 +588,24 @@ class TestPlotDropoutEcdf:
         }
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            MethPlot().plot_dropout_ecdf(
+            MethPlot().plot_qc_ecdf(
                 fracs, [k[0] for k in fracs], split_by="region", show=False
             )
         plt.close("all")
 
     def test_invalid_split_by_raises(self, tmp_path):
         exp = _two_region_exp(tmp_path)
-        fracs = exp.dropout_fractions()
+        fracs = exp.mol_qc()
 
         with pytest.raises(ValueError):
-            MethPlot().plot_dropout_ecdf(
+            MethPlot().plot_qc_ecdf(
                 fracs, "chr1", split_by="bogus", show=False
             )
         exp.close()
 
     def test_curve_is_monotonic_and_bounded(self, tmp_path):
-        exp = _dropout_fractions_exp(tmp_path)
-        fracs = exp.dropout_fractions()
+        exp = _mol_qc_exp(tmp_path)
+        fracs = exp.mol_qc()
 
         frac = np.sort(fracs[("chr1", "test", "A")])
         n = len(frac)
@@ -617,9 +617,9 @@ class TestPlotDropoutEcdf:
 
     def test_vlines_on_every_panel(self, tmp_path):
         exp = _two_region_exp(tmp_path)
-        fracs = exp.dropout_fractions(channels=["A"])
+        fracs = exp.mol_qc(channels=["A"])
 
-        fig = MethPlot().plot_dropout_ecdf(
+        fig = MethPlot().plot_qc_ecdf(
             fracs, ["chr1", "chr2"], split_by="region", vlines=[0.1, 0.8],
             show=False,
         )
@@ -629,10 +629,10 @@ class TestPlotDropoutEcdf:
         exp.close()
 
     def test_vlines_number(self, tmp_path):
-        exp = _dropout_fractions_exp(tmp_path)
-        fracs = exp.dropout_fractions()
+        exp = _mol_qc_exp(tmp_path)
+        fracs = exp.mol_qc()
 
-        fig = MethPlot().plot_dropout_ecdf(
+        fig = MethPlot().plot_qc_ecdf(
             fracs, "chr1", vlines=0.5, show=False
         )
         assert _dashed_x(fig.axes[0]) == [0.5]
@@ -640,19 +640,19 @@ class TestPlotDropoutEcdf:
 
     @pytest.mark.parametrize("bad", [[1.5], [-0.1], [np.nan], {"a": 0.1}])
     def test_vlines_invalid_raises(self, tmp_path, bad):
-        exp = _dropout_fractions_exp(tmp_path)
-        fracs = exp.dropout_fractions()
+        exp = _mol_qc_exp(tmp_path)
+        fracs = exp.mol_qc()
 
         with pytest.raises(ValueError, match="vlines"):
-            MethPlot().plot_dropout_ecdf(
+            MethPlot().plot_qc_ecdf(
                 fracs, "chr1", vlines=bad, show=False
             )
         exp.close()
 
     def test_api_passes_vlines(self, tmp_path):
-        exp = _dropout_fractions_exp(tmp_path)
+        exp = _mol_qc_exp(tmp_path)
 
-        fig = catella.plot_dropout_ecdf(
+        fig = catella.plot_qc_ecdf(
             exp, regions="chr1", vlines=[0.2], show=False
         )
         assert _dashed_x(fig.axes[0]) == [0.2]

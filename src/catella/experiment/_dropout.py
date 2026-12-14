@@ -397,7 +397,7 @@ def _dropout_fracs(cov, names):
         Dropout fraction per site set; NaN without sites to measure.
     pooled : np.ndarray, shape (n_mol,)
         Dropout fraction with site counts pooled across sets (as in
-        `filter_dropout(method="aggregate")`); NaN without sites in any
+        `filter_mols(method="aggregate")`); NaN without sites in any
         set.
     """
     covered = np.stack([cov[name][0] for name in names])

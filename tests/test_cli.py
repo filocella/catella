@@ -345,7 +345,7 @@ def _load_raw_a_mtase(tmp_path, *, nmol=5, nbp=30, step=1):
     return raw_file, chromsize, test_file, fasta_file
 
 
-class TestFilterDropout:
+class TestFilterMols:
     def test_matches_direct_api_call_and_persists_subset(self, tmp_path):
         raw_file, chromsize, test_file, fasta_file = _load_raw_a_mtase(
             tmp_path
@@ -355,7 +355,7 @@ class TestFilterDropout:
         result = runner.invoke(
             app,
             [
-                "filter_dropout",
+                "filter_mols",
                 str(raw_file),
                 "--thres-max",
                 "0.5",
@@ -371,7 +371,7 @@ class TestFilterDropout:
             fasta_file=fasta_file,
             mtase="A",
         )
-        catella.filter_dropout(expected, thres_max=0.5)
+        catella.filter_mols(expected, thres_max=0.5)
 
         got = MethPrintExperiment.load(cli_out)
         np.testing.assert_array_equal(
@@ -385,7 +385,7 @@ class TestFilterDropout:
         result = runner.invoke(
             app,
             [
-                "filter_dropout",
+                "filter_mols",
                 str(raw_file),
                 "--thres-max",
                 "0.5",
@@ -424,7 +424,7 @@ class TestFilterDropout:
         result = runner.invoke(
             app,
             [
-                "filter_dropout",
+                "filter_mols",
                 str(raw_file),
                 "--regions",
                 "chr1",
@@ -463,7 +463,7 @@ class TestFilterDropout:
         result = runner.invoke(
             app,
             [
-                "filter_dropout",
+                "filter_mols",
                 str(raw_file),
                 "--thres-max",
                 "0.5",
@@ -506,7 +506,7 @@ class TestFilterDropout:
         result = runner.invoke(
             app,
             [
-                "filter_dropout",
+                "filter_mols",
                 str(raw_file),
                 "--regions",
                 "chr1",
@@ -521,7 +521,7 @@ class TestFilterDropout:
     def test_remove_requires_out_file(self, tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
         result = runner.invoke(
-            app, ["filter_dropout", str(raw_file), "--remove"]
+            app, ["filter_mols", str(raw_file), "--remove"]
         )
         assert result.exit_code != 0
         assert "--remove requires --out-file" in _ANSI.sub("", result.output)
@@ -530,12 +530,12 @@ class TestFilterDropout:
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
 
         ok = runner.invoke(
-            app, ["filter_dropout", str(raw_file), "--channels", "A"]
+            app, ["filter_mols", str(raw_file), "--channels", "A"]
         )
         assert ok.exit_code == 0, ok.output
 
         bad = runner.invoke(
-            app, ["filter_dropout", str(raw_file), "--channels", "GC"]
+            app, ["filter_mols", str(raw_file), "--channels", "GC"]
         )
         assert bad.exit_code != 0
 
@@ -543,12 +543,12 @@ class TestFilterDropout:
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
 
         ok = runner.invoke(
-            app, ["filter_dropout", str(raw_file), "--span", "read"]
+            app, ["filter_mols", str(raw_file), "--span", "read"]
         )
         assert ok.exit_code == 0, ok.output
 
         bad = runner.invoke(
-            app, ["filter_dropout", str(raw_file), "--span", "bogus"]
+            app, ["filter_mols", str(raw_file), "--span", "bogus"]
         )
         assert bad.exit_code != 0
         assert "span must be one of" in str(bad.exception)
@@ -605,7 +605,7 @@ class TestQC:
         assert "span must be one of" in str(bad.exception)
 
 
-class TestPlotDropoutEcdf:
+class TestPlotQCECDF:
     def test_writes_figure_file(self, tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
 
@@ -613,7 +613,7 @@ class TestPlotDropoutEcdf:
         result = runner.invoke(
             app,
             [
-                "plot_dropout_ecdf",
+                "plot_qc_ecdf",
                 str(raw_file),
                 "chr1",
                 "--out-file",
@@ -631,7 +631,7 @@ class TestPlotDropoutEcdf:
         result = runner.invoke(
             app,
             [
-                "plot_dropout_ecdf",
+                "plot_qc_ecdf",
                 str(raw_file),
                 "chr1",
                 "--vlines",
@@ -649,7 +649,7 @@ class TestPlotDropoutEcdf:
 
         result = runner.invoke(
             app,
-            ["plot_dropout_ecdf", str(raw_file), "chr1", "--vlines", "1.5",
+            ["plot_qc_ecdf", str(raw_file), "chr1", "--vlines", "1.5",
              "--no-show"],
         )
         assert result.exit_code != 0
@@ -657,14 +657,14 @@ class TestPlotDropoutEcdf:
 
     def test_subset_option(self,tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
-        filtered = runner.invoke(app, ["filter_dropout", str(raw_file)])
+        filtered = runner.invoke(app, ["filter_mols", str(raw_file)])
         assert filtered.exit_code == 0, filtered.output
 
         out_file = tmp_path / "dropout.png"
         result = runner.invoke(
             app,
             [
-                "plot_dropout_ecdf",
+                "plot_qc_ecdf",
                 str(raw_file),
                 "chr1",
                 "--subset",
@@ -679,7 +679,7 @@ class TestPlotDropoutEcdf:
 
     def test_skips_regions_missing_refseq(self, tmp_path):
         # chr2 has no refseq; plotting chr1 must not touch it (before
-        # the regions= restriction, dropout_fractions() always looped
+        # the regions= restriction, mol_qc() always looped
         # over every region and would raise here).
         rows = [("m0", i, "chr1", "+", 0.5, "a") for i in range(4)] + [
             ("m0", 0, "chr2", "+", 0.5, "a")
@@ -711,7 +711,7 @@ class TestPlotDropoutEcdf:
         result = runner.invoke(
             app,
             [
-                "plot_dropout_ecdf",
+                "plot_qc_ecdf",
                 str(raw_file),
                 "chr1",
                 "--out-file",
@@ -755,7 +755,7 @@ class TestPlotDropoutEcdf:
         result = runner.invoke(
             app,
             [
-                "plot_dropout_ecdf",
+                "plot_qc_ecdf",
                 str(raw_file),
                 "chr1,chr2",
                 "--no-pooled",

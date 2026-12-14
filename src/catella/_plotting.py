@@ -42,7 +42,7 @@ _RENDER_WARN_BYTES = 10**9
 # Warn when plotting more region panels than this in one figure
 _MAX_PANELS = 10
 
-# Region panels per row (as in MethPlot.plot_dropout_ecdf)
+# Region panels per row (as in MethPlot.plot_qc_ecdf)
 _PANELS_PER_ROW = 4
 
 # Default width factor of one heatmap panel column, tapering to 1 at
@@ -224,7 +224,7 @@ def _panel_grid(
     Create a figure with one heatmap panel per region.
 
     Panels are laid out left to right, at most 4 per row (as in
-    `MethPlot.plot_dropout_ecdf`), in one grid so that panels in a row
+    `MethPlot.plot_qc_ecdf`), in one grid so that panels in a row
     share their height and panels in a column their edges. Each panel
     has a heatmap column and an optional dendrogram column; the last
     grid column holds the colorbar or legend, next to the top-right

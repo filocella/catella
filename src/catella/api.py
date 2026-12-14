@@ -59,7 +59,7 @@ def load_raw(
     Load raw methylation footprinting data into a MethPrintExperiment.
 
     First stage of catella's preprocessing pipeline: `load_raw` (raw
-    data ingestion) -> `filter_dropout` (optional QC) ->
+    data ingestion) -> `filter_mols` (optional QC) ->
     `compute_empirical_prob`/`compute_model_prob` (probability
     calculation). Thin wrapper around `MethPrintExperiment.load_raw`.
 
@@ -141,7 +141,7 @@ def load_raw(
     -------
     MethPrintExperiment
         A newly created experiment containing the raw, unprocessed
-        data. Pass it to `filter_dropout` (optional QC) and then to
+        data. Pass it to `filter_mols` (optional QC) and then to
         `compute_empirical_prob`/`compute_model_prob`.
     """
     return MethPrintExperiment.load_raw(
@@ -233,7 +233,7 @@ def compute_empirical_prob(
     probability score, mutating `exp` in place and optionally
     persisting it to disk. See `compute_model_prob` for a model-based
     alternative. `exp` should already be loaded (`load_raw`) and, if
-    desired, QC'd (`filter_dropout`).
+    desired, QC'd (`filter_mols`).
 
     Parameters
     ----------
@@ -277,7 +277,7 @@ def compute_empirical_prob(
         subsampling.
     subset : str, optional
         If given, molecules flagged as dropout by a prior
-        `filter_dropout(subset=subset)` call are excluded from
+        `filter_mols(subset=subset)` call are excluded from
         both the smoothing step and the probability calculation, per
         source: set to all-NaN in the smoothed signal, and excluded
         (set to NaN) from the test signal, control-based normalization
@@ -349,7 +349,7 @@ def compute_model_prob(
     in place and optionally persisting it to disk. See
     `compute_empirical_prob` for a percentile/control-based
     alternative. `exp` should already be loaded (`load_raw`, with
-    `fasta_file` given) and, if desired, QC'd (`filter_dropout`).
+    `fasta_file` given) and, if desired, QC'd (`filter_mols`).
 
     Parameters
     ----------
@@ -448,7 +448,7 @@ def compute_model_prob(
         batch.
     subset : str, optional
         If given, molecules flagged as dropout by a prior
-        `filter_dropout(subset=subset)` call are excluded from
+        `filter_mols(subset=subset)` call are excluded from
         rate calibration, eta estimation, and the output, per source.
         Checked on every region before any work (missing -> KeyError);
         a region whose subset keeps no test molecule is skipped with a
@@ -560,7 +560,7 @@ def estimate_energy_scale(
         Seed for the random number generator used for subsampling.
     subset : str, optional
         If given, excludes molecules dropped by
-        `filter_dropout(subset=subset)` on the "test" source,
+        `filter_mols(subset=subset)` on the "test" source,
         without modifying `exp`. A region whose subset keeps no test
         molecule is skipped with a warning.
 
@@ -644,7 +644,7 @@ def estimate_llink(
         Number of molecules read (and held in memory) per batch.
     subset : str, optional
         If given, excludes molecules dropped by
-        `filter_dropout(subset=subset)` on the "test" source,
+        `filter_mols(subset=subset)` on the "test" source,
         without modifying `exp`. A region whose subset keeps no test
         molecule is skipped with a warning.
     nworker : int, default 1
@@ -710,7 +710,7 @@ def estimate_llink(
     )
 
 
-def filter_dropout(
+def filter_mols(
     exp: MethPrintExperiment,
     *,
     which: str | None = None,
@@ -727,7 +727,7 @@ def filter_dropout(
     """
     Flag molecules with poor coverage at methylatable positions.
 
-    Thin wrapper around `MethPrintExperiment.filter_dropout`. To write
+    Thin wrapper around `MethPrintExperiment.filter_mols`. To write
     a file without the dropped molecules, call
     `exp.save(exp_file, subset=subset)` afterwards.
 
@@ -772,9 +772,9 @@ def filter_dropout(
     Raises
     ------
     ValueError
-        As in `MethPrintExperiment.filter_dropout`.
+        As in `MethPrintExperiment.filter_mols`.
     """
-    exp.filter_dropout(
+    exp.filter_mols(
         which=which,
         channels=channels,
         regions=regions,
@@ -818,7 +818,7 @@ def qc(
     percentiles : float or list of float, default (50,)
         Dropout percentiles to report, each in [0, 100].
     subset : str, optional
-        Subset from `filter_dropout(subset=...)`. Dropped molecules
+        Subset from `filter_mols(subset=...)`. Dropped molecules
         are left out of every column except `frac_dropped_<src>`.
     batch_size : int, default 20000
         Molecules per batch when counting calls.
@@ -851,7 +851,7 @@ def qc(
     )
 
 
-def plot_dropout_ecdf(
+def plot_qc_ecdf(
     exp: MethPrintExperiment,
     *,
     regions: str | list,
@@ -871,8 +871,8 @@ def plot_dropout_ecdf(
     """
     Plot the empirical CDF of dropout rate per group.
 
-    Computes `exp.dropout_fractions(...)`, restricted to `regions`, and
-    plots the result via `MethPlot.plot_dropout_ecdf`. For each
+    Computes `exp.mol_qc(...)`, restricted to `regions`, and
+    plots the result via `MethPlot.plot_qc_ecdf`. For each
     matching group, at threshold `t` the plotted value is
     `100 * mean(dropout_frac <= t)` over that group's molecules.
 
@@ -886,7 +886,7 @@ def plot_dropout_ecdf(
         Source to evaluate and plot. None uses every source present
         for each region.
     channels : str, list of str, or None, default None
-        Channels to evaluate, as in `filter_dropout`.
+        Channels to evaluate, as in `filter_mols`.
     unmapped_strand : {"union", "drop", "+", "-"}, default "union"
         How to evaluate unmapped ('.') strand molecules.
     pooled : bool, default True
@@ -896,7 +896,7 @@ def plot_dropout_ecdf(
         single panel.
     vlines : float or sequence of float, optional
         Dropout rates in [0, 1] to mark with dashed vertical lines on
-        every panel, e.g. the cutoffs of `filter_dropout`.
+        every panel, e.g. the cutoffs of `filter_mols`.
     out_file : str or pathlib.Path, optional
         Path to save the generated figure. Directories are created if
         they do not exist.
@@ -909,7 +909,7 @@ def plot_dropout_ecdf(
     show : bool, default True
         Whether to display the plot using `plt.show()`.
     span : {"full", "calls", "read"}, default "full"
-        As in `filter_dropout`.
+        As in `filter_mols`.
     subset : str, optional
         If given, only the molecules this subset keeps are plotted. A
         region whose subset keeps no test molecule is left out with a
@@ -924,7 +924,7 @@ def plot_dropout_ecdf(
     Raises
     ------
     ValueError
-        As in `exp.dropout_fractions`; or if `regions` holds an
+        As in `exp.mol_qc`; or if `regions` holds an
         unknown region or one with no matching entries in the result,
         or `split_by` or `vlines` is invalid.
     KeyError
@@ -935,7 +935,7 @@ def plot_dropout_ecdf(
         regions = list(
             exp._subset_regions(regions, subset, which=which or "test")
         )
-    fractions = exp.dropout_fractions(
+    fractions = exp.mol_qc(
         which=which,
         channels=channels,
         regions=regions,
@@ -944,7 +944,7 @@ def plot_dropout_ecdf(
         subset=subset,
     )
     methplot = _plotter(MethPlot, fontsize)
-    return methplot.plot_dropout_ecdf(
+    return methplot.plot_qc_ecdf(
         fractions,
         regions,
         which=which,
@@ -1006,7 +1006,7 @@ def run(
         experiment (such as MNase-seq). If multiple regions are provided,
         this must be a mapping of {region_name: data}. Data can be NumPy
         arrays or Pandas DataFrames. Molecules that span no base pair
-        (e.g., dropped by `filter_dropout`) have no data and are not
+        (e.g., dropped by `filter_mols`) have no data and are not
         simulated; see `SimDataset.no_data`. Molecules that are nan at
         only some start positions are handled by `fill_nan`. Exactly one
         of `meth_prob` and `exp` must be given.
@@ -2259,7 +2259,7 @@ def sort_by_linkage(
     subset : str, optional
         Only used with a `MethPrintExperiment`. Name of a subset of
         `which`; molecules it drops (e.g. flagged by a prior
-        `filter_dropout(subset=subset)` call) are all-nan rows.
+        `filter_mols(subset=subset)` call) are all-nan rows.
     store_link_mat : bool, default True
         Whether to also persist each region's linkage matrix into
         `.analysis[region][link_mat_name]`.

@@ -320,8 +320,8 @@ def load_raw(
     exp.save(out_file)
 
 
-@app.command(name="filter_dropout")
-def filter_dropout(
+@app.command(name="filter_mols")
+def filter_mols(
     source_file: Annotated[
         Path,
         typer.Argument(
@@ -402,7 +402,7 @@ def filter_dropout(
             "overwritten"
         )
     exp = MethPrintExperiment.load(source_file)
-    catella.filter_dropout(
+    catella.filter_mols(
         exp,
         which=which,
         channels=channels,
@@ -455,7 +455,7 @@ def qc(
     ] = "50",
     subset: Annotated[
         str | None,
-        typer.Option(help="Dropout subset from filter_dropout"),
+        typer.Option(help="Dropout subset from filter_mols"),
     ] = None,
     batch_size: Annotated[
         int,
@@ -508,8 +508,8 @@ def qc(
     exp.save(out_file)
 
 
-@app.command(name="plot_dropout_ecdf")
-def plot_dropout_ecdf(
+@app.command(name="plot_qc_ecdf")
+def plot_qc_ecdf(
     source_file: Annotated[
         Path,
         typer.Argument(
@@ -579,7 +579,7 @@ def plot_dropout_ecdf(
     Plot the empirical CDF of dropout rate per group.
     """
     exp = MethPrintExperiment.load(source_file)
-    catella.plot_dropout_ecdf(
+    catella.plot_qc_ecdf(
         exp,
         regions=regions,
         which=which,
@@ -638,7 +638,7 @@ def compute_empirical_prob(
     ] = None,
     subset: Annotated[
         str | None,
-        typer.Option(help="Name of a prior filter_dropout subset to apply"),
+        typer.Option(help="Name of a prior filter_mols subset to apply"),
     ] = None,
     out_file: Annotated[
         Path | None,
@@ -779,7 +779,7 @@ def compute_model_prob(
     ] = 20000,
     subset: Annotated[
         str | None,
-        typer.Option(help="Name of a prior filter_dropout subset to apply"),
+        typer.Option(help="Name of a prior filter_mols subset to apply"),
     ] = None,
     out_file: Annotated[
         Path | None,

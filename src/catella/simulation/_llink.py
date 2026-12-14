@@ -204,7 +204,7 @@ def _llink_evidence(
         Number of molecules read (and held in memory) per batch.
     subset : str, optional
         If given, excludes molecules dropped by
-        `filter_dropout(subset=subset)` on the "test" source. Checked
+        `filter_mols(subset=subset)` on the "test" source. Checked
         on every region before any work; a region whose subset keeps
         no molecule is skipped with a warning.
     nworker : int, default 1

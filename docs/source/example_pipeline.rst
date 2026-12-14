@@ -38,7 +38,7 @@ commentary. See :doc:`tutorials/tut01_meth_prob` and
        link = catella.sort_by_linkage(exp_data, which=which, fill_nan=0.0)
        catella.plot_meth(exp_data, regions="601", which=which,
                          link_mat=link, vmin=0.0, vmax=1.0)
-   catella.plot_dropout_ecdf(exp_data, regions="601")
+   catella.plot_qc_ecdf(exp_data, regions="601")
 
    # Model-based normalized methylation probability
    exp_data = catella.compute_model_prob(exp_data,

@@ -248,7 +248,7 @@ class SimManager:
             an experiment (such as MNase-seq). If multiple regions are
             provided, this must be a mapping of {region_name: data}. Data
             can be NumPy arrays or Pandas DataFrames. Molecules that span
-            no base pair (e.g., dropped by `filter_dropout`) have no data
+            no base pair (e.g., dropped by `filter_mols`) have no data
             and are not simulated; see `SimDataset.no_data`. Nan beyond
             the last start position (`nbp - lnuc`) is ignored. Exactly
             one of `meth_prob` and `exp` must be given.
@@ -558,7 +558,7 @@ class SimManager:
             Number of molecules read (and held in memory) per batch.
         subset : str, optional
             If given, excludes molecules dropped by
-            `filter_dropout(subset=subset)` on the "test" source,
+            `filter_mols(subset=subset)` on the "test" source,
             without modifying `exp`.
         llink_evid_name : str, optional
             If given, stores the evidence of each candidate in
@@ -662,7 +662,7 @@ class SimManager:
             Seed for the random number generator used for subsampling.
         subset : str, optional
             If given, excludes molecules dropped by
-            `filter_dropout(subset=subset)` on the "test" source,
+            `filter_mols(subset=subset)` on the "test" source,
             without modifying `exp`.
 
         Returns

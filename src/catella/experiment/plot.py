@@ -37,7 +37,7 @@ from catella._regions import _per_region, _region_list
 from catella._warnings import _warn
 from catella.experiment._dropout import _check_source_rows, _check_which
 
-# Position of each plot_dropout_ecdf split_by field in a dropout key.
+# Position of each plot_qc_ecdf split_by field in a dropout key.
 _ECDF_FIELDS = {"region": 0, "source": 1, "channel": 2}
 
 
@@ -736,9 +736,9 @@ class MethPlot:
         )
 
     @_apply_style
-    def plot_dropout_ecdf(
+    def plot_qc_ecdf(
         self,
-        dropout_fractions,
+        values,
         regions,
         *,
         which: str | None = None,
@@ -762,8 +762,8 @@ class MethPlot:
 
         Parameters
         ----------
-        dropout_fractions : dict of (str, str, str) to np.ndarray
-            Output of `MethPrintExperiment.dropout_fractions`.
+        values : dict of (str, str, str) to np.ndarray
+            Output of `MethPrintExperiment.mol_qc`.
         regions : str or list of str
             Region(s) to plot.
         which : {"test", "meth", "unmeth"}, optional
@@ -776,7 +776,7 @@ class MethPlot:
             axes (at most 4 per row). None draws a single panel.
         vlines : float or sequence of float, optional
             Dropout rates in [0, 1] to mark with dashed vertical lines
-            on every panel, e.g. the cutoffs of `filter_dropout`.
+            on every panel, e.g. the cutoffs of `filter_mols`.
         out_file : str or pathlib.Path, optional
             Path to save the generated figure. Directories are
             created if they do not exist.
@@ -796,7 +796,7 @@ class MethPlot:
         ValueError
             If `regions` is empty, `split_by` is invalid, some region
             in `regions` has no matching entries in
-            `dropout_fractions`, `figsize` is not two positive
+            `values`, `figsize` is not two positive
             numbers, or `vlines` holds a value not in [0, 1].
         """
         _check_figsize(figsize)
@@ -814,7 +814,7 @@ class MethPlot:
         keys = sorted(
             (
                 key
-                for key in dropout_fractions
+                for key in values
                 if key[0] in regions
                 and (which is None or key[1] == which)
                 and (pooled or key[2] != "all")
@@ -825,7 +825,7 @@ class MethPlot:
         if missing:
             raise ValueError(
                 f"no entries for regions {missing} with which={which!r} "
-                f"and pooled={pooled} in dropout_fractions"
+                f"and pooled={pooled} in the QC values"
             )
         f = None if split_by is None else _ECDF_FIELDS[split_by]
         varying = [i for i in range(3) if len({k[i] for k in keys}) > 1]
@@ -836,8 +836,10 @@ class MethPlot:
         if f is None:
             panels = [(title, keys)]
         else:
-            values = list(dict.fromkeys(k[f] for k in keys))
-            panels = [(v, [k for k in keys if k[f] == v]) for v in values]
+            split_vals = list(dict.fromkeys(k[f] for k in keys))
+            panels = [
+                (v, [k for k in keys if k[f] == v]) for v in split_vals
+            ]
 
         ncols = min(len(panels), 4)
         nrows = -(-len(panels) // ncols)
@@ -867,7 +869,7 @@ class MethPlot:
             )
         for ax, (panel_title, panel_keys) in zip(axes.flat, panels):
             for key in panel_keys:
-                frac = dropout_fractions[key]
+                frac = values[key]
                 frac = np.sort(frac[~np.isnan(frac)])
                 n = len(frac)
                 ecdf_pct = 100 * np.arange(1, n + 1) / n

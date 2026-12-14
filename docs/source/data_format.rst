@@ -293,7 +293,7 @@ read from: ``ref_mod_strand``, ``ref_strand``, ``colidx``, or
                                     molecule of <source>; True if kept
 
 Subsets (``exp.subsets[region]``, e.g. ``test_kept`` from
-``filter_dropout``) flag which molecules to keep; pass
+``filter_mols``) flag which molecules to keep; pass
 ``subset=<name>`` to downstream steps to apply them.
 
 ``save(exp_file, subset=<name>, regions=[...])`` (either or both)

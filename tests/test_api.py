@@ -315,7 +315,7 @@ class TestLoadRaw:
             )
 
 
-class TestFilterDropout:
+class TestFilterMols:
     def test_matches_direct_method_call(self):
         nbp = 10
         exp = _make_experiment(
@@ -325,8 +325,8 @@ class TestFilterDropout:
             nmol=6, nbp=nbp, seed=3, refseq="A" * nbp, mtase=("A",)
         )
 
-        catella.filter_dropout(exp, thres_max=0.5)
-        expected.filter_dropout(thres_max=0.5)
+        catella.filter_mols(exp, thres_max=0.5)
+        expected.filter_mols(thres_max=0.5)
 
         np.testing.assert_array_equal(
             exp.subsets["chr1"]["test_kept"],
@@ -339,7 +339,7 @@ class TestFilterDropout:
             nmol=6, nbp=nbp, seed=3, refseq="A" * nbp, mtase=("A",)
         )
         with pytest.raises(ValueError):
-            catella.filter_dropout(exp, regions=["bogus"])
+            catella.filter_mols(exp, regions=["bogus"])
 
     def test_channels_forwarded(self):
         nbp = 10
@@ -347,18 +347,18 @@ class TestFilterDropout:
             nmol=6, nbp=nbp, seed=3, refseq="A" * nbp, mtase=("A",)
         )
         with pytest.raises(ValueError):
-            catella.filter_dropout(exp, channels=["GC"])
+            catella.filter_mols(exp, channels=["GC"])
 
     def test_exp_accepted_positionally(self):
         nbp = 10
         exp = _make_experiment(
             nmol=6, nbp=nbp, seed=3, refseq="A" * nbp, mtase=("A",)
         )
-        catella.filter_dropout(exp, thres_max=0.5)
+        catella.filter_mols(exp, thres_max=0.5)
         assert "test_kept" in exp.subsets["chr1"]
 
 
-class TestPlotDropoutEcdf:
+class TestPlotQCECDF:
     def _make(self):
         nbp = 10
         return _make_experiment(
@@ -367,7 +367,7 @@ class TestPlotDropoutEcdf:
 
     def test_which_writes_figure(self, tmp_path):
         out_file = tmp_path / "ecdf.png"
-        catella.plot_dropout_ecdf(
+        catella.plot_qc_ecdf(
             self._make(), regions="chr1", which="test", out_file=out_file,
             show=False,
         )
@@ -375,7 +375,7 @@ class TestPlotDropoutEcdf:
 
     def test_missing_which_source_raises(self):
         with pytest.raises(ValueError):
-            catella.plot_dropout_ecdf(
+            catella.plot_qc_ecdf(
                 self._make(), regions="chr1", which="meth", show=False
             )
 
@@ -383,7 +383,7 @@ class TestPlotDropoutEcdf:
         exp = self._make()
         exp.subsets["chr1"]["test_kept"] = [True, False] * 3
         out_file = tmp_path / "ecdf.png"
-        catella.plot_dropout_ecdf(
+        catella.plot_qc_ecdf(
             exp, regions="chr1", subset="kept", out_file=out_file,
             show=False,
         )
@@ -391,7 +391,7 @@ class TestPlotDropoutEcdf:
 
     def test_missing_subset_raises(self):
         with pytest.raises(KeyError, match="subset 'kept' not found"):
-            catella.plot_dropout_ecdf(
+            catella.plot_qc_ecdf(
                 self._make(), regions="chr1", subset="kept", show=False
             )
 
@@ -1709,7 +1709,7 @@ def _plot_calls(tmp_path):
         "plot_meth": lambda **kw: catella.plot_meth(
             np.full((2, 10), 0.5), **kw
         ),
-        "plot_dropout_ecdf": lambda **kw: catella.plot_dropout_ecdf(
+        "plot_qc_ecdf": lambda **kw: catella.plot_qc_ecdf(
             exp, regions="chr1", which="test", **kw
         ),
         "plot_config": lambda **kw: catella.plot_config(
@@ -1734,7 +1734,7 @@ class TestPlotReturnsFigure:
         "name",
         [
             "plot_meth",
-            "plot_dropout_ecdf",
+            "plot_qc_ecdf",
             "plot_config",
             "plot_occup",
             "plot_linker_hist",
@@ -1751,7 +1751,7 @@ class TestPlotReturnsFigure:
         "name",
         [
             "plot_meth",
-            "plot_dropout_ecdf",
+            "plot_qc_ecdf",
             "plot_config",
             "plot_occup",
             "plot_linker_hist",
@@ -1773,7 +1773,7 @@ class TestPlotReturnsFigure:
         "name",
         [
             "plot_meth",
-            "plot_dropout_ecdf",
+            "plot_qc_ecdf",
             "plot_config",
             "plot_occup",
             "plot_linker_hist",

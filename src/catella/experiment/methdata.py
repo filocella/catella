@@ -561,7 +561,7 @@ def _coords_table(rows):
     return table.set_index("region")
 
 
-# Valid values for MethPrintExperiment.filter_dropout()'s
+# Valid values for MethPrintExperiment.filter_mols()'s
 # 'unmapped_strand' and 'method' arguments.
 _VALID_UNMAPPED_STRAND = {"union", "drop", "+", "-"}
 _VALID_FILTER_DROPOUT_METHOD = {"separate", "aggregate"}
@@ -1528,7 +1528,7 @@ class MethPrintExperiment:
 
         Each region's `SubsetMap` holds bool arrays keyed by
         `f"{source}_{name}"` (e.g. "test_kept"), one entry per molecule
-        of that source; True keeps the molecule. `filter_dropout`
+        of that source; True keeps the molecule. `filter_mols`
         stores its flags here, and any other flags can be set directly,
         e.g. `exp.subsets["chr1"]["test_long"] = lengths > 500`. Pass
         `subset=name` to downstream methods to apply them.
@@ -1785,7 +1785,7 @@ class MethPrintExperiment:
         sites = _strand_site_masks(self, region, len(ctx))
         return _channel_site_masks(sites, ctx, codes)
 
-    def filter_dropout(
+    def filter_mols(
         self,
         *,
         which: str | None = None,
@@ -1968,7 +1968,7 @@ class MethPrintExperiment:
 
         Reads `subsets[region][f"{which}_{subset}"]`. If that source has
         no such subset but another source of `region` has one (e.g. the
-        controls after `filter_dropout(which="test")`), every molecule
+        controls after `filter_mols(which="test")`), every molecule
         of `which` is kept.
 
         Parameters
@@ -1978,7 +1978,7 @@ class MethPrintExperiment:
         which : {"test", "meth", "unmeth"}, default "test"
             The source of the molecules.
         subset : str or None, default "kept"
-            The name of the subset, as passed to `filter_dropout`. If
+            The name of the subset, as passed to `filter_mols`. If
             None, every molecule is kept.
 
         Returns
@@ -2000,7 +2000,7 @@ class MethPrintExperiment:
         ):
             raise KeyError(
                 f"subset '{subset}' not found for region '{region}'; run "
-                "filter_dropout() first, or pass subset=None"
+                "filter_mols() first, or pass subset=None"
             )
         nmol = _source_nmol(self._raw_data, region, which)
         if nmol is None:
@@ -2056,7 +2056,7 @@ class MethPrintExperiment:
         if missing:
             raise KeyError(
                 f"subset '{subset}' not found for regions {missing}; run "
-                "filter_dropout() on them, or pass subset=None"
+                "filter_mols() on them, or pass subset=None"
             )
         if not skip_empty:
             return regions
@@ -2078,7 +2078,7 @@ class MethPrintExperiment:
             )
         return tuple(r for r in regions if r not in empty)
 
-    def dropout_fractions(
+    def mol_qc(
         self,
         *,
         which: str | None = None,
@@ -2100,7 +2100,7 @@ class MethPrintExperiment:
             Source(s) to evaluate. None evaluates every source
             present for each region.
         channels : str, list of str, or None, default None
-            Channels to evaluate, as in `filter_dropout`.
+            Channels to evaluate, as in `filter_mols`.
         regions : str or list of str, optional
             Regions of `self.regions` to evaluate. None (default)
             evaluates every region. Restricting this avoids the
@@ -2111,7 +2111,7 @@ class MethPrintExperiment:
             "union"
             How to evaluate unmapped ('.') strand molecules.
         span : {"full", "calls", "read"}, default "full"
-            As in `filter_dropout`.
+            As in `filter_mols`.
         subset : str, optional
             If given, only the molecules this subset keeps (see `subsets`)
             are returned. A region whose subset keeps no test molecule
@@ -2129,7 +2129,7 @@ class MethPrintExperiment:
         Raises
         ------
         ValueError
-            As in `filter_dropout`, or if `subset` keeps no test molecule
+            As in `filter_mols`, or if `subset` keeps no test molecule
             in any region.
         KeyError
             If `subset` is given but not found for some region; checked
@@ -2210,7 +2210,7 @@ class MethPrintExperiment:
         percentiles : float or list of float, default (50,)
             Dropout percentiles to report, each in [0, 100].
         subset : str, optional
-            Subset from `filter_dropout(subset=...)`. Dropped
+            Subset from `filter_mols(subset=...)`. Dropped
             molecules are left out of every column except
             `frac_dropped_<src>`.
         batch_size : int, default 20000
@@ -2218,7 +2218,7 @@ class MethPrintExperiment:
         overwrite : bool, default False
             Whether to replace an existing `global_analysis["qc"]`.
         span : {"full", "calls", "read"}, default "full"
-            As in `filter_dropout`, for the dropout and rate columns.
+            As in `filter_mols`, for the dropout and rate columns.
 
         Returns
         -------
@@ -2268,7 +2268,7 @@ class MethPrintExperiment:
         small.
 
         Dropout is computed on the channel's sites, as in
-        `filter_dropout` with the same `channels`. Molecules of
+        `filter_mols` with the same `channels`. Molecules of
         unmapped ('.') strand are left out of the dropout columns,
         since their sites are not defined; if a source has no strand
         information at all, its dropout columns are NaN. Molecules

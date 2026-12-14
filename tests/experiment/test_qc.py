@@ -219,7 +219,7 @@ class TestSubset:
             "m", range(5, 10), "-", 0.1
         )
         e = _load(tmp_path, test)
-        e.filter_dropout(thres_max=0.5)
+        e.filter_mols(thres_max=0.5)
         row = e.qc(subset="kept", percentiles=[100]).iloc[0]
         assert row["nmol"] == 1
         assert row["frac_dropped_test"] == pytest.approx(0.5)

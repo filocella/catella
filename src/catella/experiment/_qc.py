@@ -79,7 +79,7 @@ def _source_stats(
     subset : str or None
         Dropout subset; dropped molecules are left out.
     span : {"full", "calls", "read"}, default "full"
-        As in `filter_dropout`.
+        As in `filter_mols`.
 
     Returns
     -------
@@ -234,7 +234,7 @@ def _region_qc_rows(
     batch_size : int
         Molecules per streamed batch.
     span : {"full", "calls", "read"}, default "full"
-        As in `filter_dropout`, for dropout and rates.
+        As in `filter_mols`, for dropout and rates.
 
     Returns
     -------
