@@ -658,6 +658,64 @@ class TestPlotQCECDF:
         assert _dashed_x(fig.axes[0]) == [0.2]
         exp.close()
 
+    @pytest.mark.parametrize(
+        ("metric", "xlabel"),
+        [
+            ("dropout", "Dropout rate"),
+            ("mean_score", "Mean methylation score"),
+        ],
+    )
+    def test_metric_sets_xlabel(self, tmp_path, metric, xlabel):
+        exp = _mol_qc_exp(tmp_path)
+        values = exp.mol_qc(metric=metric)
+        fig = MethPlot().plot_qc_ecdf(
+            values, "chr1", metric=metric, show=False
+        )
+        assert fig.axes[0].get_xlabel() == xlabel
+        exp.close()
+
+    def test_metric_split_sets_supxlabel(self, tmp_path):
+        exp = _mol_qc_exp(tmp_path)
+        values = exp.mol_qc(metric="mean_score")
+        fig = MethPlot().plot_qc_ecdf(
+            values,
+            "chr1",
+            metric="mean_score",
+            split_by="channel",
+            show=False,
+        )
+        assert fig.get_supxlabel() == "Mean methylation score"
+        exp.close()
+
+    def test_invalid_metric_raises(self, tmp_path):
+        exp = _mol_qc_exp(tmp_path)
+        values = exp.mol_qc()
+        with pytest.raises(ValueError, match="metric"):
+            MethPlot().plot_qc_ecdf(
+                values, "chr1", metric="bogus", show=False
+            )
+        exp.close()
+
+    @pytest.mark.parametrize("missing", ["skip", "zero"])
+    def test_api_plots_mean_score(self, tmp_path, missing):
+        exp = _mol_qc_exp(tmp_path)
+        expected = exp.mol_qc(
+            metric="mean_score", missing=missing, channels="A"
+        )[("chr1", "test", "A")]
+        fig = catella.plot_qc_ecdf(
+            exp,
+            regions="chr1",
+            metric="mean_score",
+            missing=missing,
+            channels="A",
+            show=False,
+        )
+        ax = fig.axes[0]
+        assert ax.get_xlabel() == "Mean methylation score"
+        xs = ax.get_lines()[0].get_xdata()
+        np.testing.assert_allclose(xs, np.sort(expected))
+        exp.close()
+
 
 def _dashed_x(ax):
     return sorted(

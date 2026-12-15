@@ -557,6 +557,15 @@ def plot_qc_ecdf(
             help="Region(s) to plot (comma-separated)",
         ),
     ],
+    metric: Annotated[
+        str, typer.Option(help="QC metric: dropout or mean_score")
+    ] = "dropout",
+    missing: Annotated[
+        str,
+        typer.Option(
+            help="Mean score over called sites (skip) or all sites (zero)"
+        ),
+    ] = "skip",
     which: Annotated[
         str | None, typer.Option(help="test, meth, or unmeth")
     ] = None,
@@ -581,7 +590,7 @@ def plot_qc_ecdf(
         str | None,
         typer.Option(
             callback=vlines_parser,
-            help="Dropout rates to mark with dashed lines, e.g. 0.1,0.8",
+            help="Metric values to mark with dashed lines, e.g. 0.1,0.8",
         ),
     ] = None,
     out_file: Annotated[
@@ -606,12 +615,14 @@ def plot_qc_ecdf(
     ] = None,
 ):
     """
-    Plot the empirical CDF of dropout rate per group.
+    Plot the empirical CDF of a per-molecule QC metric per group.
     """
     exp = MethPrintExperiment.load(source_file)
     catella.plot_qc_ecdf(
         exp,
         regions=regions,
+        metric=metric,
+        missing=missing,
         which=which,
         channels=channels,
         unmapped_strand=unmapped_strand,

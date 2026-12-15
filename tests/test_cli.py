@@ -684,6 +684,38 @@ class TestPlotQCECDF:
         assert result.exit_code == 0, result.output
         assert out_file.exists()
 
+    def test_mean_score_metric(self, tmp_path):
+        raw_file, *_ = _load_raw_a_mtase(tmp_path)
+
+        out_file = tmp_path / "mean_score.png"
+        result = runner.invoke(
+            app,
+            [
+                "plot_qc_ecdf",
+                str(raw_file),
+                "chr1",
+                "--metric",
+                "mean_score",
+                "--missing",
+                "zero",
+                "--out-file",
+                str(out_file),
+                "--no-show",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        assert out_file.exists()
+
+    def test_bad_metric_fails(self, tmp_path):
+        raw_file, *_ = _load_raw_a_mtase(tmp_path)
+        result = runner.invoke(
+            app,
+            ["plot_qc_ecdf", str(raw_file), "chr1", "--metric", "bogus",
+             "--no-show"],
+        )
+        assert result.exit_code != 0
+        assert "metric must be one of" in str(result.exception)
+
     def test_vlines_draws_cutoffs(self, tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
 

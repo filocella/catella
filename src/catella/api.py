@@ -863,6 +863,8 @@ def plot_qc_ecdf(
     exp: MethPrintExperiment,
     *,
     regions: str | list,
+    metric: str = "dropout",
+    missing: str = "skip",
     which: str | None = None,
     channels: str | list | None = None,
     unmapped_strand: str = "union",
@@ -877,12 +879,12 @@ def plot_qc_ecdf(
     subset: str | None = None,
 ):
     """
-    Plot the empirical CDF of dropout rate per group.
+    Plot the empirical CDF of a per-molecule QC metric per group.
 
     Computes `exp.mol_qc(...)`, restricted to `regions`, and
     plots the result via `MethPlot.plot_qc_ecdf`. For each
     matching group, at threshold `t` the plotted value is
-    `100 * mean(dropout_frac <= t)` over that group's molecules.
+    `100 * mean(value <= t)` over that group's molecules.
 
     Parameters
     ----------
@@ -890,6 +892,10 @@ def plot_qc_ecdf(
         The experiment to evaluate.
     regions : str or list of str
         Region(s) to plot.
+    metric : {"dropout", "mean_score"}, default "dropout"
+        Metric to plot, as in `exp.mol_qc`.
+    missing : {"skip", "zero"}, default "skip"
+        As in `exp.mol_qc`; used only for `metric="mean_score"`.
     which : {"test", "meth", "unmeth"} or None, default None
         Source to evaluate and plot. None uses every source present
         for each region.
@@ -903,7 +909,7 @@ def plot_qc_ecdf(
         Key field to split into panels, one per value. None draws a
         single panel.
     vlines : float or sequence of float, optional
-        Dropout rates in [0, 1] to mark with dashed vertical lines on
+        Metric values in [0, 1] to mark with dashed vertical lines on
         every panel, e.g. the cutoffs of `filter_mols`.
     out_file : str or pathlib.Path, optional
         Path to save the generated figure. Directories are created if
@@ -943,7 +949,9 @@ def plot_qc_ecdf(
         regions = list(
             exp._subset_regions(regions, subset, which=which or "test")
         )
-    fractions = exp.mol_qc(
+    values = exp.mol_qc(
+        metric=metric,
+        missing=missing,
         which=which,
         channels=channels,
         regions=regions,
@@ -953,8 +961,9 @@ def plot_qc_ecdf(
     )
     methplot = _plotter(MethPlot, fontsize)
     return methplot.plot_qc_ecdf(
-        fractions,
+        values,
         regions,
+        metric=metric,
         which=which,
         pooled=pooled,
         split_by=split_by,

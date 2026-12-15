@@ -37,8 +37,14 @@ from catella._regions import _per_region, _region_list
 from catella._warnings import _warn
 from catella.experiment._filter import _check_source_rows, _check_which
 
-# Position of each plot_qc_ecdf split_by field in a dropout key.
+# Position of each plot_qc_ecdf split_by field in a mol_qc key.
 _ECDF_FIELDS = {"region": 0, "source": 1, "channel": 2}
+
+# x-axis label of plot_qc_ecdf per mol_qc metric.
+_ECDF_XLABELS = {
+    "dropout": "Dropout rate",
+    "mean_score": "Mean methylation score",
+}
 
 
 def _close_raw(sources):
@@ -741,6 +747,7 @@ class MethPlot:
         values,
         regions,
         *,
+        metric: str = "dropout",
         which: str | None = None,
         pooled: bool = True,
         split_by: str | None = None,
@@ -750,15 +757,14 @@ class MethPlot:
         show: bool = True,
     ):
         """
-        Plot the empirical CDF of dropout rate per group.
+        Plot the empirical CDF of a per-molecule QC metric per group.
 
         For each matching `(region, source, channel)` group, at
-        threshold `t` the plotted value is
-        `100 * mean(dropout_frac <= t)` over that group's molecules,
-        leaving out NaN fractions. The legend shows only the key fields
-        that differ between
-        lines (other than `split_by`); fields shared by all lines go in
-        the title.
+        threshold `t` the plotted value is `100 * mean(value <= t)`
+        over that group's molecules, leaving out NaN values. The
+        legend shows only the key fields that differ between lines
+        (other than `split_by`); fields shared by all lines go in the
+        title.
 
         Parameters
         ----------
@@ -766,6 +772,8 @@ class MethPlot:
             Output of `MethPrintExperiment.mol_qc`.
         regions : str or list of str
             Region(s) to plot.
+        metric : {"dropout", "mean_score"}, default "dropout"
+            The `mol_qc` metric in `values`; sets the x-axis label.
         which : {"test", "meth", "unmeth"}, optional
             Restrict the plot to this source. None plots every
             source present.
@@ -775,7 +783,7 @@ class MethPlot:
             Key field to split into panels, one per value, on shared
             axes (at most 4 per row). None draws a single panel.
         vlines : float or sequence of float, optional
-            Dropout rates in [0, 1] to mark with dashed vertical lines
+            Metric values in [0, 1] to mark with dashed vertical lines
             on every panel, e.g. the cutoffs of `filter_mols`.
         out_file : str or pathlib.Path, optional
             Path to save the generated figure. Directories are
@@ -794,11 +802,17 @@ class MethPlot:
         Raises
         ------
         ValueError
-            If `regions` is empty, `split_by` is invalid, some region
-            in `regions` has no matching entries in
+            If `regions` is empty, `metric` or `split_by` is invalid,
+            some region in `regions` has no matching entries in
             `values`, `figsize` is not two positive
             numbers, or `vlines` holds a value not in [0, 1].
         """
+        if metric not in _ECDF_XLABELS:
+            raise ValueError(
+                f"metric must be one of {list(_ECDF_XLABELS)}, got "
+                f"{metric!r}"
+            )
+        xlabel = _ECDF_XLABELS[metric]
         _check_figsize(figsize)
         xs = np.empty(0) if vlines is None else _vline_array(vlines)
         if ((xs < 0) | (xs > 1)).any():
@@ -885,10 +899,10 @@ class MethPlot:
             axes.flat[idx - ncols].tick_params(labelbottom=True)
 
         if f is None:
-            axes[0, 0].set_xlabel("Dropout rate")
+            axes[0, 0].set_xlabel(xlabel)
             axes[0, 0].set_ylabel("ECDF [%]")
         else:
-            fig.supxlabel("Dropout rate")
+            fig.supxlabel(xlabel)
             fig.supylabel("ECDF [%]")
             if title:
                 fig.suptitle(title)
