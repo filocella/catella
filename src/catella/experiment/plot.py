@@ -40,6 +40,8 @@ from catella.experiment._filter import (
     _check_source_rows,
     _check_which,
     _mad_range,
+    _parse_bound,
+    _pct_cut,
 )
 
 # Position of each plot_qc_ecdf split_by field in a mol_qc key.
@@ -50,6 +52,50 @@ _ECDF_XLABELS = {
     "dropout": "Dropout rate",
     "mean_score": "Mean methylation score",
 }
+
+
+def _split_qc_vlines(vlines):
+    """
+    Split `plot_qc_ecdf` `vlines` into fixed lines and per-curve lines.
+
+    Returns
+    -------
+    fixed : float, sequence of float, dict or None
+        Metric values for `_vline_positions`.
+    mad : bool
+        Whether `vlines` is "mad".
+    pcts : list of float
+        Percentiles ("q%") to mark on each curve.
+
+    Raises
+    ------
+    ValueError
+        If a str is neither "mad" nor "q%" with q in [0, 100] (so also
+        "mad" inside a sequence).
+    """
+    if isinstance(vlines, str):
+        if vlines == "mad":
+            return None, True, []
+        items = [vlines]
+    elif isinstance(vlines, (list, tuple)) and any(
+        v is None or isinstance(v, str) for v in vlines
+    ):
+        items = vlines
+    else:
+        return vlines, False, []
+    fixed, pcts = [], []
+    for v in items:
+        if isinstance(v, str):
+            bound = _parse_bound(v)
+            if bound is None:
+                raise ValueError(
+                    'vlines must be numbers, "q%", a dict or "mad", got '
+                    f"{vlines!r}"
+                )
+            pcts.append(float(bound))
+        elif v is not None:
+            fixed.append(v)
+    return fixed or None, False, pcts
 
 
 def _close_raw(sources):
@@ -792,15 +838,16 @@ class MethPlot:
         sharex : bool, default True
             If True, all panels share one x range. If False, each panel
             fits its own data and `vlines`.
-        vlines : float, sequence of float, dict, or "mad", optional
+        vlines : float, str, sequence, dict, or "mad", optional
             Metric values in [0, 1] to mark with dashed vertical lines,
             e.g. the cutoffs of `filter_mols`. A number or sequence
             applies to every panel; a dict maps a `split_by` value
             (e.g. a source) to its values (panels not in it get none;
-            extra keys are ignored) and needs `split_by`. "mad" marks
-            each curve's median +/- `nmad` MAD range in its color, as
-            in `filter_mols(mean_score="mad")`; needs
-            `metric="mean_score"`.
+            extra keys are ignored) and needs `split_by`. "q%" (also in
+            a sequence, where None is skipped) marks each curve's q-th
+            percentile in its color, and "mad" its median +/- `nmad`
+            MAD range (needs `metric="mean_score"`), as in
+            `filter_mols`.
         nmad : float, default 2.0
             Half-width of the "mad" range, in scaled MADs.
         out_file : str or pathlib.Path, optional
@@ -824,8 +871,9 @@ class MethPlot:
             some region in `regions` has no matching entries in
             `values`, `figsize` is not two positive
             numbers, `vlines` holds a value not in [0, 1], `vlines`
-            is a dict without `split_by`, a str other than "mad", or
-            "mad" with `metric` other than "mean_score", or `nmad` is
+            is a dict without `split_by`, holds a str other than "q%"
+            (q in [0, 100]), is "mad" with `metric` other than
+            "mean_score" or inside a sequence, or `nmad` is
             not a positive finite number.
         """
         if metric not in _ECDF_XLABELS:
@@ -845,13 +893,8 @@ class MethPlot:
             )
         if isinstance(vlines, dict) and split_by is None:
             raise ValueError("a dict vlines requires split_by")
-        mad = isinstance(vlines, str)
+        fixed, mad, pcts = _split_qc_vlines(vlines)
         if mad:
-            if vlines != "mad":
-                raise ValueError(
-                    'vlines must be numbers, a dict or "mad", got '
-                    f"{vlines!r}"
-                )
             if metric != "mean_score":
                 raise ValueError(
                     'vlines="mad" requires metric="mean_score", got '
@@ -887,9 +930,7 @@ class MethPlot:
             panels = [
                 (v, [k for k in keys if k[f] == v]) for v in split_vals
             ]
-        panel_xs = _vline_positions(
-            None if mad else vlines, [p[0] for p in panels]
-        )
+        panel_xs = _vline_positions(fixed, [p[0] for p in panels])
         for xs in panel_xs:
             if ((xs < 0) | (xs > 1)).any():
                 raise ValueError(
@@ -935,10 +976,11 @@ class MethPlot:
                 ax.step(
                     frac, ecdf_pct, where="post", label=label, color=color
                 )
+                cuts = [_pct_cut(frac, q) for q in pcts] if n else []
                 if mad:
-                    _, _, lo, hi = _mad_range(frac, nmad, "/".join(key))
-                    for x in (lo, hi):
-                        ax.axvline(x, **{**_VLINE_STYLE, "color": color})
+                    cuts += _mad_range(frac, nmad, "/".join(key))[2:]
+                for x in cuts:
+                    ax.axvline(x, **{**_VLINE_STYLE, "color": color})
             _axvlines(ax, xs)
             ax.set_title(panel_title)
         for idx in range(len(panels), nrows * ncols):

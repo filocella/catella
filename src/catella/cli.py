@@ -87,7 +87,16 @@ def score_range_parser(value: str | None):
 
 
 def qc_vlines_parser(value: str | None):
-    return "mad" if value == "mad" else vlines_parser(value)
+    if value is None or value == "mad":
+        return value
+    try:
+        bounds = [_bound_parser(p.strip()) for p in value.split(",")]
+    except ValueError:
+        raise typer.BadParameter(
+            f"vlines must be 'mad' or comma-separated numbers and 'q%', "
+            f"got {value!r}"
+        )
+    return [b for b in bounds if b is not None]
 
 
 # Option of the position plots: dashed vertical lines
@@ -638,7 +647,8 @@ def plot_qc_ecdf(
         typer.Option(
             callback=qc_vlines_parser,
             help="Metric values to mark with dashed lines, e.g. 0.1,0.8; "
-            "or 'mad' for each curve's median +/- nmad MADs",
+            "'q%' for each curve's percentile, e.g. ,95%; or 'mad' for "
+            "each curve's median +/- nmad MADs",
         ),
     ] = None,
     nmad: Annotated[

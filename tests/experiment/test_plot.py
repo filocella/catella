@@ -844,6 +844,95 @@ class TestPlotQCECDF:
         )
         exp.close()
 
+    def test_pct_line_one_curve(self):
+        fig = MethPlot().plot_qc_ecdf(
+            _MAD_VALUES, "chr1", which="test", vlines="80%", show=False,
+        )
+        ax = fig.axes[0]
+        assert _dashed_x(ax) == pytest.approx([0.38])
+        assert {c for _, c in _dashed(ax)} == {ax.get_lines()[0].get_color()}
+        v = _MAD_VALUES[("chr1", "test", "A")]
+        assert np.mean(v <= 0.38) >= 0.8
+
+    def test_pct_lines_per_curve_in_curve_color(self):
+        fig = MethPlot().plot_qc_ecdf(
+            _MAD_VALUES, "chr1", vlines=(None, "80%"), show=False,
+        )
+        ax = fig.axes[0]
+        curves = {
+            line.get_label(): line.get_color()
+            for line in ax.get_lines()
+            if line.get_linestyle() != "--"
+        }
+        assert sorted(_dashed(ax)) == [
+            (pytest.approx(0.38), curves["test"]),
+            (pytest.approx(0.62), curves["meth"]),
+        ]
+
+    def test_pct_mixed_with_number(self):
+        fig = MethPlot().plot_qc_ecdf(
+            _MAD_VALUES, "chr1", which="test", vlines=[0.2, "80%"],
+            show=False,
+        )
+        ax = fig.axes[0]
+        curve = ax.get_lines()[0].get_color()
+        colors = {round(x, 6): c for x, c in _dashed(ax)}
+        assert sorted(colors) == [0.2, 0.38]
+        assert colors[0.38] == curve
+        assert colors[0.2] != curve
+
+    def test_none_in_number_sequence_skipped(self):
+        fig = MethPlot().plot_qc_ecdf(
+            _MAD_VALUES, "chr1", which="test", vlines=(None, 0.2),
+            show=False,
+        )
+        assert _dashed_x(fig.axes[0]) == pytest.approx([0.2])
+
+    @pytest.mark.parametrize(
+        "vlines", ["x%", "95", "101%", ["mad"], ("mad", 0.1), [0.1, "a"]]
+    )
+    def test_pct_invalid_raises(self, vlines):
+        with pytest.raises(ValueError, match="vlines"):
+            MethPlot().plot_qc_ecdf(
+                _MAD_VALUES, "chr1", vlines=vlines, show=False
+            )
+
+    def test_api_pct_with_subset_raises(self, tmp_path):
+        exp = _mol_qc_exp(tmp_path)
+        exp.filter_mols(dropout=(None, 1.0))
+        with pytest.raises(ValueError, match="subset=None"):
+            catella.plot_qc_ecdf(
+                exp, regions="chr1", vlines=(None, "95%"), subset="kept",
+                show=False,
+            )
+        exp.close()
+
+    def test_api_pct_matches_filter_mols(self, tmp_path):
+        chromsize = tmp_path / "sizes.tsv"
+        write_chromsize(chromsize, {"chr1": 10})
+        fasta = tmp_path / "ref.fa"
+        write_fasta(fasta, {"chr1": "A" * 10})
+        test_file = tmp_path / "test.tsv"
+        scores = _MAD_VALUES[("chr1", "test", "A")]
+        write_tsv(
+            test_file,
+            [(f"m{i}", 0, "chr1", "+", s, "a") for i, s in enumerate(scores)],
+        )
+        exp = MethPrintExperiment.load_raw(
+            chromsize=chromsize, test_file=test_file, fasta_file=fasta,
+            mtase="A",
+        )
+        fig = catella.plot_qc_ecdf(
+            exp, regions="chr1", metric="mean_score",
+            vlines=("10%", "80%"), show=False,
+        )
+        exp.filter_mols(mean_score=("10%", "80%"))
+        table = exp.analysis["chr1"]["test_kept_filter"]
+        assert _dashed_x(fig.axes[0]) == pytest.approx(
+            [table.loc[0, "lo"], table.loc[0, "hi"]]
+        )
+        exp.close()
+
     @pytest.mark.parametrize(
         ("metric", "xlabel"),
         [

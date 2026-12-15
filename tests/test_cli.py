@@ -394,12 +394,18 @@ class TestRangeParser:
 
     @pytest.mark.parametrize(
         ("value", "expected"),
-        [("mad", "mad"), ("0.1,0.8", [0.1, 0.8]), (None, None)],
+        [
+            ("mad", "mad"),
+            ("0.1,0.8", [0.1, 0.8]),
+            (",95%", ["95%"]),
+            ("0.1, 5%,95%", [0.1, "5%", "95%"]),
+            (None, None),
+        ],
     )
     def test_qc_vlines_parses(self, value, expected):
         assert qc_vlines_parser(value) == expected
 
-    @pytest.mark.parametrize("value", ["MAD", "md"])
+    @pytest.mark.parametrize("value", ["MAD", "md", "x%", "0.1,mad"])
     def test_qc_vlines_bad_raises(self, value):
         with pytest.raises(typer.BadParameter):
             qc_vlines_parser(value)
@@ -861,6 +867,26 @@ class TestPlotQCECDF:
                 "mad",
                 "--nmad",
                 "3",
+                "--out-file",
+                str(out_file),
+                "--no-show",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        assert out_file.exists()
+
+    def test_pct_vlines(self, tmp_path):
+        raw_file, *_ = _load_raw_a_mtase(tmp_path)
+
+        out_file = tmp_path / "pct.png"
+        result = runner.invoke(
+            app,
+            [
+                "plot_qc_ecdf",
+                str(raw_file),
+                "chr1",
+                "--vlines",
+                ",95%",
                 "--out-file",
                 str(out_file),
                 "--no-show",
