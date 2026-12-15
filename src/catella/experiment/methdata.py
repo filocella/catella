@@ -1952,10 +1952,13 @@ class MethPrintExperiment:
 
         Raises
         ------
+        TypeError
+            If `subset` is not a str (e.g. None).
         ValueError
-            If `mtase` is unset on this experiment, `channels` is
-            invalid (see `qc`), `regions` contains a region
-            not in `self.regions`, neither `dropout` nor `mean_score`
+            If `subset` is empty, `mtase` is unset on this experiment,
+            `channels` is invalid (see `qc`), `regions` contains a
+            region not in `self.regions`, neither `dropout` nor
+            `mean_score`
             is given, either is not a pair of None or numbers in
             [0, 1] with lo <= hi (or, for `mean_score`, "mad"),
             `nmad` is not a positive finite number,
@@ -1972,6 +1975,10 @@ class MethPrintExperiment:
             with `mean_score="mad"`, if a group has no score (all its
             molecules are kept) or a MAD of 0.
         """
+        if not isinstance(subset, str):
+            raise TypeError(f"subset must be a str, got {subset!r}")
+        if not subset:
+            raise ValueError("subset must not be empty")
         if drop_others and regions is None:
             _warn("drop_others has no effect without regions")
         codes = self._resolve_dropout_channels(channels)

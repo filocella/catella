@@ -994,6 +994,19 @@ class TestFilterMad:
         )
         got.close()
 
+    @pytest.mark.parametrize("subset", [None, 1, ["kept"]])
+    def test_non_str_subset_raises(self, tmp_path, subset):
+        exp = self._make(tmp_path)
+        with pytest.raises(TypeError, match="subset must be a str"):
+            exp.filter_mols(mean_score="mad", subset=subset)
+        exp.close()
+
+    def test_empty_subset_raises(self, tmp_path):
+        exp = self._make(tmp_path)
+        with pytest.raises(ValueError, match="subset must not be empty"):
+            exp.filter_mols(mean_score="mad", subset="")
+        exp.close()
+
     @pytest.mark.parametrize("mean_score", [None, "mad"])
     def test_dropout_mad_raises(self, tmp_path, mean_score):
         exp = self._make(tmp_path)
