@@ -566,7 +566,7 @@ def run_catella(
         mtase=mtase,
         tmp_dir=workdir,
     )
-    exp = catella.compute_model_prob(exp)
+    catella.compute_model_prob(exp)
     region = exp.regions[0]
     fit = llink == "ml"
     if isinstance(llink, str) and not fit:
