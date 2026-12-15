@@ -50,8 +50,7 @@ commentary. See :doc:`tutorials/tut01_meth_prob` and
    catella.filter_mols(exp_data, dropout=(None, "95%"), mean_score="mad")
 
    # Model-based normalized methylation probability
-   exp_data = catella.compute_model_prob(exp_data,
-                                         prob_name="meth_prob_model")
+   catella.compute_model_prob(exp_data, prob_name="meth_prob_model")
    link = catella.sort_by_linkage(exp_data, data_name="meth_prob_model",
                                   fill_nan=0.0)
    meth_prob = exp_data.analysis["601"]["meth_prob_model"]
@@ -67,8 +66,7 @@ commentary. See :doc:`tutorials/tut01_meth_prob` and
 	       exp_data.analysis[r]["meth_prob_model"])
 
    # Empirical normalized methylation probability (cross-check)
-   exp_data = catella.compute_empirical_prob(exp_data,
-                                             prob_name="meth_prob_empirical")
+   catella.compute_empirical_prob(exp_data, prob_name="meth_prob_empirical")
    link = catella.sort_by_linkage(exp_data, regions="601",
                                   data_name="meth_prob_empirical",
                                   fill_nan=0.0)
