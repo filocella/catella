@@ -1913,7 +1913,8 @@ class MethPrintExperiment:
             `metric="mean_score"`) to be kept, inclusive; None leaves
             that side unbounded. "mad" uses median +/- `nmad` MADs
             (scaled by 1.4826) per region, source and channel, clipped
-            to [0, 1], stored as a table (one row per channel) in
+            to [0, 1]; it uses all molecules, also those `dropout`
+            drops. The range is stored as a table (one row per channel) in
             `analysis[region][f"{source}_{subset}_mean_score_mad"]`;
             a call without "mad" deletes the tables of the sources it
             evaluates. If None (default), no score filter. A pair
