@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from catella._batches import _row_batches
+from catella._warnings import _warn
 from catella.containers import _SOURCE_NAMES
 from catella.h5_array import H5Array
 
@@ -537,6 +538,54 @@ def _range_keep(vals, pooled, lo, hi, method):
     valid = ~np.isnan(vals)
     in_range = (vals >= lo) & (vals <= hi)
     return valid.any(axis=0) & (in_range | ~valid).all(axis=0)
+
+
+# Scales the MAD to the standard deviation of a normal distribution
+_MAD_SCALE = 1.4826
+
+
+def _mad_range(vals, nmad, label):
+    """
+    Robust `(lo, hi)` range of a per-molecule QC metric.
+
+    The range is `median +/- nmad * mad`, with `mad` the median absolute
+    deviation from the median scaled by 1.4826 (so it equals the
+    standard deviation for normal data), clipped to [0, 1].
+
+    Parameters
+    ----------
+    vals : np.ndarray
+        Metric per molecule; NaN values are left out.
+    nmad : float
+        Half-width of the range, in scaled MADs.
+    label : str
+        Name of the group, for warning messages.
+
+    Returns
+    -------
+    median, mad, lo, hi : float
+        The median, scaled MAD and range bounds. Without finite values,
+        `median` and `mad` are NaN and the range is `(-inf, inf)`, so
+        every molecule is kept.
+
+    Warns
+    -----
+    UserWarning
+        If `vals` has no finite value, or if the MAD is 0 (the range
+        collapses to the median).
+    """
+    vals = np.asarray(vals, dtype=float)
+    vals = vals[np.isfinite(vals)]
+    if vals.size == 0:
+        _warn(f"no values to compute a MAD range for {label}; keeping all")
+        return np.nan, np.nan, -np.inf, np.inf
+    med = float(np.median(vals))
+    mad = _MAD_SCALE * float(np.median(np.abs(vals - med)))
+    if mad == 0:
+        _warn(
+            f"MAD is 0 for {label}; range collapses to the median {med:g}"
+        )
+    return med, mad, max(0.0, med - nmad * mad), min(1.0, med + nmad * mad)
 
 
 def _nan_dropped_rows(data, keep, batch_size=20000):

@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from catella.experiment._filter import _mad_range
 from catella.experiment.methdata import MethPrintExperiment
 
 from tests._helpers.io import write_chromsize, write_fasta, write_tsv
@@ -964,3 +965,62 @@ class TestNoSites:
             0
         ]
         exp.close()
+
+
+_EXACT = [0.1, 0.2, 0.3, 0.4, 0.5]
+
+
+class TestMadRange:
+    def test_exact_values(self):
+        med, mad, lo, hi = _mad_range(np.array(_EXACT), 1.0, "g")
+        assert med == pytest.approx(0.3)
+        assert mad == pytest.approx(0.14826)
+        assert lo == pytest.approx(0.3 - 0.14826)
+        assert hi == pytest.approx(0.3 + 0.14826)
+
+    def test_nmad_scales_half_width(self):
+        _, mad, lo, hi = _mad_range(np.array(_EXACT), 2.0, "g")
+        assert hi - lo == pytest.approx(4 * mad)
+
+    def test_normal_sample_mad_matches_sd(self):
+        rng = np.random.default_rng(0)
+        vals = rng.normal(0.3, 0.05, size=100000)
+        med, mad, lo, hi = _mad_range(vals, 2.0, "g")
+        assert med == pytest.approx(0.3, abs=1e-3)
+        assert mad == pytest.approx(0.05, rel=0.02)
+        assert lo == pytest.approx(0.2, abs=3e-3)
+        assert hi == pytest.approx(0.4, abs=3e-3)
+
+    def test_clips_to_unit_interval(self):
+        _, _, lo, _ = _mad_range(np.array([0.0, 0.01, 0.02, 0.2]), 3.0, "g")
+        _, _, _, hi = _mad_range(np.array([0.8, 0.98, 0.99, 1.0]), 3.0, "g")
+        assert lo == 0.0
+        assert hi == 1.0
+
+    def test_ignores_nan_and_inf(self):
+        vals = np.array(_EXACT + [np.nan, np.inf, -np.inf])
+        assert _mad_range(vals, 1.0, "g") == pytest.approx(
+            _mad_range(np.array(_EXACT), 1.0, "g")
+        )
+
+    def test_accepts_list(self):
+        assert _mad_range(_EXACT, 1.0, "g") == pytest.approx(
+            _mad_range(np.array(_EXACT), 1.0, "g")
+        )
+
+    @pytest.mark.parametrize("vals", [[np.nan, np.nan], []])
+    def test_no_finite_values_keeps_all(self, vals):
+        with pytest.warns(UserWarning, match="no values .* for grp"):
+            med, mad, lo, hi = _mad_range(np.array(vals), 2.0, "grp")
+        assert np.isnan(med)
+        assert np.isnan(mad)
+        assert lo == -np.inf
+        assert hi == np.inf
+
+    def test_zero_mad_warns_and_collapses(self):
+        vals = np.array([0.2, 0.2, 0.2, 0.2, 0.3])
+        with pytest.warns(UserWarning, match="MAD is 0 for grp"):
+            med, mad, lo, hi = _mad_range(vals, 2.0, "grp")
+        assert med == pytest.approx(0.2)
+        assert mad == 0.0
+        assert lo == hi == pytest.approx(0.2)
