@@ -658,6 +658,58 @@ class TestPlotQCECDF:
         assert _dashed_x(fig.axes[0]) == [0.2]
         exp.close()
 
+    def test_vlines_dict_per_panel(self, tmp_path):
+        exp = _mol_qc_exp(tmp_path)
+        values = exp.mol_qc()
+        fig = MethPlot().plot_qc_ecdf(
+            values,
+            "chr1",
+            split_by="channel",
+            vlines={"A": [0.1, 0.2], "CG": 0.5, "bogus": [0.9]},
+            show=False,
+        )
+        got = {ax.get_title(): _dashed_x(ax) for ax in fig.axes}
+        assert got["A"] == [0.1, 0.2]
+        assert got["CG"] == [0.5]
+        assert got["all"] == []
+        exp.close()
+
+    def test_vlines_dict_without_split_by_raises(self, tmp_path):
+        exp = _mol_qc_exp(tmp_path)
+        values = exp.mol_qc()
+        with pytest.raises(ValueError, match="requires split_by"):
+            MethPlot().plot_qc_ecdf(
+                values, "chr1", vlines={"A": 0.1}, show=False
+            )
+        exp.close()
+
+    def test_vlines_dict_out_of_range_raises(self, tmp_path):
+        exp = _mol_qc_exp(tmp_path)
+        values = exp.mol_qc()
+        with pytest.raises(ValueError, match=r"vlines must be in \[0, 1\]"):
+            MethPlot().plot_qc_ecdf(
+                values,
+                "chr1",
+                split_by="channel",
+                vlines={"A": 1.5},
+                show=False,
+            )
+        exp.close()
+
+    def test_api_passes_vlines_dict(self, tmp_path):
+        exp = _mol_qc_exp(tmp_path)
+        fig = catella.plot_qc_ecdf(
+            exp,
+            regions="chr1",
+            split_by="channel",
+            vlines={"CG": [0.3]},
+            show=False,
+        )
+        got = {ax.get_title(): _dashed_x(ax) for ax in fig.axes}
+        assert got["CG"] == [0.3]
+        assert got["A"] == []
+        exp.close()
+
     @pytest.mark.parametrize(
         ("metric", "xlabel"),
         [

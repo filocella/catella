@@ -870,7 +870,7 @@ def plot_qc_ecdf(
     unmapped_strand: str = "union",
     pooled: bool = True,
     split_by: str | None = None,
-    vlines: float | Sequence[float] | None = None,
+    vlines: float | Sequence[float] | dict | None = None,
     out_file: str | Path | None = None,
     figsize: tuple[float, float] | None = None,
     fontsize: float | None = None,
@@ -908,9 +908,12 @@ def plot_qc_ecdf(
     split_by : {"region", "source", "channel"} or None, default None
         Key field to split into panels, one per value. None draws a
         single panel.
-    vlines : float or sequence of float, optional
-        Metric values in [0, 1] to mark with dashed vertical lines on
-        every panel, e.g. the cutoffs of `filter_mols`.
+    vlines : float, sequence of float, or dict, optional
+        Metric values in [0, 1] to mark with dashed vertical lines,
+        e.g. the cutoffs of `filter_mols`. A number or sequence applies
+        to every panel; a dict maps a `split_by` value to its values,
+        e.g. `split_by="source"` with
+        `vlines={"test": (0.02, 0.06), "meth": (0.08, 0.19)}`.
     out_file : str or pathlib.Path, optional
         Path to save the generated figure. Directories are created if
         they do not exist.

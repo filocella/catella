@@ -29,7 +29,6 @@ from catella._plotting import (
     _resolve_dendro,
     _share_xlim,
     _stored_link_mat,
-    _vline_array,
     _vline_positions,
     _warn_if_large,
 )
@@ -751,7 +750,7 @@ class MethPlot:
         which: str | None = None,
         pooled: bool = True,
         split_by: str | None = None,
-        vlines: float | Sequence[float] | None = None,
+        vlines: float | Sequence[float] | dict | None = None,
         out_file: str | Path | None = None,
         figsize: tuple[float, float] | None = None,
         show: bool = True,
@@ -782,9 +781,12 @@ class MethPlot:
         split_by : {"region", "source", "channel"} or None, default None
             Key field to split into panels, one per value, on shared
             axes (at most 4 per row). None draws a single panel.
-        vlines : float or sequence of float, optional
-            Metric values in [0, 1] to mark with dashed vertical lines
-            on every panel, e.g. the cutoffs of `filter_mols`.
+        vlines : float, sequence of float, or dict, optional
+            Metric values in [0, 1] to mark with dashed vertical lines,
+            e.g. the cutoffs of `filter_mols`. A number or sequence
+            applies to every panel; a dict maps a `split_by` value
+            (e.g. a source) to its values (panels not in it get none;
+            extra keys are ignored) and needs `split_by`.
         out_file : str or pathlib.Path, optional
             Path to save the generated figure. Directories are
             created if they do not exist.
@@ -805,7 +807,8 @@ class MethPlot:
             If `regions` is empty, `metric` or `split_by` is invalid,
             some region in `regions` has no matching entries in
             `values`, `figsize` is not two positive
-            numbers, or `vlines` holds a value not in [0, 1].
+            numbers, `vlines` holds a value not in [0, 1], or `vlines`
+            is a dict without `split_by`.
         """
         if metric not in _ECDF_XLABELS:
             raise ValueError(
@@ -814,9 +817,6 @@ class MethPlot:
             )
         xlabel = _ECDF_XLABELS[metric]
         _check_figsize(figsize)
-        xs = np.empty(0) if vlines is None else _vline_array(vlines)
-        if ((xs < 0) | (xs > 1)).any():
-            raise ValueError(f"vlines must be in [0, 1], got {vlines!r}")
         regions = [regions] if isinstance(regions, str) else list(regions)
         if not regions:
             raise ValueError("regions must not be empty")
@@ -825,6 +825,8 @@ class MethPlot:
                 f"split_by must be one of {list(_ECDF_FIELDS)} or None, "
                 f"got {split_by!r}"
             )
+        if isinstance(vlines, dict) and split_by is None:
+            raise ValueError("a dict vlines requires split_by")
         keys = sorted(
             (
                 key
@@ -854,6 +856,12 @@ class MethPlot:
             panels = [
                 (v, [k for k in keys if k[f] == v]) for v in split_vals
             ]
+        panel_xs = _vline_positions(vlines, [p[0] for p in panels])
+        for xs in panel_xs:
+            if ((xs < 0) | (xs > 1)).any():
+                raise ValueError(
+                    f"vlines must be in [0, 1], got {vlines!r}"
+                )
 
         ncols = min(len(panels), 4)
         nrows = -(-len(panels) // ncols)
@@ -881,7 +889,9 @@ class MethPlot:
                 "after 10, so use split_by or fewer regions to keep lines "
                 "distinguishable"
             )
-        for ax, (panel_title, panel_keys) in zip(axes.flat, panels):
+        for ax, (panel_title, panel_keys), xs in zip(
+            axes.flat, panels, panel_xs
+        ):
             for key in panel_keys:
                 frac = values[key]
                 frac = np.sort(frac[~np.isnan(frac)])
