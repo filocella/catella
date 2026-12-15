@@ -398,6 +398,14 @@ class TestPlotQCECDF:
         )
         assert out_file.exists()
 
+    def test_no_sharex_writes_figure(self, tmp_path):
+        out_file = tmp_path / "ecdf.png"
+        catella.plot_qc_ecdf(
+            self._make(), regions="chr1", split_by="channel",
+            sharex=False, out_file=out_file, show=False,
+        )
+        assert out_file.exists()
+
     def test_missing_which_source_raises(self):
         with pytest.raises(ValueError):
             catella.plot_qc_ecdf(

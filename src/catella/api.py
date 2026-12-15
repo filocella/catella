@@ -870,6 +870,7 @@ def plot_qc_ecdf(
     unmapped_strand: str = "union",
     pooled: bool = True,
     split_by: str | None = None,
+    sharex: bool = True,
     vlines: float | Sequence[float] | dict | None = None,
     out_file: str | Path | None = None,
     figsize: tuple[float, float] | None = None,
@@ -908,6 +909,9 @@ def plot_qc_ecdf(
     split_by : {"region", "source", "channel"} or None, default None
         Key field to split into panels, one per value. None draws a
         single panel.
+    sharex : bool, default True
+        If True, all panels share one x range. If False, each panel
+        fits its own data and `vlines`.
     vlines : float, sequence of float, or dict, optional
         Metric values in [0, 1] to mark with dashed vertical lines,
         e.g. the cutoffs of `filter_mols`. A number or sequence applies
@@ -970,6 +974,7 @@ def plot_qc_ecdf(
         which=which,
         pooled=pooled,
         split_by=split_by,
+        sharex=sharex,
         vlines=vlines,
         out_file=out_file,
         figsize=figsize,

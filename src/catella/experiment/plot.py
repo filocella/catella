@@ -750,6 +750,7 @@ class MethPlot:
         which: str | None = None,
         pooled: bool = True,
         split_by: str | None = None,
+        sharex: bool = True,
         vlines: float | Sequence[float] | dict | None = None,
         out_file: str | Path | None = None,
         figsize: tuple[float, float] | None = None,
@@ -779,8 +780,11 @@ class MethPlot:
         pooled : bool, default True
             Whether to plot the pooled `channel="all"` groups.
         split_by : {"region", "source", "channel"} or None, default None
-            Key field to split into panels, one per value, on shared
-            axes (at most 4 per row). None draws a single panel.
+            Key field to split into panels, one per value (at most 4
+            per row). None draws a single panel.
+        sharex : bool, default True
+            If True, all panels share one x range. If False, each panel
+            fits its own data and `vlines`.
         vlines : float, sequence of float, or dict, optional
             Metric values in [0, 1] to mark with dashed vertical lines,
             e.g. the cutoffs of `filter_mols`. A number or sequence
@@ -872,7 +876,7 @@ class MethPlot:
         fig, axes = plt.subplots(
             nrows,
             ncols,
-            sharex=True,
+            sharex=sharex,
             sharey=True,
             squeeze=False,
             figsize=_figsize(
@@ -906,7 +910,8 @@ class MethPlot:
             ax.set_title(panel_title)
         for idx in range(len(panels), nrows * ncols):
             axes.flat[idx].set_visible(False)
-            axes.flat[idx - ncols].tick_params(labelbottom=True)
+            if sharex:
+                axes.flat[idx - ncols].tick_params(labelbottom=True)
 
         if f is None:
             axes[0, 0].set_xlabel(xlabel)

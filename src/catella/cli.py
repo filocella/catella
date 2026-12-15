@@ -586,6 +586,9 @@ def plot_qc_ecdf(
         str | None,
         typer.Option(help="Split into panels by region, source, or channel"),
     ] = None,
+    sharex: Annotated[
+        bool, typer.Option(help="Share one x range across panels")
+    ] = True,
     vlines: Annotated[
         str | None,
         typer.Option(
@@ -628,6 +631,7 @@ def plot_qc_ecdf(
         unmapped_strand=unmapped_strand,
         pooled=pooled,
         split_by=split_by,
+        sharex=sharex,
         vlines=vlines,
         out_file=out_file,
         figsize=figsize,

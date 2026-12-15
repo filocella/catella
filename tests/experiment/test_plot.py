@@ -558,6 +558,43 @@ class TestPlotQCECDF:
         assert len([ax for ax in axes if not ax.get_visible()]) == 3
         plt.close("all")
 
+    def test_sharex_default_same_xlim(self):
+        fracs = {
+            ("r", "test", "A"): np.array([0.1, 0.2]),
+            ("r", "meth", "A"): np.array([0.7, 0.9]),
+        }
+        MethPlot().plot_qc_ecdf(fracs, "r", split_by="source", show=False)
+        axes = plt.gcf().axes
+        assert axes[0].get_xlim() == axes[1].get_xlim()
+        plt.close("all")
+
+    def test_no_sharex_fits_each_panel(self):
+        fracs = {
+            ("r", "test", "A"): np.array([0.1, 0.2]),
+            ("r", "meth", "A"): np.array([0.7, 0.9]),
+        }
+        MethPlot().plot_qc_ecdf(
+            fracs, "r", split_by="source", sharex=False, show=False
+        )
+        (lo0, hi0), (lo1, hi1) = [ax.get_xlim() for ax in plt.gcf().axes]
+        assert lo0 <= 0.1 and 0.2 <= hi0 < 0.7
+        assert 0.2 < lo1 <= 0.7 and 0.9 <= hi1
+        plt.close("all")
+
+    def test_no_sharex_hidden_panels(self):
+        fracs = {
+            (f"chr{i}", "test", "A"): np.array([0.1 * i, 0.1 * i + 0.05])
+            for i in range(5)
+        }
+        MethPlot().plot_qc_ecdf(
+            fracs, [k[0] for k in fracs], split_by="region", sharex=False,
+            show=False,
+        )
+        visible = [ax for ax in plt.gcf().axes if ax.get_visible()]
+        assert len(visible) == 5
+        assert len({ax.get_xlim() for ax in visible}) == 5
+        plt.close("all")
+
     def test_more_than_10_lines_warns(self):
         fracs = {
             (f"chr{i}", "test", "A"): np.array([0.1, 0.2])
