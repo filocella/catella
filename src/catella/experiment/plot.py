@@ -14,6 +14,7 @@ from scipy.special import logit
 
 from catella import utils
 from catella._plotting import (
+    _VLINE_STYLE,
     _axvlines,
     _check_figsize,
     _colorbar,
@@ -34,7 +35,12 @@ from catella._plotting import (
 )
 from catella._regions import _per_region, _region_list
 from catella._warnings import _warn
-from catella.experiment._filter import _check_source_rows, _check_which
+from catella.experiment._filter import (
+    _check_nmad,
+    _check_source_rows,
+    _check_which,
+    _mad_range,
+)
 
 # Position of each plot_qc_ecdf split_by field in a mol_qc key.
 _ECDF_FIELDS = {"region": 0, "source": 1, "channel": 2}
@@ -751,7 +757,8 @@ class MethPlot:
         pooled: bool = True,
         split_by: str | None = None,
         sharex: bool = True,
-        vlines: float | Sequence[float] | dict | None = None,
+        vlines: float | Sequence[float] | dict | str | None = None,
+        nmad: float = 2.0,
         out_file: str | Path | None = None,
         figsize: tuple[float, float] | None = None,
         show: bool = True,
@@ -785,12 +792,17 @@ class MethPlot:
         sharex : bool, default True
             If True, all panels share one x range. If False, each panel
             fits its own data and `vlines`.
-        vlines : float, sequence of float, or dict, optional
+        vlines : float, sequence of float, dict, or "mad", optional
             Metric values in [0, 1] to mark with dashed vertical lines,
             e.g. the cutoffs of `filter_mols`. A number or sequence
             applies to every panel; a dict maps a `split_by` value
             (e.g. a source) to its values (panels not in it get none;
-            extra keys are ignored) and needs `split_by`.
+            extra keys are ignored) and needs `split_by`. "mad" marks
+            each curve's median +/- `nmad` MAD range in its color, as
+            in `filter_mols(mean_score="mad")`; needs
+            `metric="mean_score"`.
+        nmad : float, default 2.0
+            Half-width of the "mad" range, in scaled MADs.
         out_file : str or pathlib.Path, optional
             Path to save the generated figure. Directories are
             created if they do not exist.
@@ -811,8 +823,10 @@ class MethPlot:
             If `regions` is empty, `metric` or `split_by` is invalid,
             some region in `regions` has no matching entries in
             `values`, `figsize` is not two positive
-            numbers, `vlines` holds a value not in [0, 1], or `vlines`
-            is a dict without `split_by`.
+            numbers, `vlines` holds a value not in [0, 1], `vlines`
+            is a dict without `split_by`, a str other than "mad", or
+            "mad" with `metric` other than "mean_score", or `nmad` is
+            not a positive finite number.
         """
         if metric not in _ECDF_XLABELS:
             raise ValueError(
@@ -831,6 +845,19 @@ class MethPlot:
             )
         if isinstance(vlines, dict) and split_by is None:
             raise ValueError("a dict vlines requires split_by")
+        mad = isinstance(vlines, str)
+        if mad:
+            if vlines != "mad":
+                raise ValueError(
+                    'vlines must be numbers, a dict or "mad", got '
+                    f"{vlines!r}"
+                )
+            if metric != "mean_score":
+                raise ValueError(
+                    'vlines="mad" requires metric="mean_score", got '
+                    f"{metric!r}"
+                )
+            _check_nmad(nmad)
         keys = sorted(
             (
                 key
@@ -860,7 +887,9 @@ class MethPlot:
             panels = [
                 (v, [k for k in keys if k[f] == v]) for v in split_vals
             ]
-        panel_xs = _vline_positions(vlines, [p[0] for p in panels])
+        panel_xs = _vline_positions(
+            None if mad else vlines, [p[0] for p in panels]
+        )
         for xs in panel_xs:
             if ((xs < 0) | (xs > 1)).any():
                 raise ValueError(
@@ -906,6 +935,10 @@ class MethPlot:
                 ax.step(
                     frac, ecdf_pct, where="post", label=label, color=color
                 )
+                if mad:
+                    _, _, lo, hi = _mad_range(frac, nmad, "/".join(key))
+                    for x in (lo, hi):
+                        ax.axvline(x, **{**_VLINE_STYLE, "color": color})
             _axvlines(ax, xs)
             ax.set_title(panel_title)
         for idx in range(len(panels), nrows * ncols):

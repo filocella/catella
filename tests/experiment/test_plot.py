@@ -14,6 +14,7 @@ import pandas as pd
 import pytest
 import scipy.cluster.hierarchy as sch
 from catella import utils
+from catella.experiment._filter import _mad_range
 from catella.experiment.methdata import MethPrintData, MethPrintExperiment
 from catella.experiment.plot import MethPlot
 from catella.experiment.preprocessing import MethPrintAnalysis
@@ -747,6 +748,102 @@ class TestPlotQCECDF:
         assert got["A"] == []
         exp.close()
 
+    def test_mad_lines_one_curve(self):
+        fig = MethPlot().plot_qc_ecdf(
+            _MAD_VALUES, "chr1", metric="mean_score", which="test",
+            vlines="mad", show=False,
+        )
+        _, _, lo, hi = _mad_range(_MAD_VALUES[("chr1", "test", "A")], 2.0, "")
+        assert _dashed_x(fig.axes[0]) == pytest.approx([lo, hi])
+        exp_color = fig.axes[0].get_lines()[0].get_color()
+        assert {c for _, c in _dashed(fig.axes[0])} == {exp_color}
+
+    def test_mad_lines_per_curve_in_curve_color(self):
+        fig = MethPlot().plot_qc_ecdf(
+            _MAD_VALUES, "chr1", metric="mean_score", vlines="mad",
+            show=False,
+        )
+        ax = fig.axes[0]
+        curves = {
+            line.get_label(): line.get_color()
+            for line in ax.get_lines()
+            if line.get_linestyle() != "--"
+        }
+        got = sorted(_dashed(ax))
+        expected = []
+        for src in ("test", "meth"):
+            _, _, lo, hi = _mad_range(_MAD_VALUES[("chr1", src, "A")], 2.0, "")
+            expected += [(lo, curves[src]), (hi, curves[src])]
+        assert [c for _, c in got] == [c for _, c in sorted(expected)]
+        assert [x for x, _ in got] == pytest.approx(
+            [x for x, _ in sorted(expected)]
+        )
+        assert sorted(_legend_labels()) == ["meth", "test"]
+
+    def test_mad_nmad_widens_range(self):
+        fig = MethPlot().plot_qc_ecdf(
+            _MAD_VALUES, "chr1", metric="mean_score", which="test",
+            vlines="mad", nmad=3.0, show=False,
+        )
+        _, _, lo, hi = _mad_range(_MAD_VALUES[("chr1", "test", "A")], 3.0, "")
+        assert _dashed_x(fig.axes[0]) == pytest.approx([lo, hi])
+
+    def test_mad_lines_split_unshared_x(self):
+        fig = MethPlot().plot_qc_ecdf(
+            _MAD_VALUES, "chr1", metric="mean_score", split_by="source",
+            sharex=False, vlines="mad", show=False,
+        )
+        for ax in fig.axes[:2]:
+            assert len(_dashed_x(ax)) == 2
+
+    @pytest.mark.parametrize(
+        ("kwargs", "match"),
+        [
+            ({"vlines": "mad"}, "metric"),
+            ({"vlines": "md", "metric": "mean_score"}, "vlines"),
+            ({"vlines": "mad", "metric": "mean_score", "nmad": 0}, "nmad"),
+        ],
+    )
+    def test_mad_invalid_raises(self, kwargs, match):
+        with pytest.raises(ValueError, match=match):
+            MethPlot().plot_qc_ecdf(_MAD_VALUES, "chr1", show=False, **kwargs)
+
+    def test_api_mad_with_subset_raises(self, tmp_path):
+        exp = _mol_qc_exp(tmp_path)
+        exp.filter_mols(dropout=(None, 1.0))
+        with pytest.raises(ValueError, match="subset=None"):
+            catella.plot_qc_ecdf(
+                exp, regions="chr1", metric="mean_score", vlines="mad",
+                subset="kept", show=False,
+            )
+        exp.close()
+
+    def test_api_mad_matches_filter_mols(self, tmp_path):
+        chromsize = tmp_path / "sizes.tsv"
+        write_chromsize(chromsize, {"chr1": 10})
+        fasta = tmp_path / "ref.fa"
+        write_fasta(fasta, {"chr1": "A" * 10})
+        test_file = tmp_path / "test.tsv"
+        scores = _MAD_VALUES[("chr1", "test", "A")]
+        write_tsv(
+            test_file,
+            [(f"m{i}", 0, "chr1", "+", s, "a") for i, s in enumerate(scores)],
+        )
+        exp = MethPrintExperiment.load_raw(
+            chromsize=chromsize, test_file=test_file, fasta_file=fasta,
+            mtase="A",
+        )
+        fig = catella.plot_qc_ecdf(
+            exp, regions="chr1", metric="mean_score", vlines="mad",
+            nmad=3.0, show=False,
+        )
+        exp.filter_mols(mean_score="mad", nmad=3.0)
+        table = exp.analysis["chr1"]["test_kept_mean_score_mad"]
+        assert _dashed_x(fig.axes[0]) == pytest.approx(
+            [table.loc[0, "lo"], table.loc[0, "hi"]]
+        )
+        exp.close()
+
     @pytest.mark.parametrize(
         ("metric", "xlabel"),
         [
@@ -812,6 +909,20 @@ def _dashed_x(ax):
         for line in ax.get_lines()
         if line.get_linestyle() == "--"
     )
+
+
+def _dashed(ax):
+    return [
+        (float(line.get_xdata()[0]), line.get_color())
+        for line in ax.get_lines()
+        if line.get_linestyle() == "--"
+    ]
+
+
+_MAD_VALUES = {
+    ("chr1", "test", "A"): np.array([0.30, 0.32, 0.34, 0.36, 0.38, 0.90]),
+    ("chr1", "meth", "A"): np.array([0.50, 0.55, 0.60, 0.62, 0.70, 0.10]),
+}
 
 
 def _hm_ax(fig, title):

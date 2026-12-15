@@ -76,6 +76,10 @@ def score_range_parser(value: str | None):
     return "mad" if value == "mad" else range_parser(value)
 
 
+def qc_vlines_parser(value: str | None):
+    return "mad" if value == "mad" else vlines_parser(value)
+
+
 # Option of the position plots: dashed vertical lines
 _Vlines = Annotated[
     str | None,
@@ -615,10 +619,14 @@ def plot_qc_ecdf(
     vlines: Annotated[
         str | None,
         typer.Option(
-            callback=vlines_parser,
-            help="Metric values to mark with dashed lines, e.g. 0.1,0.8",
+            callback=qc_vlines_parser,
+            help="Metric values to mark with dashed lines, e.g. 0.1,0.8; "
+            "or 'mad' for each curve's median +/- nmad MADs",
         ),
     ] = None,
+    nmad: Annotated[
+        float, typer.Option(help="Half-width of the 'mad' range in MADs")
+    ] = 2.0,
     out_file: Annotated[
         Path | None,
         typer.Option(
@@ -656,6 +664,7 @@ def plot_qc_ecdf(
         split_by=split_by,
         sharex=sharex,
         vlines=vlines,
+        nmad=nmad,
         out_file=out_file,
         figsize=figsize,
         fontsize=fontsize,

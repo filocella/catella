@@ -876,7 +876,8 @@ def plot_qc_ecdf(
     pooled: bool = True,
     split_by: str | None = None,
     sharex: bool = True,
-    vlines: float | Sequence[float] | dict | None = None,
+    vlines: float | Sequence[float] | dict | str | None = None,
+    nmad: float = 2.0,
     out_file: str | Path | None = None,
     figsize: tuple[float, float] | None = None,
     fontsize: float | None = None,
@@ -917,12 +918,18 @@ def plot_qc_ecdf(
     sharex : bool, default True
         If True, all panels share one x range. If False, each panel
         fits its own data and `vlines`.
-    vlines : float, sequence of float, or dict, optional
+    vlines : float, sequence of float, dict, or "mad", optional
         Metric values in [0, 1] to mark with dashed vertical lines,
         e.g. the cutoffs of `filter_mols`. A number or sequence applies
         to every panel; a dict maps a `split_by` value to its values,
         e.g. `split_by="source"` with
-        `vlines={"test": (0.02, 0.06), "meth": (0.08, 0.19)}`.
+        `vlines={"test": (0.02, 0.06), "meth": (0.08, 0.19)}`. "mad"
+        marks each curve's median +/- `nmad` MAD range in its color: a
+        preview of `filter_mols(mean_score="mad")` with the same
+        options. Needs `metric="mean_score"` and `subset=None`; use
+        `split_by` to limit lines per panel.
+    nmad : float, default 2.0
+        Half-width of the "mad" range, in scaled MADs.
     out_file : str or pathlib.Path, optional
         Path to save the generated figure. Directories are created if
         they do not exist.
@@ -952,10 +959,16 @@ def plot_qc_ecdf(
     ValueError
         As in `exp.mol_qc`; or if `regions` holds an
         unknown region or one with no matching entries in the result,
-        or `split_by` or `vlines` is invalid.
+        `split_by`, `vlines` or `nmad` is invalid, or `vlines` is "mad"
+        with `subset` given.
     KeyError
         If `subset` is given but not found for some region.
     """
+    if isinstance(vlines, str) and vlines == "mad" and subset is not None:
+        raise ValueError(
+            'vlines="mad" needs subset=None; MAD ranges are computed on '
+            "all molecules, as in filter_mols"
+        )
     regions = [regions] if isinstance(regions, str) else list(regions)
     if subset is not None:
         regions = list(
@@ -981,6 +994,7 @@ def plot_qc_ecdf(
         split_by=split_by,
         sharex=sharex,
         vlines=vlines,
+        nmad=nmad,
         out_file=out_file,
         figsize=figsize,
         show=show,

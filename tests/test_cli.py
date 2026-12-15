@@ -16,7 +16,12 @@ import pandas as pd
 import pytest
 import typer
 from catella import utils
-from catella.cli import app, range_parser, score_range_parser
+from catella.cli import (
+    app,
+    qc_vlines_parser,
+    range_parser,
+    score_range_parser,
+)
 from catella.experiment.methdata import MethPrintExperiment
 from catella.experiment.preprocessing import MethPrintAnalysis
 from catella.h5_array import H5Array
@@ -376,6 +381,18 @@ class TestRangeParser:
     def test_score_bad_raises(self, value):
         with pytest.raises(typer.BadParameter):
             score_range_parser(value)
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [("mad", "mad"), ("0.1,0.8", [0.1, 0.8]), (None, None)],
+    )
+    def test_qc_vlines_parses(self, value, expected):
+        assert qc_vlines_parser(value) == expected
+
+    @pytest.mark.parametrize("value", ["MAD", "md"])
+    def test_qc_vlines_bad_raises(self, value):
+        with pytest.raises(typer.BadParameter):
+            qc_vlines_parser(value)
 
 
 class TestFilterMols:
@@ -755,6 +772,30 @@ class TestPlotQCECDF:
                 "mean_score",
                 "--missing",
                 "zero",
+                "--out-file",
+                str(out_file),
+                "--no-show",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        assert out_file.exists()
+
+    def test_mad_vlines(self, tmp_path):
+        raw_file, *_ = _load_raw_a_mtase(tmp_path)
+
+        out_file = tmp_path / "mad.png"
+        result = runner.invoke(
+            app,
+            [
+                "plot_qc_ecdf",
+                str(raw_file),
+                "chr1",
+                "--metric",
+                "mean_score",
+                "--vlines",
+                "mad",
+                "--nmad",
+                "3",
                 "--out-file",
                 str(out_file),
                 "--no-show",
