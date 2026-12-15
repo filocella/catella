@@ -55,10 +55,11 @@ from catella.experiment._filter import (
     _check_nmad,
     _check_range,
     _dropout_fracs,
-    _mad_bounds,
+    _filter_rows,
     _mean_scores,
     _nan_dropped_rows,
     _range_keep,
+    _range_rule,
     _resolve_sources,
     _source_coverage,
 )
@@ -571,6 +572,11 @@ _VALID_UNMAPPED_STRAND = {"union", "drop", "+", "-"}
 _VALID_FILTER_METHOD = {"separate", "aggregate"}
 _VALID_QC_METRIC = {"dropout", "mean_score"}
 _VALID_MISSING = {"skip", "zero"}
+# Columns of the per-subset filter_mols summary in analysis
+_FILTER_COLUMNS = [
+    "metric", "channel", "rule", "median", "mad", "nmad", "lo", "hi", "n",
+    "kept",
+]
 
 
 @dataclass(slots=True, init=False, weakref_slot=True)
@@ -1914,10 +1920,7 @@ class MethPrintExperiment:
             that side unbounded. "mad" uses median +/- `nmad` MADs
             (scaled by 1.4826) per region, source and channel, clipped
             to [0, 1]; it uses all molecules, also those `dropout`
-            drops. The range is stored as a table (one row per channel) in
-            `analysis[region][f"{source}_{subset}_mean_score_mad"]`;
-            a call without "mad" deletes the tables of the sources it
-            evaluates. If None (default), no score filter. A pair
+            drops. If None (default), no score filter. A pair
             applies to every source; call once per source (`which`)
             for source-specific ranges. Filtering in vivo test
             molecules on their score biases the sample toward typical
@@ -1942,7 +1945,8 @@ class MethPrintExperiment:
             `f"{source}_{subset}"`: a bool array, one entry per molecule,
             True if kept. A channel without positions (or, for a score
             under `missing="skip"`, calls) to measure is skipped; a
-            molecule without any is dropped.
+            molecule without any is dropped. The ranges applied are
+            stored in `analysis[region][f"{source}_{subset}_filter"]`.
         span : {"full", "calls", "read"}, default "full"
             As in `MethPrintAnalysis.model_prob`; pass the same value.
         drop_others : bool, default False
@@ -2004,6 +2008,12 @@ class MethPrintExperiment:
                 if isinstance(mean_score, str)
                 else _check_range("mean_score", mean_score)
             )
+        rules = {
+            "dropout": _range_rule(dropout) if dropout is not None else None,
+            "mean_score": (
+                _range_rule(mean_score) if mean_score is not None else None
+            ),
+        }
         if missing not in _VALID_MISSING:
             raise ValueError(
                 f"missing must be one of {sorted(_VALID_MISSING)}, got "
@@ -2034,33 +2044,24 @@ class MethPrintExperiment:
         )
         for region, src, cov, names in covs:
             keep = None
-            table = None
+            rows = []
             for name, rng in ranges.items():
                 if name == "dropout":
                     vals, pooled = _dropout_fracs(cov, names)
                 else:
                     vals, pooled = _mean_scores(cov, names, missing)
-                if rng == "mad":
-                    stats, lo, hi = _mad_bounds(
-                        vals, pooled, names, method, nmad, f"{region}/{src}"
-                    )
-                    table = pd.DataFrame(
-                        [(ch, s[0], s[1], float(nmad), s[2], s[3])
-                         for ch, s in stats.items()],
-                        columns=["channel", "median", "mad", "nmad", "lo",
-                                 "hi"],
-                    )
-                else:
-                    lo, hi = rng
+                metric_rows, lo, hi = _filter_rows(
+                    vals, pooled, names, method, rng, nmad, f"{region}/{src}"
+                )
+                rows += [(name, row[0], rules[name], *row[1:])
+                         for row in metric_rows]
                 ok = _range_keep(vals, pooled, lo, hi, method)
                 keep = ok if keep is None else keep & ok
 
             self._subsets[region][f"{src}_{subset}"] = keep
-            key = f"{src}_{subset}_mean_score_mad"
-            if table is None:
-                self._analysis[region].pop(key, None)
-            else:
-                self._analysis[region][key] = table
+            self._analysis[region][f"{src}_{subset}_filter"] = pd.DataFrame(
+                rows, columns=_FILTER_COLUMNS
+            )
 
         if drop_others:
             others = [r for r in self.regions if r not in regions]
@@ -2072,7 +2073,7 @@ class MethPrintExperiment:
                             nmol, dtype=bool
                         )
                         self._analysis[region].pop(
-                            f"{src}_{subset}_mean_score_mad", None
+                            f"{src}_{subset}_filter", None
                         )
 
     def is_kept(

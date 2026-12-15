@@ -838,7 +838,7 @@ class TestPlotQCECDF:
             nmad=3.0, show=False,
         )
         exp.filter_mols(mean_score="mad", nmad=3.0)
-        table = exp.analysis["chr1"]["test_kept_mean_score_mad"]
+        table = exp.analysis["chr1"]["test_kept_filter"]
         assert _dashed_x(fig.axes[0]) == pytest.approx(
             [table.loc[0, "lo"], table.loc[0, "hi"]]
         )

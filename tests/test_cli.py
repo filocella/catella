@@ -490,10 +490,12 @@ class TestFilterMols:
             if line.startswith(("region\t", "chr1\t"))
         ]
         assert lines[0].split("\t") == [
-            "region", "source", "channel", "median", "mad", "nmad", "lo",
-            "hi",
+            "region", "source", "metric", "channel", "rule", "median",
+            "mad", "nmad", "lo", "hi", "n", "kept",
         ]
-        assert lines[1].split("\t")[:3] == ["chr1", "test", "A"]
+        assert lines[1].split("\t")[:5] == [
+            "chr1", "test", "mean_score", "A", "mad"
+        ]
 
         expected = catella.load_raw(
             chromsize=chromsize,

@@ -521,8 +521,9 @@ def _range_keep(vals, pooled, lo, hi, method):
         Metric per channel; NaN without data to measure.
     pooled : np.ndarray, shape (n_mol,)
         Metric pooled across channels; NaN without data.
-    lo, hi : float
-        Inclusive bounds, as from `_check_range`.
+    lo, hi : float or np.ndarray
+        Inclusive bounds: floats, or arrays of shape (n_channel, 1)
+        (one bound per channel, "separate" only).
     method : {"separate", "aggregate"}
         "separate": every non-NaN channel must lie in range, and at
         least one channel must be non-NaN. "aggregate": `pooled`
@@ -604,9 +605,18 @@ def _check_nmad(nmad):
         )
 
 
-def _mad_bounds(vals, pooled, names, method, nmad, label):
+def _range_rule(raw):
     """
-    MAD ranges of a QC metric, shaped for `_range_keep`.
+    `raw` (a `(lo, hi)` range or "mad") as text, e.g. ",0.1" or "mad".
+    """
+    if isinstance(raw, str):
+        return raw
+    return ",".join("" if v is None else f"{v:g}" for v in raw)
+
+
+def _filter_rows(vals, pooled, names, method, rng, nmad, label):
+    """
+    Bounds of a QC metric, shaped for `_range_keep`, and their summary.
 
     Parameters
     ----------
@@ -619,31 +629,45 @@ def _mad_bounds(vals, pooled, names, method, nmad, label):
     method : {"separate", "aggregate"}
         "separate": one range per channel, from that channel's values.
         "aggregate": one range from `pooled`.
+    rng : (float, float) or "mad"
+        Bounds as from `_check_range`, or "mad" for `_mad_range`.
     nmad : float
-        Half-width of each range, in scaled MADs.
+        Half-width of a "mad" range, in scaled MADs.
     label : str
         Name of the (region, source) group, for warning messages.
 
     Returns
     -------
-    stats : dict of str to (float, float, float, float)
-        `_mad_range` output (median, mad, lo, hi) per channel; under
-        "aggregate", a single entry keyed "all" if there is more than
-        one channel, else by the channel (as in `mol_qc`).
+    rows : list of tuple
+        `(channel, median, mad, nmad, lo, hi, n, kept)` per channel;
+        under "aggregate", a single row for channel "all" if there is
+        more than one channel, else for the channel (as in `mol_qc`).
+        `median`, `mad` and `nmad` are NaN unless `rng` is "mad"; `n`
+        counts the finite values and `kept` is the share of them in
+        `[lo, hi]` (NaN if `n` is 0).
     lo, hi : float or np.ndarray
         Bounds for `_range_keep`: floats under "aggregate", arrays of
         shape (n_channel, 1) under "separate".
     """
     if method == "aggregate":
-        key = "all" if len(names) > 1 else names[0]
-        stats = {key: _mad_range(pooled, nmad, f"{label}/{key}")}
-        return stats, stats[key][2], stats[key][3]
-    stats = {
-        name: _mad_range(row, nmad, f"{label}/{name}")
-        for name, row in zip(names, vals)
-    }
-    bounds = np.array([s[2:] for s in stats.values()])
-    return stats, bounds[:, :1], bounds[:, 1:]
+        groups = [("all" if len(names) > 1 else names[0], pooled)]
+    else:
+        groups = list(zip(names, vals))
+    rows = []
+    for name, v in groups:
+        if rng == "mad":
+            med, mad, lo, hi = _mad_range(v, nmad, f"{label}/{name}")
+            nm = float(nmad)
+        else:
+            med = mad = nm = np.nan
+            lo, hi = rng
+        v = v[np.isfinite(v)]
+        kept = float(np.mean((v >= lo) & (v <= hi))) if v.size else np.nan
+        rows.append((name, med, mad, nm, lo, hi, int(v.size), kept))
+    if method == "aggregate":
+        return rows, rows[0][4], rows[0][5]
+    bounds = np.array([row[4:6] for row in rows], dtype=float)
+    return rows, bounds[:, :1], bounds[:, 1:]
 
 
 def _nan_dropped_rows(data, keep, batch_size=20000):

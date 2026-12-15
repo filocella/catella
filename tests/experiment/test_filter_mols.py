@@ -911,58 +911,101 @@ class TestFilterMad:
             exp.filter_mols(mean_score="mad", nmad=nmad)
         exp.close()
 
-    def test_stores_table_per_source(self, tmp_path):
+    def test_stores_mad_row(self, tmp_path):
         exp = self._make(tmp_path)
         exp.filter_mols(mean_score="mad")
-        table = exp.analysis["chr1"]["test_kept_mean_score_mad"]
+        table = exp.analysis["chr1"]["test_kept_filter"]
         assert list(table.columns) == [
-            "channel", "median", "mad", "nmad", "lo", "hi"
+            "metric", "channel", "rule", "median", "mad", "nmad", "lo",
+            "hi", "n", "kept",
         ]
-        assert table["channel"].tolist() == ["A"]
+        assert table[["metric", "channel", "rule"]].values.tolist() == [
+            ["mean_score", "A", "mad"]
+        ]
         med, mad, lo, hi = _mad_range(np.array(_A_SCORES), 2.0, "g")
-        got = table.loc[0, ["median", "mad", "nmad", "lo", "hi"]]
+        got = table.loc[0, ["median", "mad", "nmad", "lo", "hi", "n", "kept"]]
         np.testing.assert_allclose(
-            got.to_numpy(dtype=float), [med, mad, 2.0, lo, hi]
+            got.to_numpy(dtype=float), [med, mad, 2.0, lo, hi, 6, 5 / 6]
         )
+        exp.close()
+
+    def test_stores_fixed_rows(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_mols(dropout=(None, 0.85), mean_score=(0.1, 0.5))
+        table = exp.analysis["chr1"]["test_kept_filter"]
+        assert table[["metric", "rule"]].values.tolist() == [
+            ["dropout", ",0.85"], ["mean_score", "0.1,0.5"]
+        ]
+        np.testing.assert_array_equal(table["lo"], [-np.inf, 0.1])
+        np.testing.assert_array_equal(table["hi"], [0.85, 0.5])
+        assert table[["median", "mad", "nmad"]].isna().all().all()
         exp.close()
 
     @pytest.mark.parametrize(
         ("method", "channels"),
-        [("separate", ["A", "CG"]), ("aggregate", ["all"])],
+        [("separate", ["A", "CG", "A", "CG"]),
+         ("aggregate", ["all", "all"])],
     )
-    def test_table_channels(self, tmp_path, method, channels):
+    def test_table_rows_per_metric_and_channel(
+        self, tmp_path, method, channels
+    ):
         exp = self._make(tmp_path, cg=True)
-        exp.filter_mols(mean_score="mad", method=method)
-        table = exp.analysis["chr1"]["test_kept_mean_score_mad"]
+        exp.filter_mols(
+            dropout=(None, 0.85), mean_score="mad", method=method
+        )
+        table = exp.analysis["chr1"]["test_kept_filter"]
         assert table["channel"].tolist() == channels
+        half = len(channels) // 2
+        assert table["metric"].tolist() == (
+            ["dropout"] * half + ["mean_score"] * half
+        )
+        exp.close()
+
+    def test_n_and_kept_match_mol_qc(self, tmp_path):
+        exp = self._make(tmp_path, cg=True)
+        exp.filter_mols(mean_score=(0.25, 0.6))
+        table = exp.analysis["chr1"]["test_kept_filter"]
+        vals = exp.mol_qc(metric="mean_score")
+        for ch, row in zip(table["channel"], table.itertuples()):
+            v = vals[("chr1", "test", ch)]
+            v = v[np.isfinite(v)]
+            assert row.n == v.size
+            assert row.kept == pytest.approx(
+                np.mean((v >= 0.25) & (v <= 0.6))
+            )
         exp.close()
 
     def test_one_channel_aggregate_uses_channel_name(self, tmp_path):
         exp = self._make(tmp_path)
         exp.filter_mols(mean_score="mad", method="aggregate")
-        table = exp.analysis["chr1"]["test_kept_mean_score_mad"]
+        table = exp.analysis["chr1"]["test_kept_filter"]
         assert table["channel"].tolist() == ["A"]
         exp.close()
 
     def test_key_follows_subset(self, tmp_path):
         exp = self._make(tmp_path)
         exp.filter_mols(mean_score="mad", subset="strict")
-        assert "test_strict_mean_score_mad" in exp.analysis["chr1"]
-        assert "test_kept_mean_score_mad" not in exp.analysis["chr1"]
+        assert "test_strict_filter" in exp.analysis["chr1"]
+        assert "test_kept_filter" not in exp.analysis["chr1"]
         exp.close()
 
-    def test_call_without_mad_deletes_table(self, tmp_path):
+    def test_same_subset_replaces_table(self, tmp_path):
         exp = self._make(tmp_path)
-        exp.filter_mols(mean_score="mad")
-        exp.filter_mols(mean_score=(0.1, None))
-        assert "test_kept_mean_score_mad" not in exp.analysis["chr1"]
+        exp.filter_mols(dropout=(None, 0.85), mean_score="mad")
+        exp.filter_mols(dropout=(None, 0.5))
+        table = exp.analysis["chr1"]["test_kept_filter"]
+        assert table[["metric", "rule"]].values.tolist() == [
+            ["dropout", ",0.5"]
+        ]
         exp.close()
 
     def test_other_subset_keeps_table(self, tmp_path):
         exp = self._make(tmp_path)
         exp.filter_mols(mean_score="mad")
         exp.filter_mols(mean_score=(0.1, None), subset="other")
-        assert "test_kept_mean_score_mad" in exp.analysis["chr1"]
+        table = exp.analysis["chr1"]["test_kept_filter"]
+        assert table["rule"].tolist() == ["mad"]
+        assert "test_other_filter" in exp.analysis["chr1"]
         exp.close()
 
     @pytest.mark.filterwarnings("ignore:MAD is 0")
@@ -972,31 +1015,33 @@ class TestFilterMad:
         exp.filter_mols(
             which="unmeth", mean_score=(None, 1.0), regions="chr1"
         )
-        assert "test_kept_mean_score_mad" in exp.analysis["chr1"]
-        assert "unmeth_kept_mean_score_mad" not in exp.analysis["chr1"]
+        analysis = exp.analysis["chr1"]
+        assert analysis["test_kept_filter"]["rule"].tolist() == ["mad"]
+        assert analysis["unmeth_kept_filter"]["rule"].tolist() == [",1"]
         exp.close()
 
-    def test_drop_others_deletes_tables(self, tmp_path):
+    def test_drop_others_deletes_table(self, tmp_path):
         exp = TestDropOthers()._make(tmp_path)
-        exp.analysis["chr2"]["test_kept_mean_score_mad"] = pd.DataFrame(
+        exp.analysis["chr2"]["test_kept_filter"] = pd.DataFrame(
             {"lo": [0.0], "hi": [1.0]}
         )
         exp.filter_mols(
             dropout=(0.0, 1.0), regions=["chr1"], drop_others=True
         )
-        assert "test_kept_mean_score_mad" not in exp.analysis["chr2"]
+        assert "test_kept_filter" in exp.analysis["chr1"]
+        assert "test_kept_filter" not in exp.analysis["chr2"]
         exp.close()
 
-    def test_tables_survive_save_load(self, tmp_path):
+    def test_table_survives_save_load(self, tmp_path):
         exp = self._make(tmp_path)
-        exp.filter_mols(mean_score="mad")
-        table = exp.analysis["chr1"]["test_kept_mean_score_mad"]
+        exp.filter_mols(dropout=(None, 0.85), mean_score="mad")
+        table = exp.analysis["chr1"]["test_kept_filter"]
         out = tmp_path / "saved.h5"
         exp.save(out)
         exp.close()
         got = MethPrintExperiment.load(out)
         pd.testing.assert_frame_equal(
-            got.analysis["chr1"]["test_kept_mean_score_mad"], table
+            got.analysis["chr1"]["test_kept_filter"], table
         )
         got.close()
 

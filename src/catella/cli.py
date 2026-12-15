@@ -460,10 +460,10 @@ def filter_mols(
     )
     if mean_score == "mad":
         tables = {
-            (r, s): exp.analysis[r][f"{s}_{subset}_mean_score_mad"]
+            (r, s): exp.analysis[r][f"{s}_{subset}_filter"]
             for r in exp.regions
             for s in ("test", "unmeth", "meth")
-            if f"{s}_{subset}_mean_score_mad" in exp.analysis[r]
+            if f"{s}_{subset}_filter" in exp.analysis[r]
         }
         if tables:
             df = pd.concat(tables, names=["region", "source"])
