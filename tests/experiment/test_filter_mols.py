@@ -925,7 +925,7 @@ class TestFilterMad:
         med, mad, lo, hi = _mad_range(np.array(_A_SCORES), 2.0, "g")
         got = table.loc[0, ["median", "mad", "nmad", "lo", "hi", "n", "kept"]]
         np.testing.assert_allclose(
-            got.to_numpy(dtype=float), [med, mad, 2.0, lo, hi, 6, 5 / 6]
+            got.to_numpy(dtype=float), [med, mad, 2.0, lo, hi, 6, 5]
         )
         exp.close()
 
@@ -970,9 +970,7 @@ class TestFilterMad:
             v = vals[("chr1", "test", ch)]
             v = v[np.isfinite(v)]
             assert row.n == v.size
-            assert row.kept == pytest.approx(
-                np.mean((v >= 0.25) & (v <= 0.6))
-            )
+            assert row.kept == np.count_nonzero((v >= 0.25) & (v <= 0.6))
         exp.close()
 
     def test_one_channel_aggregate_uses_channel_name(self, tmp_path):
@@ -1135,7 +1133,7 @@ class TestFilterPct:
         assert table["rule"].tolist() == [",80%"]
         assert table.loc[0, "lo"] == -np.inf
         assert table.loc[0, "hi"] == pytest.approx(0.38)
-        assert table.loc[0, "kept"] == pytest.approx(5 / 6)
+        assert table.loc[0, "kept"] == 5
         assert table[["median", "mad", "nmad"]].isna().all().all()
         exp.close()
 
@@ -1176,6 +1174,7 @@ class TestFilterPct:
         row = table[table["channel"] == "CG"].iloc[0]
         assert row["hi"] == np.inf
         assert row["n"] == 0
+        assert row["kept"] == 0
         exp.close()
 
 

@@ -691,8 +691,9 @@ def _filter_rows(vals, pooled, names, method, bounds, nmad, label):
         under "aggregate", a single row for channel "all" if there is
         more than one channel, else for the channel (as in `mol_qc`).
         `median`, `mad` and `nmad` are NaN unless `bounds` is "mad";
-        `n` counts the finite values and `kept` is the share of them in
-        `[lo, hi]` (NaN if `n` is 0).
+        `n` counts the finite values and `kept` those in `[lo, hi]`
+        (per metric and channel, unlike the overall `filter_counts` of
+        `save(subset=...)`).
     lo, hi : float or np.ndarray
         Bounds for `_range_keep`: floats under "aggregate", arrays of
         shape (n_channel, 1) under "separate".
@@ -729,7 +730,7 @@ def _filter_rows(vals, pooled, names, method, bounds, nmad, label):
             lo, hi = cuts
             if lo > hi:
                 _warn(f"range is empty for {label}/{name}; dropping all")
-        kept = float(np.mean((v >= lo) & (v <= hi))) if v.size else np.nan
+        kept = int(np.count_nonzero((v >= lo) & (v <= hi)))
         rows.append((name, med, mad, nm, lo, hi, int(v.size), kept))
     if method == "aggregate":
         return rows, rows[0][4], rows[0][5]
