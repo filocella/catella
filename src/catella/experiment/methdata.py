@@ -2000,7 +2000,7 @@ class MethPrintExperiment:
         if mean_score is not None:
             ranges["mean_score"] = (
                 "mad"
-                if mean_score == "mad"
+                if isinstance(mean_score, str)
                 else _check_range("mean_score", mean_score)
             )
         if missing not in _VALID_MISSING:

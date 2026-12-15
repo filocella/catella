@@ -843,6 +843,12 @@ class TestFilterMad:
         assert self._keep(exp) == [True] * 5 + [False]
         exp.close()
 
+    def test_array_range_still_accepted(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_mols(mean_score=np.array([0.0, 0.5]))
+        assert self._keep(exp) == [True] * 5 + [False]
+        exp.close()
+
     def test_large_nmad_keeps_all(self, tmp_path):
         exp = self._make(tmp_path)
         exp.filter_mols(mean_score="mad", nmad=20.0)
