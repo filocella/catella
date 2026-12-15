@@ -40,11 +40,14 @@ commentary. See :doc:`tutorials/tut01_meth_prob` and
                          link_mat=link, vmin=0.0, vmax=1.0)
    catella.plot_qc_ecdf(exp_data, regions="601")
 
-   # Optional: preview and apply mean-score cutoffs (median +/- 2 MADs
-   # per source); pass subset="kept" to later steps to use them
+   # Optional: preview and apply cutoffs: dropout above the 95th
+   # percentile, mean score outside median +/- 2 MADs (per source);
+   # pass subset="kept" to later steps to use them
+   catella.plot_qc_ecdf(exp_data, regions="601", split_by="source",
+                        vlines=(None, "95%"))
    catella.plot_qc_ecdf(exp_data, regions="601", metric="mean_score",
                         split_by="source", vlines="mad")
-   catella.filter_mols(exp_data, mean_score="mad")
+   catella.filter_mols(exp_data, dropout=(None, "95%"), mean_score="mad")
 
    # Model-based normalized methylation probability
    exp_data = catella.compute_model_prob(exp_data,
