@@ -1910,19 +1910,22 @@ class MethPrintExperiment:
         regions : str or list of str, optional
             Regions of `self.regions` to evaluate. None (default)
             evaluates every region.
-        dropout : (float or None, float or None), optional
+        dropout : pair of float, str or None, optional
             Allowed `(lo, hi)` no-signal fraction (as in `mol_qc` with
             `metric="dropout"`) to be kept, inclusive; None leaves that
-            side unbounded. If None (default), no dropout filter.
-        mean_score : (float or None, float or None) or "mad", optional
+            side unbounded. A bound "q%" is the q-th percentile per
+            region, source and channel, over all molecules (the
+            smallest value with q% at or below it; ties are kept). If
+            None (default), no dropout filter.
+        mean_score : pair of float, str or None, or "mad", optional
             Allowed `(lo, hi)` mean `mod_qual` (as in `mol_qc` with
             `metric="mean_score"`) to be kept, inclusive; None leaves
-            that side unbounded. "mad" uses median +/- `nmad` MADs
-            (scaled by 1.4826) per region, source and channel, clipped
-            to [0, 1]; it uses all molecules, also those `dropout`
-            drops. If None (default), no score filter. A pair
-            applies to every source; call once per source (`which`)
-            for source-specific ranges. Filtering in vivo test
+            that side unbounded; "q%" as for `dropout`. "mad" uses
+            median +/- `nmad` MADs (scaled by 1.4826) per region, source
+            and channel, clipped to [0, 1]; it uses all molecules, also
+            those `dropout` drops. If None (default), no score filter.
+            A fixed number applies to every source; call once per
+            source (`which`) for source-specific ranges. Filtering in vivo test
             molecules on their score biases the sample toward typical
             chromatin.
         nmad : float, default 2.0
@@ -1964,8 +1967,9 @@ class MethPrintExperiment:
             `channels` is invalid (see `qc`), `regions` contains a
             region not in `self.regions`, neither `dropout` nor
             `mean_score`
-            is given, either is not a pair of None or numbers in
-            [0, 1] with lo <= hi (or, for `mean_score`, "mad"),
+            is given, either is not a pair of None, numbers in [0, 1]
+            or "q%" (q in [0, 100]) with lo <= hi (or, for
+            `mean_score`, "mad"),
             `nmad` is not a positive finite number,
             `missing`/`unmapped_strand`/`method`/`span` is invalid, a
             requested
@@ -1976,9 +1980,9 @@ class MethPrintExperiment:
         -----
         UserWarning
             If a region has no positions of any channel, if
-            `drop_others` is True without `regions` (no effect), or,
-            with `mean_score="mad"`, if a group has no score (all its
-            molecules are kept) or a MAD of 0.
+            `drop_others` is True without `regions` (no effect), if a
+            group has no value for "mad" or "q%" (that side is left
+            unbounded) or a MAD of 0, or if a range is empty.
         """
         if not isinstance(subset, str):
             raise TypeError(f"subset must be a str, got {subset!r}")
@@ -2008,12 +2012,6 @@ class MethPrintExperiment:
                 if isinstance(mean_score, str)
                 else _check_range("mean_score", mean_score)
             )
-        rules = {
-            "dropout": _range_rule(dropout) if dropout is not None else None,
-            "mean_score": (
-                _range_rule(mean_score) if mean_score is not None else None
-            ),
-        }
         if missing not in _VALID_MISSING:
             raise ValueError(
                 f"missing must be one of {sorted(_VALID_MISSING)}, got "
@@ -2045,15 +2043,17 @@ class MethPrintExperiment:
         for region, src, cov, names in covs:
             keep = None
             rows = []
-            for name, rng in ranges.items():
+            for name, bounds in ranges.items():
                 if name == "dropout":
                     vals, pooled = _dropout_fracs(cov, names)
                 else:
                     vals, pooled = _mean_scores(cov, names, missing)
                 metric_rows, lo, hi = _filter_rows(
-                    vals, pooled, names, method, rng, nmad, f"{region}/{src}"
+                    vals, pooled, names, method, bounds, nmad,
+                    f"{region}/{src}",
                 )
-                rows += [(name, row[0], rules[name], *row[1:])
+                rule = _range_rule(bounds)
+                rows += [(name, row[0], rule, *row[1:])
                          for row in metric_rows]
                 ok = _range_keep(vals, pooled, lo, hi, method)
                 keep = ok if keep is None else keep & ok

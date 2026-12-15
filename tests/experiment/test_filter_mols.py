@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-from catella.experiment._filter import _mad_range
+from catella.experiment._filter import _mad_range, _pct_cut
 from catella.experiment.methdata import MethPrintExperiment
 
 from tests._helpers.io import write_chromsize, write_fasta, write_tsv
@@ -1066,6 +1066,119 @@ class TestFilterMad:
         exp.close()
 
 
+def _inv_cdf(v, q):
+    v = v[np.isfinite(v)]
+    return np.percentile(v, q, method="inverted_cdf")
+
+
+class TestFilterPct:
+    _make = TestFilterMad._make
+    _keep = TestFilterMad._keep
+
+    def test_upper_pct_drops_top(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_mols(mean_score=(None, "80%"))
+        assert self._keep(exp) == [True] * 5 + [False]
+        exp.close()
+
+    def test_lower_pct_drops_bottom(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_mols(mean_score=("20%", None))
+        assert self._keep(exp) == [False] + [True] * 5
+        exp.close()
+
+    def test_mixed_number_and_pct(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_mols(mean_score=(0.31, "80%"))
+        assert self._keep(exp) == [False] + [True] * 4 + [False]
+        exp.close()
+
+    def test_separate_uses_pct_per_channel(self, tmp_path):
+        exp = self._make(tmp_path, cg=True)
+        vals = exp.mol_qc(metric="mean_score")
+        expected = np.ones(6, dtype=bool)
+        for ch in ("A", "CG"):
+            v = vals[("chr1", "test", ch)]
+            expected &= (v >= _inv_cdf(v, 10)) & (v <= _inv_cdf(v, 70))
+        exp.filter_mols(mean_score=("10%", "70%"))
+        got = exp.subsets["chr1"]["test_kept"]
+        np.testing.assert_array_equal(got, expected)
+        assert not expected.all()
+        exp.close()
+
+    def test_aggregate_uses_pooled_pct(self, tmp_path):
+        exp = self._make(tmp_path, cg=True)
+        v = exp.mol_qc(metric="mean_score")[("chr1", "test", "all")]
+        exp.filter_mols(mean_score=(None, "70%"), method="aggregate")
+        got = exp.subsets["chr1"]["test_kept"]
+        np.testing.assert_array_equal(got, v <= _inv_cdf(v, 70))
+        exp.close()
+
+    def test_one_call_equals_two_calls_anded(self, tmp_path):
+        exp = self._make(tmp_path, cg=True)
+        exp.filter_mols(dropout=(None, "50%"), subset="drop")
+        exp.filter_mols(mean_score=("10%", "70%"), subset="score")
+        exp.filter_mols(dropout=(None, "50%"), mean_score=("10%", "70%"))
+        expected = [
+            a and b
+            for a, b in zip(
+                self._keep(exp, "drop"), self._keep(exp, "score")
+            )
+        ]
+        assert self._keep(exp) == expected
+        exp.close()
+
+    def test_table_row(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_mols(mean_score=(None, " 80.0% "))
+        table = exp.analysis["chr1"]["test_kept_filter"]
+        assert table["rule"].tolist() == [",80%"]
+        assert table.loc[0, "lo"] == -np.inf
+        assert table.loc[0, "hi"] == pytest.approx(0.38)
+        assert table.loc[0, "kept"] == pytest.approx(5 / 6)
+        assert table[["median", "mad", "nmad"]].isna().all().all()
+        exp.close()
+
+    @pytest.mark.parametrize(
+        "bound", ["95", "x%", "nan%", "inf%", "101%", "-1%", "%"]
+    )
+    def test_invalid_pct_raises(self, tmp_path, bound):
+        exp = self._make(tmp_path)
+        with pytest.raises(ValueError, match='"q%"'):
+            exp.filter_mols(mean_score=(None, bound))
+        exp.close()
+
+    def test_pct_lo_above_hi_raises(self, tmp_path):
+        exp = self._make(tmp_path)
+        with pytest.raises(ValueError, match="lo <= hi"):
+            exp.filter_mols(dropout=("90%", "10%"))
+        exp.close()
+
+    def test_empty_mixed_range_warns(self, tmp_path):
+        exp = self._make(tmp_path)
+        with pytest.warns(UserWarning, match="range is empty"):
+            exp.filter_mols(mean_score=(0.5, "50%"))
+        assert self._keep(exp) == [False] * 6
+        table = exp.analysis["chr1"]["test_kept_filter"]
+        assert table.loc[0, "lo"] > table.loc[0, "hi"]
+        assert table.loc[0, "kept"] == 0
+        exp.close()
+
+    def test_channel_without_values_warns(self, tmp_path):
+        rows = [
+            (f"m{i}", 0, "chr1", "+", s, "a")
+            for i, s in enumerate(_A_SCORES)
+        ]
+        exp = _load(tmp_path, "AAAAAAAAAACG", rows, mtase=["A", "CG"])
+        with pytest.warns(UserWarning, match="no values to compute"):
+            exp.filter_mols(mean_score=(None, "80%"))
+        table = exp.analysis["chr1"]["test_kept_filter"]
+        row = table[table["channel"] == "CG"].iloc[0]
+        assert row["hi"] == np.inf
+        assert row["n"] == 0
+        exp.close()
+
+
 class TestWrap:
     def _make(self, tmp_path):
         rows = [("m0", i, "chr1", "+", 0.5, "a") for i in range(5, 10)]
@@ -1273,3 +1386,27 @@ class TestMadRange:
         assert med == pytest.approx(0.2)
         assert mad == 0.0
         assert lo == hi == pytest.approx(0.2)
+
+
+class TestPctCut:
+    def test_small_sample_takes_observed_value(self):
+        vals = np.arange(1, 11) / 100
+        assert _pct_cut(vals, 95) == pytest.approx(0.10)
+        assert _pct_cut(vals, 90) == pytest.approx(0.09)
+
+    def test_ends(self):
+        vals = np.array([0.3, 0.1, 0.2])
+        assert _pct_cut(vals, 0) == pytest.approx(0.1)
+        assert _pct_cut(vals, 100) == pytest.approx(0.3)
+
+    def test_ties_at_cut(self):
+        vals = np.array([0.0, 0.0, 0.0, 0.1])
+        assert _pct_cut(vals, 50) == 0.0
+
+    @pytest.mark.parametrize("n", [7, 50, 333])
+    @pytest.mark.parametrize("q", [5, 50, 90, 95])
+    def test_keeps_at_least_target(self, n, q):
+        vals = np.random.default_rng(n).integers(0, 20, size=n) / 20
+        cut = _pct_cut(vals, q)
+        assert np.mean(vals <= cut) >= q / 100
+        assert np.mean(vals >= cut) >= 1 - q / 100

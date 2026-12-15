@@ -25,7 +25,26 @@ def _check_which(which):
     return which
 
 
-def _check_range(name, rng):
+class _Pct(float):
+    """A percentile bound in [0, 100], from a "q%" string."""
+
+
+def _parse_bound(v):
+    """`v` as a float in [0, 1], a `_Pct`, or None if invalid."""
+    if isinstance(v, str):
+        s = v.strip()
+        try:
+            q = float(s[:-1]) if s.endswith("%") else np.nan
+        except ValueError:
+            return None
+        return _Pct(q) if 0.0 <= q <= 100.0 else None
+    is_num = isinstance(v, (int, float, np.number))
+    if isinstance(v, bool) or not is_num or not 0.0 <= v <= 1.0:
+        return None
+    return float(v)
+
+
+def _check_range(name, pair):
     """
     Validate a `(lo, hi)` range of a per-molecule QC metric.
 
@@ -33,39 +52,44 @@ def _check_range(name, rng):
     ----------
     name : str
         Argument name, for error messages.
-    rng : tuple of (float or None, float or None)
-        Bounds in [0, 1]; None leaves that side unbounded.
+    pair : tuple of (float, str or None, float, str or None)
+        Bounds in [0, 1], or "q%" for the q-th percentile (q in
+        [0, 100]); None leaves that side unbounded.
 
     Returns
     -------
     (float, float)
-        The bounds, with None as -inf (lo) or inf (hi).
+        The bounds, with None as -inf (lo) or inf (hi) and "q%" as a
+        `_Pct`, resolved per group by `_filter_rows`.
 
     Raises
     ------
     ValueError
-        If `rng` is not a pair, a bound is neither None nor a number
-        in [0, 1], or `lo` is greater than `hi`.
+        If `pair` is not a pair, a bound is neither None, a number in
+        [0, 1] nor "q%" with q in [0, 100], or `lo` is greater than
+        `hi` (checked if both are numbers or both percentiles).
     """
     try:
-        lo, hi = rng
+        lo, hi = pair
     except (TypeError, ValueError):
         raise ValueError(
-            f"{name} must be a (lo, hi) pair, got {rng!r}"
+            f"{name} must be a (lo, hi) pair, got {pair!r}"
         ) from None
     bounds = []
     for v, inf in ((lo, -np.inf), (hi, np.inf)):
         if v is None:
             bounds.append(inf)
             continue
-        is_num = isinstance(v, (int, float, np.number))
-        if isinstance(v, bool) or not is_num or not 0.0 <= v <= 1.0:
+        bound = _parse_bound(v)
+        if bound is None:
             raise ValueError(
-                f"{name} bounds must be None or in [0, 1], got {rng!r}"
+                f'{name} bounds must be None, in [0, 1] or "q%" with q '
+                f"in [0, 100], got {pair!r}"
             )
-        bounds.append(float(v))
-    if bounds[0] > bounds[1]:
-        raise ValueError(f"{name} must have lo <= hi, got {rng!r}")
+        bounds.append(bound)
+    same_kind = isinstance(bounds[0], _Pct) == isinstance(bounds[1], _Pct)
+    if same_kind and bounds[0] > bounds[1]:
+        raise ValueError(f"{name} must have lo <= hi, got {pair!r}")
     return bounds[0], bounds[1]
 
 
@@ -605,16 +629,39 @@ def _check_nmad(nmad):
         )
 
 
-def _range_rule(raw):
+def _range_rule(bounds):
     """
-    `raw` (a `(lo, hi)` range or "mad") as text, e.g. ",0.1" or "mad".
+    `bounds` (from `_check_range`, or "mad") as text, e.g. ",95%".
     """
-    if isinstance(raw, str):
-        return raw
-    return ",".join("" if v is None else f"{v:g}" for v in raw)
+    if isinstance(bounds, str):
+        return bounds
+    return ",".join(
+        f"{v:g}%" if isinstance(v, _Pct)
+        else "" if np.isinf(v) else f"{v:g}"
+        for v in bounds
+    )
 
 
-def _filter_rows(vals, pooled, names, method, rng, nmad, label):
+def _pct_cut(vals, q):
+    """
+    Smallest value of `vals` with at least `q` % of `vals` at or below it.
+
+    Parameters
+    ----------
+    vals : np.ndarray
+        Finite values; at least one.
+    q : float
+        Percentile, in [0, 100].
+
+    Returns
+    -------
+    float
+        The cutoff, one of `vals` (the "inverted_cdf" percentile).
+    """
+    return float(np.percentile(vals, q, method="inverted_cdf"))
+
+
+def _filter_rows(vals, pooled, names, method, bounds, nmad, label):
     """
     Bounds of a QC metric, shaped for `_range_keep`, and their summary.
 
@@ -629,8 +676,9 @@ def _filter_rows(vals, pooled, names, method, rng, nmad, label):
     method : {"separate", "aggregate"}
         "separate": one range per channel, from that channel's values.
         "aggregate": one range from `pooled`.
-    rng : (float, float) or "mad"
-        Bounds as from `_check_range`, or "mad" for `_mad_range`.
+    bounds : (float, float) or "mad"
+        Bounds as from `_check_range` (a `_Pct` side becomes the
+        `_pct_cut` of each group), or "mad" for `_mad_range`.
     nmad : float
         Half-width of a "mad" range, in scaled MADs.
     label : str
@@ -642,12 +690,18 @@ def _filter_rows(vals, pooled, names, method, rng, nmad, label):
         `(channel, median, mad, nmad, lo, hi, n, kept)` per channel;
         under "aggregate", a single row for channel "all" if there is
         more than one channel, else for the channel (as in `mol_qc`).
-        `median`, `mad` and `nmad` are NaN unless `rng` is "mad"; `n`
-        counts the finite values and `kept` is the share of them in
+        `median`, `mad` and `nmad` are NaN unless `bounds` is "mad";
+        `n` counts the finite values and `kept` is the share of them in
         `[lo, hi]` (NaN if `n` is 0).
     lo, hi : float or np.ndarray
         Bounds for `_range_keep`: floats under "aggregate", arrays of
         shape (n_channel, 1) under "separate".
+
+    Warns
+    -----
+    UserWarning
+        If a group has no value for a percentile (that side is left
+        unbounded), or if its range is empty (lo > hi).
     """
     if method == "aggregate":
         groups = [("all" if len(names) > 1 else names[0], pooled)]
@@ -655,19 +709,32 @@ def _filter_rows(vals, pooled, names, method, rng, nmad, label):
         groups = list(zip(names, vals))
     rows = []
     for name, v in groups:
-        if rng == "mad":
+        v = v[np.isfinite(v)]
+        if bounds == "mad":
             med, mad, lo, hi = _mad_range(v, nmad, f"{label}/{name}")
             nm = float(nmad)
         else:
             med = mad = nm = np.nan
-            lo, hi = rng
-        v = v[np.isfinite(v)]
+            if not v.size and any(isinstance(b, _Pct) for b in bounds):
+                _warn(
+                    f"no values to compute a percentile for {label}/{name};"
+                    " leaving it unbounded"
+                )
+            cuts = []
+            for b, inf in zip(bounds, (-np.inf, np.inf)):
+                if not isinstance(b, _Pct):
+                    cuts.append(float(b))
+                else:
+                    cuts.append(_pct_cut(v, b) if v.size else inf)
+            lo, hi = cuts
+            if lo > hi:
+                _warn(f"range is empty for {label}/{name}; dropping all")
         kept = float(np.mean((v >= lo) & (v <= hi))) if v.size else np.nan
         rows.append((name, med, mad, nm, lo, hi, int(v.size), kept))
     if method == "aggregate":
         return rows, rows[0][4], rows[0][5]
-    bounds = np.array([row[4:6] for row in rows], dtype=float)
-    return rows, bounds[:, :1], bounds[:, 1:]
+    cuts = np.array([row[4:6] for row in rows], dtype=float)
+    return rows, cuts[:, :1], cuts[:, 1:]
 
 
 def _nan_dropped_rows(data, keep, batch_size=20000):

@@ -57,18 +57,28 @@ def vlines_parser(value: str | None):
         )
 
 
+def _bound_parser(part: str):
+    """One side of a range: None if empty, "q%" kept as str, else float."""
+    if not part:
+        return None
+    if part.endswith("%"):
+        float(part[:-1])
+        return part
+    return float(part)
+
+
 def range_parser(value: str | None):
     if value is None:
         return None
-    parts = value.split(",")
+    parts = [p.strip() for p in value.split(",")]
     try:
         if len(parts) != 2:
             raise ValueError
-        return tuple(float(p) if p.strip() else None for p in parts)
+        return tuple(_bound_parser(p) for p in parts)
     except ValueError:
         raise typer.BadParameter(
-            f"range must be 'lo,hi' with an empty side for no bound, "
-            f"got {value!r}"
+            f"range must be 'lo,hi' (numbers or 'q%') with an empty side "
+            f"for no bound, got {value!r}"
         )
 
 
@@ -378,15 +388,16 @@ def filter_mols(
         str | None,
         typer.Option(
             callback=range_parser,
-            help="Allowed no-signal fraction 'lo,hi', e.g. 0,0.8 or ,0.8",
+            help="Allowed no-signal fraction 'lo,hi', e.g. 0,0.8 or ,0.8; "
+            "'q%' is the q-th percentile, e.g. ,95%",
         ),
     ] = None,
     mean_score: Annotated[
         str | None,
         typer.Option(
             callback=score_range_parser,
-            help="Allowed mean mod_qual 'lo,hi', e.g. 0.02,0.06 or 0.08,; "
-            "or 'mad' for median +/- nmad MADs",
+            help="Allowed mean mod_qual 'lo,hi', e.g. 0.02,0.06, 0.08, or "
+            "5%,95%; or 'mad' for median +/- nmad MADs",
         ),
     ] = None,
     nmad: Annotated[
@@ -458,7 +469,13 @@ def filter_mols(
         span=span,
         drop_others=drop_others,
     )
-    if mean_score == "mad":
+    data_driven = mean_score == "mad" or any(
+        isinstance(b, str)
+        for pair in (dropout, mean_score)
+        if isinstance(pair, tuple)
+        for b in pair
+    )
+    if data_driven:
         tables = {
             (r, s): exp.analysis[r][f"{s}_{subset}_filter"]
             for r in exp.regions

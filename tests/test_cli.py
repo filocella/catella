@@ -360,19 +360,29 @@ class TestRangeParser:
             ("0.08,", (0.08, None)),
             (",", (None, None)),
             (None, None),
+            (",95%", (None, "95%")),
+            ("5%,95%", ("5%", "95%")),
+            (" 0.1 , 95% ", (0.1, "95%")),
         ],
     )
     def test_parses(self, value, expected):
         assert range_parser(value) == expected
 
-    @pytest.mark.parametrize("value", ["1", "a,b", "1,2,3", ""])
+    @pytest.mark.parametrize(
+        "value", ["1", "a,b", "1,2,3", "", "x%,", ",%", "95%"]
+    )
     def test_bad_raises(self, value):
         with pytest.raises(typer.BadParameter):
             range_parser(value)
 
     @pytest.mark.parametrize(
         ("value", "expected"),
-        [("mad", "mad"), ("0,0.8", (0.0, 0.8)), (None, None)],
+        [
+            ("mad", "mad"),
+            ("0,0.8", (0.0, 0.8)),
+            ("5%,95%", ("5%", "95%")),
+            (None, None),
+        ],
     )
     def test_score_parses(self, value, expected):
         assert score_range_parser(value) == expected
@@ -510,6 +520,59 @@ class TestFilterMols:
             got.subsets["chr1"]["test_kept"],
             expected.subsets["chr1"]["test_kept"],
         )
+
+    def test_pct_dropout_matches_direct_api_call(self, tmp_path):
+        raw_file, chromsize, test_file, fasta_file = _load_raw_a_mtase(
+            tmp_path
+        )
+        cli_out = tmp_path / "cli_exp.h5"
+        result = runner.invoke(
+            app,
+            [
+                "filter_mols",
+                str(raw_file),
+                "--dropout",
+                ",95%",
+                "--out-file",
+                str(cli_out),
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        rows = [
+            line.split("\t")
+            for line in result.output.splitlines()
+            if line.startswith("chr1\t")
+        ]
+        assert rows[0][:5] == ["chr1", "test", "dropout", "A", ",95%"]
+
+        expected = catella.load_raw(
+            chromsize=chromsize,
+            test_file=test_file,
+            fasta_file=fasta_file,
+            mtase="A",
+        )
+        catella.filter_mols(expected, dropout=(None, "95%"))
+        got = MethPrintExperiment.load(cli_out)
+        np.testing.assert_array_equal(
+            got.subsets["chr1"]["test_kept"],
+            expected.subsets["chr1"]["test_kept"],
+        )
+
+    def test_fixed_range_prints_no_table(self, tmp_path):
+        raw_file, *_ = _load_raw_a_mtase(tmp_path)
+        result = runner.invoke(
+            app,
+            [
+                "filter_mols",
+                str(raw_file),
+                "--dropout",
+                ",0.9",
+                "--out-file",
+                str(tmp_path / "out.h5"),
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        assert "region\tsource" not in result.output
 
     def test_no_range_fails(self, tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)

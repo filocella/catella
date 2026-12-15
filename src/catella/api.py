@@ -747,16 +747,18 @@ def filter_mols(
     regions : str or list of str, optional
         Regions of `exp.regions` to evaluate. None (default) evaluates
         every region.
-    dropout : (float or None, float or None), optional
+    dropout : pair of float, str or None, optional
         Allowed `(lo, hi)` no-signal fraction to be kept, inclusive;
-        None leaves that side unbounded. If None (default), no
+        None leaves that side unbounded; "q%" is the q-th percentile
+        per region, source and channel. If None (default), no
         dropout filter.
-    mean_score : (float or None, float or None) or "mad", optional
+    mean_score : pair of float, str or None, or "mad", optional
         Allowed `(lo, hi)` mean `mod_qual` to be kept, inclusive; None
-        leaves that side unbounded. "mad" uses median +/- `nmad` MADs
-        per region, source and channel. If None (default), no score
-        filter. At least one of `dropout` and `mean_score` is needed;
-        see `MethPrintExperiment.filter_mols` for details.
+        leaves that side unbounded; "q%" as for `dropout`. "mad" uses
+        median +/- `nmad` MADs per region, source and channel. If None
+        (default), no score filter. At least one of `dropout` and
+        `mean_score` is needed; see `MethPrintExperiment.filter_mols`
+        for details.
     nmad : float, default 2.0
         Half-width of the "mad" range, in scaled MADs.
     missing : {"skip", "zero"}, default "skip"
