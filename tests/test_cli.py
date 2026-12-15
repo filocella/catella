@@ -400,6 +400,47 @@ class TestFilterMols:
             expected.subsets["chr1"]["test_kept"],
         )
 
+    def test_mean_score_matches_direct_api_call(self, tmp_path):
+        raw_file, chromsize, test_file, fasta_file = _load_raw_a_mtase(
+            tmp_path
+        )
+
+        cli_out = tmp_path / "cli_exp.h5"
+        result = runner.invoke(
+            app,
+            [
+                "filter_mols",
+                str(raw_file),
+                "--mean-score",
+                "0.3,",
+                "--missing",
+                "zero",
+                "--out-file",
+                str(cli_out),
+            ],
+        )
+        assert result.exit_code == 0, result.output
+
+        expected = catella.load_raw(
+            chromsize=chromsize,
+            test_file=test_file,
+            fasta_file=fasta_file,
+            mtase="A",
+        )
+        catella.filter_mols(expected, mean_score=(0.3, None), missing="zero")
+
+        got = MethPrintExperiment.load(cli_out)
+        np.testing.assert_array_equal(
+            got.subsets["chr1"]["test_kept"],
+            expected.subsets["chr1"]["test_kept"],
+        )
+
+    def test_no_range_fails(self, tmp_path):
+        raw_file, *_ = _load_raw_a_mtase(tmp_path)
+        result = runner.invoke(app, ["filter_mols", str(raw_file)])
+        assert result.exit_code != 0
+        assert "at least one of" in str(result.exception)
+
     def test_subset_option(self,tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
 
@@ -447,6 +488,8 @@ class TestFilterMols:
             [
                 "filter_mols",
                 str(raw_file),
+                "--dropout",
+                "0,1",
                 "--regions",
                 "chr1",
                 "--drop-others",
@@ -529,6 +572,8 @@ class TestFilterMols:
             [
                 "filter_mols",
                 str(raw_file),
+                "--dropout",
+                "0,1",
                 "--regions",
                 "chr1",
                 "--remove",
@@ -550,27 +595,21 @@ class TestFilterMols:
     def test_channels_option(self, tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
 
-        ok = runner.invoke(
-            app, ["filter_mols", str(raw_file), "--channels", "A"]
-        )
+        args = ["filter_mols", str(raw_file), "--dropout", "0,1"]
+        ok = runner.invoke(app, [*args, "--channels", "A"])
         assert ok.exit_code == 0, ok.output
 
-        bad = runner.invoke(
-            app, ["filter_mols", str(raw_file), "--channels", "GC"]
-        )
+        bad = runner.invoke(app, [*args, "--channels", "GC"])
         assert bad.exit_code != 0
 
     def test_span_option(self, tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
 
-        ok = runner.invoke(
-            app, ["filter_mols", str(raw_file), "--span", "read"]
-        )
+        args = ["filter_mols", str(raw_file), "--dropout", "0,1"]
+        ok = runner.invoke(app, [*args, "--span", "read"])
         assert ok.exit_code == 0, ok.output
 
-        bad = runner.invoke(
-            app, ["filter_mols", str(raw_file), "--span", "bogus"]
-        )
+        bad = runner.invoke(app, [*args, "--span", "bogus"])
         assert bad.exit_code != 0
         assert "span must be one of" in str(bad.exception)
 
@@ -678,7 +717,9 @@ class TestPlotQCECDF:
 
     def test_subset_option(self,tmp_path):
         raw_file, *_ = _load_raw_a_mtase(tmp_path)
-        filtered = runner.invoke(app, ["filter_mols", str(raw_file)])
+        filtered = runner.invoke(
+            app, ["filter_mols", str(raw_file), "--dropout", "0,1"]
+        )
         assert filtered.exit_code == 0, filtered.output
 
         out_file = tmp_path / "dropout.png"

@@ -333,13 +333,38 @@ class TestFilterMols:
             expected.subsets["chr1"]["test_kept"],
         )
 
+    def test_mean_score_matches_direct_method_call(self):
+        nbp = 10
+        exp = _make_experiment(
+            nmol=6, nbp=nbp, seed=3, refseq="A" * nbp, mtase=("A",)
+        )
+        expected = _make_experiment(
+            nmol=6, nbp=nbp, seed=3, refseq="A" * nbp, mtase=("A",)
+        )
+        kwargs = {"mean_score": (0.3, 0.7), "missing": "zero"}
+        catella.filter_mols(exp, **kwargs)
+        expected.filter_mols(**kwargs)
+
+        np.testing.assert_array_equal(
+            exp.subsets["chr1"]["test_kept"],
+            expected.subsets["chr1"]["test_kept"],
+        )
+
+    def test_no_range_raises(self):
+        nbp = 10
+        exp = _make_experiment(
+            nmol=6, nbp=nbp, seed=3, refseq="A" * nbp, mtase=("A",)
+        )
+        with pytest.raises(ValueError, match="at least one of"):
+            catella.filter_mols(exp)
+
     def test_regions_forwarded(self):
         nbp = 10
         exp = _make_experiment(
             nmol=6, nbp=nbp, seed=3, refseq="A" * nbp, mtase=("A",)
         )
         with pytest.raises(ValueError):
-            catella.filter_mols(exp, regions=["bogus"])
+            catella.filter_mols(exp, dropout=(0.0, 1.0), regions=["bogus"])
 
     def test_channels_forwarded(self):
         nbp = 10
@@ -347,7 +372,7 @@ class TestFilterMols:
             nmol=6, nbp=nbp, seed=3, refseq="A" * nbp, mtase=("A",)
         )
         with pytest.raises(ValueError):
-            catella.filter_mols(exp, channels=["GC"])
+            catella.filter_mols(exp, dropout=(0.0, 1.0), channels=["GC"])
 
     def test_exp_accepted_positionally(self):
         nbp = 10

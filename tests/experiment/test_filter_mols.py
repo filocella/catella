@@ -37,7 +37,7 @@ class TestValidation:
             tmp_path, "A", [("m0", 0, "chr1", "+", 0.5, "a")], mtase=None
         )
         with pytest.raises(ValueError):
-            exp.filter_mols()
+            exp.filter_mols(dropout=(0.0, 1.0))
         exp.close()
 
     def test_missing_refseq_raises(self, tmp_path):
@@ -49,7 +49,7 @@ class TestValidation:
             chromsize=chromsize, test_file=test_file, mtase="A"
         )
         with pytest.raises(ValueError):
-            exp.filter_mols()
+            exp.filter_mols(dropout=(0.0, 1.0))
         exp.close()
 
     @pytest.mark.parametrize(
@@ -90,7 +90,7 @@ class TestValidation:
             tmp_path, "A", [("m0", 0, "chr1", "+", 0.5, "a")], mtase="A"
         )
         with pytest.raises(ValueError):
-            exp.filter_mols(unmapped_strand="bogus")
+            exp.filter_mols(dropout=(0.0, 1.0), unmapped_strand="bogus")
         exp.close()
 
     def test_bad_method_raises(self, tmp_path):
@@ -98,7 +98,7 @@ class TestValidation:
             tmp_path, "A", [("m0", 0, "chr1", "+", 0.5, "a")], mtase="A"
         )
         with pytest.raises(ValueError):
-            exp.filter_mols(method="bogus")
+            exp.filter_mols(dropout=(0.0, 1.0), method="bogus")
         exp.close()
 
     def test_missing_channel_raises(self, tmp_path):
@@ -106,7 +106,7 @@ class TestValidation:
             tmp_path, "A", [("m0", 0, "chr1", "+", 0.5, "a")], mtase="A"
         )
         with pytest.raises(ValueError):
-            exp.filter_mols(which="meth")
+            exp.filter_mols(dropout=(0.0, 1.0), which="meth")
         exp.close()
 
 
@@ -409,13 +409,13 @@ class TestChannelSubset:
     def test_unassayed_channel_raises(self, tmp_path):
         exp = self._make(tmp_path)
         with pytest.raises(ValueError):
-            exp.filter_mols(channels=["GC"])
+            exp.filter_mols(dropout=(0.0, 1.0), channels=["GC"])
         exp.close()
 
     def test_unknown_channel_raises(self, tmp_path):
         exp = self._make(tmp_path)
         with pytest.raises(ValueError):
-            exp.filter_mols(channels=["bogus"])
+            exp.filter_mols(dropout=(0.0, 1.0), channels=["bogus"])
         exp.close()
 
     def test_subset_narrows_evaluated_channels(self, tmp_path):
@@ -462,12 +462,12 @@ class TestRegionsSubset:
     def test_unknown_region_raises(self, tmp_path):
         exp = self._make(tmp_path)
         with pytest.raises(ValueError):
-            exp.filter_mols(regions=["bogus"])
+            exp.filter_mols(dropout=(0.0, 1.0), regions=["bogus"])
         exp.close()
 
     def test_str_region(self, tmp_path):
         exp = self._make(tmp_path)
-        exp.filter_mols(regions="chr1")
+        exp.filter_mols(dropout=(0.0, 1.0), regions="chr1")
         assert "test_kept" in exp.subsets["chr1"]
         assert "test_kept" not in exp.subsets["chr2"]
         fractions = exp.mol_qc(regions="chr1")
@@ -477,7 +477,7 @@ class TestRegionsSubset:
     def test_empty_regions_raises(self, tmp_path):
         exp = self._make(tmp_path)
         with pytest.raises(ValueError, match="must not be empty"):
-            exp.filter_mols(regions=[])
+            exp.filter_mols(dropout=(0.0, 1.0), regions=[])
         exp.close()
 
     def test_duplicate_regions_once(self, tmp_path):
@@ -495,7 +495,7 @@ class TestRegionsSubset:
     def test_default_none_touches_every_region_and_raises(self, tmp_path):
         exp = self._make(tmp_path)
         with pytest.raises(ValueError):
-            exp.filter_mols()
+            exp.filter_mols(dropout=(0.0, 1.0))
         exp.close()
 
     def test_filter_mols_restricts_to_given_regions(self, tmp_path):
@@ -539,16 +539,16 @@ class TestDropOthers:
 
     def test_unselected_region_all_dropped(self, tmp_path):
         exp = self._make(tmp_path)
-        exp.filter_mols(regions=["chr1"], drop_others=True)
+        exp.filter_mols(dropout=(0.0, 1.0), regions=["chr1"], drop_others=True)
         assert exp.subsets["chr2"]["test_kept"].tolist() == [False, False]
         assert exp.subsets["chr2"]["unmeth_kept"].tolist() == [False]
         exp.close()
 
     def test_selected_region_unchanged(self, tmp_path):
         exp = self._make(tmp_path)
-        exp.filter_mols(regions=["chr1"])
+        exp.filter_mols(dropout=(0.0, 1.0), regions=["chr1"])
         plain = {k: v.copy() for k, v in exp.subsets["chr1"].items()}
-        exp.filter_mols(regions=["chr1"], drop_others=True)
+        exp.filter_mols(dropout=(0.0, 1.0), regions=["chr1"], drop_others=True)
         assert set(exp.subsets["chr1"]) == set(plain)
         for key, value in plain.items():
             np.testing.assert_array_equal(exp.subsets["chr1"][key], value)
@@ -557,29 +557,43 @@ class TestDropOthers:
     def test_stale_subset_overwritten(self, tmp_path):
         exp = self._make(tmp_path)
         exp.subsets["chr2"]["test_kept"] = [True, True]
-        exp.filter_mols(regions=["chr1"], drop_others=True)
+        exp.filter_mols(dropout=(0.0, 1.0), regions=["chr1"], drop_others=True)
         assert not exp.subsets["chr2"]["test_kept"].any()
         exp.close()
 
     def test_which_respected(self, tmp_path):
         exp = self._make(tmp_path)
-        exp.filter_mols(regions=["chr1"], which="test", drop_others=True)
+        exp.filter_mols(
+            dropout=(0.0, 1.0),
+            regions=["chr1"],
+            which="test",
+            drop_others=True,
+        )
         assert "test_kept" in exp.subsets["chr2"]
         assert "unmeth_kept" not in exp.subsets["chr2"]
         exp.close()
 
     def test_absent_source_skipped(self, tmp_path):
         exp = self._make(tmp_path)
-        exp.filter_mols(regions=["chr1"], which="test", drop_others=True)
         exp.filter_mols(
-            regions=["chr1"], which="unmeth", subset="u", drop_others=True
+            dropout=(0.0, 1.0),
+            regions=["chr1"],
+            which="test",
+            drop_others=True,
+        )
+        exp.filter_mols(
+            dropout=(0.0, 1.0),
+            regions=["chr1"],
+            which="unmeth",
+            subset="u",
+            drop_others=True,
         )
         assert set(exp.subsets["chr2"]) == {"test_kept", "unmeth_u"}
         exp.close()
 
     def test_region_then_skipped_downstream(self, tmp_path):
         exp = self._make(tmp_path)
-        exp.filter_mols(regions=["chr1"], drop_others=True)
+        exp.filter_mols(dropout=(0.0, 1.0), regions=["chr1"], drop_others=True)
         with pytest.warns(UserWarning, match=r"\['chr2'\]; skipped"):
             assert exp._subset_regions(exp.regions, "kept") == ("chr1",)
         exp.close()
@@ -734,6 +748,74 @@ class TestMolQCMeanScore:
         exp.close()
 
 
+class TestFilterMeanScore:
+    def _keep(self, tmp_path, **kwargs):
+        exp = TestMolQCMeanScore()._make(tmp_path)
+        exp.filter_mols(**kwargs)
+        mol_id = list(exp.raw["chr1"].test.mol_id)
+        keep = exp.subsets["chr1"]["test_kept"]
+        got = [bool(keep[mol_id.index(m)]) for m in ("m0", "m1")]
+        exp.close()
+        return got
+
+    def test_no_range_raises(self, tmp_path):
+        exp = TestMolQCMeanScore()._make(tmp_path)
+        with pytest.raises(ValueError, match="at least one of"):
+            exp.filter_mols()
+        exp.close()
+
+    def test_lower_bound_separate(self, tmp_path):
+        assert self._keep(tmp_path, mean_score=(0.3, None)) == [True, False]
+
+    def test_upper_bound_separate_skips_nan_channel(self, tmp_path):
+        assert self._keep(tmp_path, mean_score=(None, 0.7)) == [False, True]
+
+    def test_upper_bound_aggregate(self, tmp_path):
+        got = self._keep(tmp_path, mean_score=(None, 0.7), method="aggregate")
+        assert got == [True, True]
+
+    def test_zero_missing(self, tmp_path):
+        got = self._keep(
+            tmp_path,
+            mean_score=(0.1, None),
+            missing="zero",
+            method="aggregate",
+        )
+        assert got == [True, False]
+
+    @pytest.mark.parametrize(
+        ("dropout", "mean_score", "expected"),
+        [
+            ((None, 0.95), (None, 0.5), [False, True]),
+            ((None, 0.6), (None, 0.7), [True, False]),
+        ],
+    )
+    def test_both_ranges_must_pass(
+        self, tmp_path, dropout, mean_score, expected
+    ):
+        got = self._keep(
+            tmp_path,
+            dropout=dropout,
+            mean_score=mean_score,
+            method="aggregate",
+        )
+        assert got == expected
+
+    @pytest.mark.parametrize(
+        ("kwargs", "match"),
+        [
+            ({"mean_score": (0.5, 0.2)}, "mean_score"),
+            ({"mean_score": (None, 1.5)}, "mean_score"),
+            ({"mean_score": (0.1, None), "missing": "bogus"}, "missing"),
+        ],
+    )
+    def test_invalid_raises(self, tmp_path, kwargs, match):
+        exp = TestMolQCMeanScore()._make(tmp_path)
+        with pytest.raises(ValueError, match=match):
+            exp.filter_mols(**kwargs)
+        exp.close()
+
+
 class TestWrap:
     def _make(self, tmp_path):
         rows = [("m0", i, "chr1", "+", 0.5, "a") for i in range(5, 10)]
@@ -799,14 +881,14 @@ class TestIsKept:
 
     def test_absent_source_raises(self, tmp_path):
         exp = self._make(tmp_path)
-        exp.filter_mols()
+        exp.filter_mols(dropout=(0.0, 1.0))
         with pytest.raises(KeyError, match="no 'meth' data"):
             exp.is_kept("chr1", which="meth")
         exp.close()
 
     def test_subset_stored_in_subsets_not_analysis(self, tmp_path):
         exp = self._make(tmp_path)
-        exp.filter_mols()
+        exp.filter_mols(dropout=(0.0, 1.0))
         assert "test_kept" in exp.subsets["chr1"]
         assert "test_kept" not in exp.analysis["chr1"]
         assert exp.subsets["chr1"]["test_kept"].dtype == bool
@@ -847,7 +929,7 @@ class TestSpan:
     def test_invalid_span_raises(self, tmp_path):
         exp = _load(tmp_path, "A" * 20, _partial_rows(), mtase="A")
         with pytest.raises(ValueError, match="span must be one of"):
-            exp.filter_mols(span="bogus")
+            exp.filter_mols(dropout=(0.0, 1.0), span="bogus")
         exp.close()
 
     def test_read_without_extents_raises(self, tmp_path):
@@ -855,7 +937,7 @@ class TestSpan:
             tmp_path, "A" * 20, _partial_rows(), mtase="A", wrap=True
         )
         with pytest.raises(ValueError, match="requires read extents"):
-            exp.filter_mols(span="read")
+            exp.filter_mols(dropout=(0.0, 1.0), span="read")
         exp.close()
 
 
@@ -877,7 +959,7 @@ class TestNoSites:
             tmp_path, "C" * 10, [("m0", 0, "chr1", ".", 0.5, "a")], mtase="A"
         )
         with pytest.warns(UserWarning, match="no sites of channel"):
-            exp.filter_mols()
+            exp.filter_mols(dropout=(0.0, 1.0))
         assert exp.subsets["chr1"]["test_kept"].tolist() == [
             0
         ]

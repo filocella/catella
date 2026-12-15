@@ -716,7 +716,9 @@ def filter_mols(
     which: str | None = None,
     channels: str | list | None = None,
     regions: str | list | None = None,
-    dropout: tuple = (0.0, 1.0),
+    dropout: tuple | None = None,
+    mean_score: tuple | None = None,
+    missing: str = "skip",
     unmapped_strand: str = "union",
     method: str = "separate",
     subset: str = "kept",
@@ -724,7 +726,7 @@ def filter_mols(
     drop_others: bool = False,
 ) -> None:
     """
-    Flag molecules with poor coverage at methylatable positions.
+    Flag molecules by per-molecule QC metrics.
 
     Thin wrapper around `MethPrintExperiment.filter_mols`. To write
     a file without the dropped molecules, call
@@ -744,19 +746,27 @@ def filter_mols(
     regions : str or list of str, optional
         Regions of `exp.regions` to evaluate. None (default) evaluates
         every region.
-    dropout : (float or None, float or None), default (0.0, 1.0)
-        Allowed `(lo, hi)` no-signal fraction (per channel, or of the
-        pooled total under `method="aggregate"`) to be kept, inclusive;
-        None leaves that side unbounded.
+    dropout : (float or None, float or None), optional
+        Allowed `(lo, hi)` no-signal fraction to be kept, inclusive;
+        None leaves that side unbounded. If None (default), no
+        dropout filter.
+    mean_score : (float or None, float or None), optional
+        Allowed `(lo, hi)` mean `mod_qual` to be kept, inclusive; None
+        leaves that side unbounded. If None (default), no score
+        filter. At least one of `dropout` and `mean_score` is needed;
+        see `MethPrintExperiment.filter_mols` for per-source ranges.
+    missing : {"skip", "zero"}, default "skip"
+        As in `MethPrintExperiment.mol_qc`; used only if `mean_score`
+        is given.
     unmapped_strand : {"union", "drop", "+", "-"}, default "union"
         How to evaluate unmapped ('.') strand molecules: union of
         '+'/'-' position sets, always dropout, or treat as that
         strand.
     method : {"separate", "aggregate"}, default "separate"
-        How multiple channels combine into `keep`. "separate": must
-        lie in `dropout` per channel. "aggregate": site
-        counts pooled across channels into one fraction first.
-        Irrelevant for a single channel.
+        How multiple channels combine into `keep`, for each metric.
+        "separate": must lie in range per channel. "aggregate":
+        counts pooled across channels first. Irrelevant for a single
+        channel.
     subset : str, default "kept"
         Name of the subset, stored in `exp.subsets[region]` as
         `f"{source}_{subset}"`.
@@ -776,6 +786,8 @@ def filter_mols(
         channels=channels,
         regions=regions,
         dropout=dropout,
+        mean_score=mean_score,
+        missing=missing,
         unmapped_strand=unmapped_strand,
         method=method,
         subset=subset,

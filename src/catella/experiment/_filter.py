@@ -510,6 +510,35 @@ def _mean_scores(cov, names, missing):
     return score, pooled
 
 
+def _range_keep(vals, pooled, lo, hi, method):
+    """
+    Whether each molecule's QC metric lies in `[lo, hi]`.
+
+    Parameters
+    ----------
+    vals : np.ndarray, shape (n_channel, n_mol)
+        Metric per channel; NaN without data to measure.
+    pooled : np.ndarray, shape (n_mol,)
+        Metric pooled across channels; NaN without data.
+    lo, hi : float
+        Inclusive bounds, as from `_check_range`.
+    method : {"separate", "aggregate"}
+        "separate": every non-NaN channel must lie in range, and at
+        least one channel must be non-NaN. "aggregate": `pooled`
+        must lie in range.
+
+    Returns
+    -------
+    np.ndarray
+        bool, one per molecule.
+    """
+    if method == "aggregate":
+        return (pooled >= lo) & (pooled <= hi)
+    valid = ~np.isnan(vals)
+    in_range = (vals >= lo) & (vals <= hi)
+    return valid.any(axis=0) & (in_range | ~valid).all(axis=0)
+
+
 def _nan_dropped_rows(data, keep, batch_size=20000):
     """
     Set rows for `keep=False` molecules entirely to NaN.

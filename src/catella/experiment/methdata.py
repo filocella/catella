@@ -56,6 +56,7 @@ from catella.experiment._filter import (
     _dropout_fracs,
     _mean_scores,
     _nan_dropped_rows,
+    _range_keep,
     _resolve_sources,
     _source_coverage,
 )
@@ -1861,7 +1862,9 @@ class MethPrintExperiment:
         which: str | None = None,
         channels: str | list | None = None,
         regions: str | list | None = None,
-        dropout: tuple = (0.0, 1.0),
+        dropout: tuple | None = None,
+        mean_score: tuple | None = None,
+        missing: str = "skip",
         unmapped_strand: str = "union",
         method: str = "separate",
         subset: str = "kept",
@@ -1869,12 +1872,14 @@ class MethPrintExperiment:
         drop_others: bool = False,
     ) -> None:
         """
-        Flag molecules with poor coverage at methylatable positions.
+        Flag molecules by per-molecule QC metrics.
 
-        Computes, per molecule, the fraction of methylatable positions
-        (per channel, on that molecule's own strand, within `span`,
-        outside internal gaps) with no signal, and stores the kept
-        molecules as a subset in `subsets`. Raw data is
+        Computes, per molecule, the metrics of `mol_qc` that have a
+        range given (dropout and/or mean score) on the methylatable
+        positions (per channel, on that molecule's own strand, within
+        `span`, outside internal gaps). A molecule is kept if it lies
+        in every given range, and the kept molecules are stored as a
+        subset in `subsets`. Raw data is
         never modified -- pass `subset` to `to_dense`/
         `MethPrintAnalysis.smooth`/`.meth_prob` to apply it downstream,
         or to `save(exp_file, subset=subset)` to write a file without the
@@ -1896,24 +1901,36 @@ class MethPrintExperiment:
         regions : str or list of str, optional
             Regions of `self.regions` to evaluate. None (default)
             evaluates every region.
-        dropout : (float or None, float or None), default (0.0, 1.0)
-            Allowed `(lo, hi)` no-signal fraction (per channel, or of
-            the pooled total under `method="aggregate"`) to be kept,
-            inclusive; None leaves that side unbounded.
+        dropout : (float or None, float or None), optional
+            Allowed `(lo, hi)` no-signal fraction (as in `mol_qc` with
+            `metric="dropout"`) to be kept, inclusive; None leaves that
+            side unbounded. If None (default), no dropout filter.
+        mean_score : (float or None, float or None), optional
+            Allowed `(lo, hi)` mean `mod_qual` (as in `mol_qc` with
+            `metric="mean_score"`) to be kept, inclusive; None leaves
+            that side unbounded. If None (default), no score filter.
+            One range applies to every source evaluated, and control
+            scores differ from test scores, so call once per source
+            (`which`) for source-specific ranges; subsets are stored
+            per source. Filtering in vivo test molecules on their
+            score biases the sample toward typical chromatin.
+        missing : {"skip", "zero"}, default "skip"
+            As in `mol_qc`; used only if `mean_score` is given.
         unmapped_strand : {"union", "drop", "+", "-"}, default "union"
             How to evaluate unmapped ('.') strand molecules: union of
             '+'/'-' position sets, always dropout, or treat as that
-            strand.
+            strand. See `mol_qc` for strand-merged data.
         method : {"separate", "aggregate"}, default "separate"
-            How multiple channels combine into `keep`. "separate":
-            must lie in `dropout` per channel.
-            "aggregate": site counts pooled across channels into one
-            fraction first. Irrelevant for a single channel.
+            How multiple channels combine into `keep`, for each metric.
+            "separate": must lie in range per channel. "aggregate":
+            counts (and score sums) pooled across channels first.
+            Irrelevant for a single channel.
         subset : str, default "kept"
             Name of the subset, stored in `subsets[region]` as
             `f"{source}_{subset}"`: a bool array, one entry per molecule,
-            True if kept. A channel without positions to measure is
-            skipped; a molecule without any is dropped.
+            True if kept. A channel without positions (or, for a score
+            under `missing="skip"`, calls) to measure is skipped; a
+            molecule without any is dropped.
         span : {"full", "calls", "read"}, default "full"
             As in `MethPrintAnalysis.model_prob`; pass the same value.
         drop_others : bool, default False
@@ -1927,9 +1944,11 @@ class MethPrintExperiment:
         ValueError
             If `mtase` is unset on this experiment, `channels` is
             invalid (see `qc`), `regions` contains a region
-            not in `self.regions`, `dropout` is not a pair of None or
-            numbers in [0, 1] with lo <= hi,
-            `unmapped_strand`/`method`/`span` is invalid, a requested
+            not in `self.regions`, neither `dropout` nor `mean_score`
+            is given, either is not a pair of None or numbers in
+            [0, 1] with lo <= hi,
+            `missing`/`unmapped_strand`/`method`/`span` is invalid, a
+            requested
             source is missing for some region, `refseq` is missing, or
             `span` is "read" without read extents.
 
@@ -1943,7 +1962,20 @@ class MethPrintExperiment:
             _warn("drop_others has no effect without regions")
         codes = self._resolve_dropout_channels(channels)
         regions = self._resolve_region_list(regions)
-        lo, hi = _check_range("dropout", dropout)
+        if dropout is None and mean_score is None:
+            raise ValueError(
+                "at least one of dropout or mean_score must be given"
+            )
+        ranges = {
+            name: _check_range(name, rng)
+            for name, rng in (("dropout", dropout), ("mean_score", mean_score))
+            if rng is not None
+        }
+        if missing not in _VALID_MISSING:
+            raise ValueError(
+                f"missing must be one of {sorted(_VALID_MISSING)}, got "
+                f"{missing!r}"
+            )
         if unmapped_strand not in _VALID_UNMAPPED_STRAND:
             raise ValueError(
                 "'unmapped_strand' must be one of "
@@ -1959,18 +1991,23 @@ class MethPrintExperiment:
         _check_span(span)
 
         covs = self._iter_coverage(
-            regions, codes, which, unmapped_strand, span, warn_empty=True
+            regions,
+            codes,
+            which,
+            unmapped_strand,
+            span,
+            with_scores="mean_score" in ranges,
+            warn_empty=True,
         )
         for region, src, cov, names in covs:
-            dropout_frac, combined_frac = _dropout_fracs(cov, names)
-
-            if method == "separate":
-                # NaN channels (no sites to measure) are skipped
-                valid = ~np.isnan(dropout_frac)
-                in_range = (dropout_frac >= lo) & (dropout_frac <= hi)
-                keep = valid.any(axis=0) & (in_range | ~valid).all(axis=0)
-            else:
-                keep = (combined_frac >= lo) & (combined_frac <= hi)
+            keep = None
+            for name, (lo, hi) in ranges.items():
+                if name == "dropout":
+                    vals, pooled = _dropout_fracs(cov, names)
+                else:
+                    vals, pooled = _mean_scores(cov, names, missing)
+                ok = _range_keep(vals, pooled, lo, hi, method)
+                keep = ok if keep is None else keep & ok
 
             self._subsets[region][f"{src}_{subset}"] = keep
 

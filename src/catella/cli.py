@@ -373,6 +373,19 @@ def filter_mols(
             help="Allowed no-signal fraction 'lo,hi', e.g. 0,0.8 or ,0.8",
         ),
     ] = None,
+    mean_score: Annotated[
+        str | None,
+        typer.Option(
+            callback=range_parser,
+            help="Allowed mean mod_qual 'lo,hi', e.g. 0.02,0.06 or 0.08,",
+        ),
+    ] = None,
+    missing: Annotated[
+        str,
+        typer.Option(
+            help="Mean score over called sites (skip) or all sites (zero)"
+        ),
+    ] = "skip",
     unmapped_strand: Annotated[
         str, typer.Option(help="union, drop, +, or -")
     ] = "union",
@@ -410,7 +423,7 @@ def filter_mols(
     ] = False,
 ):
     """
-    Flag molecules with poor coverage at methylatable positions.
+    Flag molecules by dropout and/or mean methylation score.
     """
     if remove and out_file is None:
         raise typer.BadParameter(
@@ -423,7 +436,9 @@ def filter_mols(
         which=which,
         channels=channels,
         regions=regions,
-        dropout=(None, None) if dropout is None else dropout,
+        dropout=dropout,
+        mean_score=mean_score,
+        missing=missing,
         unmapped_strand=unmapped_strand,
         method=method,
         subset=subset,
