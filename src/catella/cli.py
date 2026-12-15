@@ -454,6 +454,20 @@ def filter_mols(
         span=span,
         drop_others=drop_others,
     )
+    if mean_score == "mad":
+        tables = {
+            (r, s): exp.analysis[r][f"{s}_{subset}_mean_score_mad"]
+            for r in exp.regions
+            for s in ("test", "unmeth", "meth")
+            if f"{s}_{subset}_mean_score_mad" in exp.analysis[r]
+        }
+        if tables:
+            df = pd.concat(tables, names=["region", "source"])
+            df = df.reset_index(level=["region", "source"])
+            typer.echo(
+                df.to_csv(sep="\t", index=False, float_format="%.4g"),
+                nl=False,
+            )
     if remove:
         exp.save(out_file, subset=subset, regions=regions)
     else:

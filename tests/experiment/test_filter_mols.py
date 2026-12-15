@@ -1,6 +1,7 @@
 # test_filter_mols.py
 
 import numpy as np
+import pandas as pd
 import pytest
 from catella.experiment._filter import _mad_range
 from catella.experiment.methdata import MethPrintExperiment
@@ -903,6 +904,95 @@ class TestFilterMad:
         with pytest.raises(ValueError, match="nmad"):
             exp.filter_mols(mean_score="mad", nmad=nmad)
         exp.close()
+
+    def test_stores_table_per_source(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_mols(mean_score="mad")
+        table = exp.analysis["chr1"]["test_kept_mean_score_mad"]
+        assert list(table.columns) == [
+            "channel", "median", "mad", "nmad", "lo", "hi"
+        ]
+        assert table["channel"].tolist() == ["A"]
+        med, mad, lo, hi = _mad_range(np.array(_A_SCORES), 2.0, "g")
+        got = table.loc[0, ["median", "mad", "nmad", "lo", "hi"]]
+        np.testing.assert_allclose(
+            got.to_numpy(dtype=float), [med, mad, 2.0, lo, hi]
+        )
+        exp.close()
+
+    @pytest.mark.parametrize(
+        ("method", "channels"),
+        [("separate", ["A", "CG"]), ("aggregate", ["all"])],
+    )
+    def test_table_channels(self, tmp_path, method, channels):
+        exp = self._make(tmp_path, cg=True)
+        exp.filter_mols(mean_score="mad", method=method)
+        table = exp.analysis["chr1"]["test_kept_mean_score_mad"]
+        assert table["channel"].tolist() == channels
+        exp.close()
+
+    def test_one_channel_aggregate_uses_channel_name(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_mols(mean_score="mad", method="aggregate")
+        table = exp.analysis["chr1"]["test_kept_mean_score_mad"]
+        assert table["channel"].tolist() == ["A"]
+        exp.close()
+
+    def test_key_follows_subset(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_mols(mean_score="mad", subset="strict")
+        assert "test_strict_mean_score_mad" in exp.analysis["chr1"]
+        assert "test_kept_mean_score_mad" not in exp.analysis["chr1"]
+        exp.close()
+
+    def test_call_without_mad_deletes_table(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_mols(mean_score="mad")
+        exp.filter_mols(mean_score=(0.1, None))
+        assert "test_kept_mean_score_mad" not in exp.analysis["chr1"]
+        exp.close()
+
+    def test_other_subset_keeps_table(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_mols(mean_score="mad")
+        exp.filter_mols(mean_score=(0.1, None), subset="other")
+        assert "test_kept_mean_score_mad" in exp.analysis["chr1"]
+        exp.close()
+
+    @pytest.mark.filterwarnings("ignore:MAD is 0")
+    def test_per_source_calls_keep_other_tables(self, tmp_path):
+        exp = TestDropOthers()._make(tmp_path)
+        exp.filter_mols(which="test", mean_score="mad", regions="chr1")
+        exp.filter_mols(
+            which="unmeth", mean_score=(None, 1.0), regions="chr1"
+        )
+        assert "test_kept_mean_score_mad" in exp.analysis["chr1"]
+        assert "unmeth_kept_mean_score_mad" not in exp.analysis["chr1"]
+        exp.close()
+
+    def test_drop_others_deletes_tables(self, tmp_path):
+        exp = TestDropOthers()._make(tmp_path)
+        exp.analysis["chr2"]["test_kept_mean_score_mad"] = pd.DataFrame(
+            {"lo": [0.0], "hi": [1.0]}
+        )
+        exp.filter_mols(
+            dropout=(0.0, 1.0), regions=["chr1"], drop_others=True
+        )
+        assert "test_kept_mean_score_mad" not in exp.analysis["chr2"]
+        exp.close()
+
+    def test_tables_survive_save_load(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_mols(mean_score="mad")
+        table = exp.analysis["chr1"]["test_kept_mean_score_mad"]
+        out = tmp_path / "saved.h5"
+        exp.save(out)
+        exp.close()
+        got = MethPrintExperiment.load(out)
+        pd.testing.assert_frame_equal(
+            got.analysis["chr1"]["test_kept_mean_score_mad"], table
+        )
+        got.close()
 
     @pytest.mark.parametrize("mean_score", [None, "mad"])
     def test_dropout_mad_raises(self, tmp_path, mean_score):

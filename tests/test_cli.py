@@ -467,6 +467,16 @@ class TestFilterMols:
             ],
         )
         assert result.exit_code == 0, result.output
+        lines = [
+            line
+            for line in result.output.splitlines()
+            if line.startswith(("region\t", "chr1\t"))
+        ]
+        assert lines[0].split("\t") == [
+            "region", "source", "channel", "median", "mad", "nmad", "lo",
+            "hi",
+        ]
+        assert lines[1].split("\t")[:3] == ["chr1", "test", "A"]
 
         expected = catella.load_raw(
             chromsize=chromsize,

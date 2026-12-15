@@ -1913,7 +1913,10 @@ class MethPrintExperiment:
             `metric="mean_score"`) to be kept, inclusive; None leaves
             that side unbounded. "mad" uses median +/- `nmad` MADs
             (scaled by 1.4826) per region, source and channel, clipped
-            to [0, 1]. If None (default), no score filter. A pair
+            to [0, 1], stored as a table (one row per channel) in
+            `analysis[region][f"{source}_{subset}_mean_score_mad"]`;
+            a call without "mad" deletes the tables of the sources it
+            evaluates. If None (default), no score filter. A pair
             applies to every source; call once per source (`which`)
             for source-specific ranges. Filtering in vivo test
             molecules on their score biases the sample toward typical
@@ -2023,14 +2026,21 @@ class MethPrintExperiment:
         )
         for region, src, cov, names in covs:
             keep = None
+            table = None
             for name, rng in ranges.items():
                 if name == "dropout":
                     vals, pooled = _dropout_fracs(cov, names)
                 else:
                     vals, pooled = _mean_scores(cov, names, missing)
                 if rng == "mad":
-                    _, lo, hi = _mad_bounds(
+                    stats, lo, hi = _mad_bounds(
                         vals, pooled, names, method, nmad, f"{region}/{src}"
+                    )
+                    table = pd.DataFrame(
+                        [(ch, s[0], s[1], float(nmad), s[2], s[3])
+                         for ch, s in stats.items()],
+                        columns=["channel", "median", "mad", "nmad", "lo",
+                                 "hi"],
                     )
                 else:
                     lo, hi = rng
@@ -2038,6 +2048,11 @@ class MethPrintExperiment:
                 keep = ok if keep is None else keep & ok
 
             self._subsets[region][f"{src}_{subset}"] = keep
+            key = f"{src}_{subset}_mean_score_mad"
+            if table is None:
+                self._analysis[region].pop(key, None)
+            else:
+                self._analysis[region][key] = table
 
         if drop_others:
             others = [r for r in self.regions if r not in regions]
@@ -2047,6 +2062,9 @@ class MethPrintExperiment:
                     if nmol is not None:
                         self._subsets[region][f"{src}_{subset}"] = np.zeros(
                             nmol, dtype=bool
+                        )
+                        self._analysis[region].pop(
+                            f"{src}_{subset}_mean_score_mad", None
                         )
 
     def is_kept(
