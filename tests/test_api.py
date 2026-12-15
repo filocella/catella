@@ -478,6 +478,11 @@ class TestComputeEmpiricalProb:
         catella.compute_empirical_prob(exp, lnuc=3)
         assert "meth_prob" in exp.analysis["chr1"]
 
+    def test_returns_none(self):
+        exp = _make_experiment(nmol=6, nbp=10, seed=3)
+        assert catella.compute_empirical_prob(exp, lnuc=3) is None
+        assert "meth_prob" in exp.analysis["chr1"]
+
     def test_subset_excludes_dropped_molecules(self):
         exp = _make_experiment(nmol=6, nbp=10, seed=3)
         keep = np.array([1, 0, 1, 0, 1, 0], dtype=np.int8)
@@ -530,7 +535,7 @@ class TestComputeModelProb:
             chromsize=chromsize, test_file=test_file, fasta_file=fasta_file
         )
 
-        catella.compute_model_prob(exp, lnuc=30)
+        assert catella.compute_model_prob(exp, lnuc=30) is None
 
         ana = MethPrintAnalysis()
         ana.model_prob(expected, lnuc=30)

@@ -224,7 +224,7 @@ def compute_empirical_prob(
     seed: int | None = None,
     subset: str | None = None,
     span: str = "full",
-) -> MethPrintExperiment:
+) -> None:
     """
     Compute methylation probabilities via empirical normalization.
 
@@ -287,11 +287,6 @@ def compute_empirical_prob(
     span : {"full", "calls", "read"}, default "full"
         As in `compute_model_prob`: windows outside the span or inside
         a gap are nan.
-
-    Returns
-    -------
-    MethPrintExperiment
-        `exp`, mutated in place with the computed probabilities.
     """
 
     # Smooth and normalize the data - compute methylation probability
@@ -314,8 +309,6 @@ def compute_empirical_prob(
     # Save the results
     if out_file is not None:
         exp.save(out_file)
-
-    return exp
 
 
 def compute_model_prob(
@@ -340,7 +333,7 @@ def compute_model_prob(
     span: str = "full",
     batch_size: int = 20000,
     subset: str | None = None,
-) -> MethPrintExperiment:
+) -> None:
     """
     Compute methylation probabilities via a calibrated log-odds model.
 
@@ -454,11 +447,6 @@ def compute_model_prob(
         a region whose subset keeps no test molecule is skipped with a
         warning.
 
-    Returns
-    -------
-    MethPrintExperiment
-        `exp`, mutated in place with the computed probabilities.
-
     Raises
     ------
     ValueError
@@ -516,8 +504,6 @@ def compute_model_prob(
     # Save the results
     if out_file is not None:
         exp.save(out_file)
-
-    return exp
 
 
 def estimate_energy_scale(
@@ -1147,7 +1133,7 @@ def compute_occup(
     record_time: bool = False,
     batch_size: int | None = None,
     nworker: int = 1,
-):
+) -> None:
     """
     Compute the nucleosome occupancy and mean nucleosome count.
 
@@ -1305,7 +1291,7 @@ def compute_linker_hist(
     name: str = "linker_hist",
     batch_size: int | None = None,
     nworker: int = 1,
-):
+) -> None:
     """
     Compute the exact linker-length histogram of each molecule.
 
