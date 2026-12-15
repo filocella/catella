@@ -280,7 +280,8 @@ def _region_qc_rows(
         parts = list(site_masks) if name == "all" else [name]
         row = {"region": region, "channel": name}
         row.update(_site_cols(site_masks, parts))
-        row["nmol"] = stats["test"]["nmol"]
+        for s in sources:
+            row[f"nmol_{s}"] = stats[s]["nmol"]
         for s in sources:
             for key, val in stats[s]["strand"].items():
                 row[f"{key}_{s}"] = val

@@ -69,7 +69,22 @@ class TestColumns:
         row = exp.qc().iloc[0]
         assert row["nsite_plus"] == 5
         assert row["nsite_minus"] == 5
-        assert row["nmol"] == 2
+        for src in ("test", "meth", "unmeth"):
+            assert row[f"nmol_{src}"] == 2
+        assert "nmol" not in row
+
+    def test_nmol_per_source(self, tmp_path):
+        e = _load(
+            tmp_path,
+            _full(0.9, 0.1),
+            meth=_mol("p", range(5), "+", 0.9),
+            unmeth=_full(0.1, 0.1) + _mol("x", range(5), "+", 0.1),
+        )
+        row = e.qc().iloc[0]
+        assert row["nmol_test"] == 2
+        assert row["nmol_meth"] == 1
+        assert row["nmol_unmeth"] == 3
+        e.close()
 
     def test_strand_balance(self, exp):
         row = exp.qc().iloc[0]
@@ -138,6 +153,8 @@ class TestMissingControls:
         assert df["meth_frac_unmeth"].iloc[0] == pytest.approx(0.1)
         assert "meth_frac_meth" not in df
         assert "accessible_frac" not in df
+        assert df["nmol_unmeth"].iloc[0] == 2
+        assert "nmol_meth" not in df
         e.close()
 
 
@@ -221,7 +238,7 @@ class TestSubset:
         e = _load(tmp_path, test)
         e.filter_mols(dropout=(None, 0.5))
         row = e.qc(subset="kept", percentiles=[100]).iloc[0]
-        assert row["nmol"] == 1
+        assert row["nmol_test"] == 1
         assert row["frac_dropped_test"] == pytest.approx(0.5)
         assert row["frac_plus_test"] == 0.0
         assert row["dropout_test_p100"] == 0.0

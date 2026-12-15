@@ -2313,7 +2313,7 @@ class MethPrintExperiment:
               either strand. `nsite_plus`, `nsite_minus`: sites per
               strand. With `wrap`, the folded strands can share
               positions, so `nsite` can be less than their sum.
-            - `nmol`: kept test molecules.
+            - `nmol_<src>`: kept molecules.
             - `frac_plus_<src>`, `frac_minus_<src>`, `frac_both_<src>`,
               `frac_unmapped_<src>`: strand balance of kept molecules
               (`both`: calls on both strands).
@@ -2367,7 +2367,7 @@ class MethPrintExperiment:
         KeyError
             If `subset` is not found for some region; checked before any
             work. A region whose subset keeps no molecule is not skipped:
-            it reports `nmol` 0.
+            it reports `nmol_test` 0.
         """
         if "qc" in self._global_analysis and not overwrite:
             raise ValueError(

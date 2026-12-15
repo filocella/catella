@@ -127,8 +127,9 @@ class TestUpfrontCheck:
         table = catella.qc(exp, subset="kept")
         empty = table[table["region"] == "chr2"]
         assert len(empty) > 0
-        assert (empty["nmol"] == 0).all()
-        assert (table[table["region"] == "chr1"]["nmol"] == NMOL - 1).all()
+        assert (empty["nmol_test"] == 0).all()
+        chr1 = table[table["region"] == "chr1"]
+        assert (chr1["nmol_test"] == NMOL - 1).all()
 
     def test_qc_missing_subset_raises(self, tmp_path):
         exp = _with_subsets(tmp_path, empty=(), missing=("chr2",))
