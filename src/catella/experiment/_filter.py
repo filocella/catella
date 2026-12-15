@@ -588,6 +588,64 @@ def _mad_range(vals, nmad, label):
     return med, mad, max(0.0, med - nmad * mad), min(1.0, med + nmad * mad)
 
 
+def _check_nmad(nmad):
+    """
+    Validate the half-width of a MAD range.
+
+    Raises
+    ------
+    ValueError
+        If `nmad` is not a positive finite number.
+    """
+    is_num = isinstance(nmad, (int, float, np.number))
+    if isinstance(nmad, bool) or not is_num or not 0 < nmad < np.inf:
+        raise ValueError(
+            f"nmad must be a positive finite number, got {nmad!r}"
+        )
+
+
+def _mad_bounds(vals, pooled, names, method, nmad, label):
+    """
+    MAD ranges of a QC metric, shaped for `_range_keep`.
+
+    Parameters
+    ----------
+    vals : np.ndarray, shape (n_channel, n_mol)
+        Metric per channel; NaN without data to measure.
+    pooled : np.ndarray, shape (n_mol,)
+        Metric pooled across channels; NaN without data.
+    names : sequence of str
+        Channel of each row of `vals`.
+    method : {"separate", "aggregate"}
+        "separate": one range per channel, from that channel's values.
+        "aggregate": one range from `pooled`.
+    nmad : float
+        Half-width of each range, in scaled MADs.
+    label : str
+        Name of the (region, source) group, for warning messages.
+
+    Returns
+    -------
+    stats : dict of str to (float, float, float, float)
+        `_mad_range` output (median, mad, lo, hi) per channel; under
+        "aggregate", a single entry keyed "all" if there is more than
+        one channel, else by the channel (as in `mol_qc`).
+    lo, hi : float or np.ndarray
+        Bounds for `_range_keep`: floats under "aggregate", arrays of
+        shape (n_channel, 1) under "separate".
+    """
+    if method == "aggregate":
+        key = "all" if len(names) > 1 else names[0]
+        stats = {key: _mad_range(pooled, nmad, f"{label}/{key}")}
+        return stats, stats[key][2], stats[key][3]
+    stats = {
+        name: _mad_range(row, nmad, f"{label}/{name}")
+        for name, row in zip(names, vals)
+    }
+    bounds = np.array([s[2:] for s in stats.values()])
+    return stats, bounds[:, :1], bounds[:, 1:]
+
+
 def _nan_dropped_rows(data, keep, batch_size=20000):
     """
     Set rows for `keep=False` molecules entirely to NaN.

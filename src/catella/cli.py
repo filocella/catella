@@ -72,6 +72,10 @@ def range_parser(value: str | None):
         )
 
 
+def score_range_parser(value: str | None):
+    return "mad" if value == "mad" else range_parser(value)
+
+
 # Option of the position plots: dashed vertical lines
 _Vlines = Annotated[
     str | None,
@@ -376,10 +380,14 @@ def filter_mols(
     mean_score: Annotated[
         str | None,
         typer.Option(
-            callback=range_parser,
-            help="Allowed mean mod_qual 'lo,hi', e.g. 0.02,0.06 or 0.08,",
+            callback=score_range_parser,
+            help="Allowed mean mod_qual 'lo,hi', e.g. 0.02,0.06 or 0.08,; "
+            "or 'mad' for median +/- nmad MADs",
         ),
     ] = None,
+    nmad: Annotated[
+        float, typer.Option(help="Half-width of the 'mad' range in MADs")
+    ] = 2.0,
     missing: Annotated[
         str,
         typer.Option(
@@ -438,6 +446,7 @@ def filter_mols(
         regions=regions,
         dropout=dropout,
         mean_score=mean_score,
+        nmad=nmad,
         missing=missing,
         unmapped_strand=unmapped_strand,
         method=method,

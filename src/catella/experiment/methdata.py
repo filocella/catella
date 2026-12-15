@@ -52,8 +52,10 @@ from catella.experiment._contexts import (
     _strand_site_masks,
 )
 from catella.experiment._filter import (
+    _check_nmad,
     _check_range,
     _dropout_fracs,
+    _mad_bounds,
     _mean_scores,
     _nan_dropped_rows,
     _range_keep,
@@ -1863,7 +1865,8 @@ class MethPrintExperiment:
         channels: str | list | None = None,
         regions: str | list | None = None,
         dropout: tuple | None = None,
-        mean_score: tuple | None = None,
+        mean_score: tuple | str | None = None,
+        nmad: float = 2.0,
         missing: str = "skip",
         unmapped_strand: str = "union",
         method: str = "separate",
@@ -1905,15 +1908,18 @@ class MethPrintExperiment:
             Allowed `(lo, hi)` no-signal fraction (as in `mol_qc` with
             `metric="dropout"`) to be kept, inclusive; None leaves that
             side unbounded. If None (default), no dropout filter.
-        mean_score : (float or None, float or None), optional
+        mean_score : (float or None, float or None) or "mad", optional
             Allowed `(lo, hi)` mean `mod_qual` (as in `mol_qc` with
             `metric="mean_score"`) to be kept, inclusive; None leaves
-            that side unbounded. If None (default), no score filter.
-            One range applies to every source evaluated, and control
-            scores differ from test scores, so call once per source
-            (`which`) for source-specific ranges; subsets are stored
-            per source. Filtering in vivo test molecules on their
-            score biases the sample toward typical chromatin.
+            that side unbounded. "mad" uses median +/- `nmad` MADs
+            (scaled by 1.4826) per region, source and channel, clipped
+            to [0, 1]. If None (default), no score filter. A pair
+            applies to every source; call once per source (`which`)
+            for source-specific ranges. Filtering in vivo test
+            molecules on their score biases the sample toward typical
+            chromatin.
+        nmad : float, default 2.0
+            Half-width of the "mad" range, in scaled MADs.
         missing : {"skip", "zero"}, default "skip"
             As in `mol_qc`; used only if `mean_score` is given.
         unmapped_strand : {"union", "drop", "+", "-"}, default "union"
@@ -1924,7 +1930,9 @@ class MethPrintExperiment:
             How multiple channels combine into `keep`, for each metric.
             "separate": must lie in range per channel. "aggregate":
             counts (and score sums) pooled across channels first.
-            Irrelevant for a single channel.
+            Irrelevant for a single channel. With "mad", "separate"
+            sets one range per channel, "aggregate" one on the pooled
+            score.
         subset : str, default "kept"
             Name of the subset, stored in `subsets[region]` as
             `f"{source}_{subset}"`: a bool array, one entry per molecule,
@@ -1946,7 +1954,8 @@ class MethPrintExperiment:
             invalid (see `qc`), `regions` contains a region
             not in `self.regions`, neither `dropout` nor `mean_score`
             is given, either is not a pair of None or numbers in
-            [0, 1] with lo <= hi,
+            [0, 1] with lo <= hi (or, for `mean_score`, "mad"),
+            `nmad` is not a positive finite number,
             `missing`/`unmapped_strand`/`method`/`span` is invalid, a
             requested
             source is missing for some region, `refseq` is missing, or
@@ -1955,8 +1964,10 @@ class MethPrintExperiment:
         Warns
         -----
         UserWarning
-            If a region has no positions of any channel, or if
-            `drop_others` is True without `regions` (no effect).
+            If a region has no positions of any channel, if
+            `drop_others` is True without `regions` (no effect), or,
+            with `mean_score="mad"`, if a group has no score (all its
+            molecules are kept) or a MAD of 0.
         """
         if drop_others and regions is None:
             _warn("drop_others has no effect without regions")
@@ -1966,11 +1977,22 @@ class MethPrintExperiment:
             raise ValueError(
                 "at least one of dropout or mean_score must be given"
             )
-        ranges = {
-            name: _check_range(name, rng)
-            for name, rng in (("dropout", dropout), ("mean_score", mean_score))
-            if rng is not None
-        }
+        if isinstance(mean_score, str):
+            if mean_score != "mad":
+                raise ValueError(
+                    'mean_score must be a (lo, hi) pair or "mad", got '
+                    f"{mean_score!r}"
+                )
+            _check_nmad(nmad)
+        ranges = {}
+        if dropout is not None:
+            ranges["dropout"] = _check_range("dropout", dropout)
+        if mean_score is not None:
+            ranges["mean_score"] = (
+                "mad"
+                if mean_score == "mad"
+                else _check_range("mean_score", mean_score)
+            )
         if missing not in _VALID_MISSING:
             raise ValueError(
                 f"missing must be one of {sorted(_VALID_MISSING)}, got "
@@ -2001,11 +2023,17 @@ class MethPrintExperiment:
         )
         for region, src, cov, names in covs:
             keep = None
-            for name, (lo, hi) in ranges.items():
+            for name, rng in ranges.items():
                 if name == "dropout":
                     vals, pooled = _dropout_fracs(cov, names)
                 else:
                     vals, pooled = _mean_scores(cov, names, missing)
+                if rng == "mad":
+                    _, lo, hi = _mad_bounds(
+                        vals, pooled, names, method, nmad, f"{region}/{src}"
+                    )
+                else:
+                    lo, hi = rng
                 ok = _range_keep(vals, pooled, lo, hi, method)
                 keep = ok if keep is None else keep & ok
 

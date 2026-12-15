@@ -717,7 +717,8 @@ def filter_mols(
     channels: str | list | None = None,
     regions: str | list | None = None,
     dropout: tuple | None = None,
-    mean_score: tuple | None = None,
+    mean_score: tuple | str | None = None,
+    nmad: float = 2.0,
     missing: str = "skip",
     unmapped_strand: str = "union",
     method: str = "separate",
@@ -750,11 +751,14 @@ def filter_mols(
         Allowed `(lo, hi)` no-signal fraction to be kept, inclusive;
         None leaves that side unbounded. If None (default), no
         dropout filter.
-    mean_score : (float or None, float or None), optional
+    mean_score : (float or None, float or None) or "mad", optional
         Allowed `(lo, hi)` mean `mod_qual` to be kept, inclusive; None
-        leaves that side unbounded. If None (default), no score
+        leaves that side unbounded. "mad" uses median +/- `nmad` MADs
+        per region, source and channel. If None (default), no score
         filter. At least one of `dropout` and `mean_score` is needed;
-        see `MethPrintExperiment.filter_mols` for per-source ranges.
+        see `MethPrintExperiment.filter_mols` for details.
+    nmad : float, default 2.0
+        Half-width of the "mad" range, in scaled MADs.
     missing : {"skip", "zero"}, default "skip"
         As in `MethPrintExperiment.mol_qc`; used only if `mean_score`
         is given.
@@ -787,6 +791,7 @@ def filter_mols(
         regions=regions,
         dropout=dropout,
         mean_score=mean_score,
+        nmad=nmad,
         missing=missing,
         unmapped_strand=unmapped_strand,
         method=method,

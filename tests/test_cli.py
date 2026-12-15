@@ -16,7 +16,7 @@ import pandas as pd
 import pytest
 import typer
 from catella import utils
-from catella.cli import app, range_parser
+from catella.cli import app, range_parser, score_range_parser
 from catella.experiment.methdata import MethPrintExperiment
 from catella.experiment.preprocessing import MethPrintAnalysis
 from catella.h5_array import H5Array
@@ -365,6 +365,18 @@ class TestRangeParser:
         with pytest.raises(typer.BadParameter):
             range_parser(value)
 
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [("mad", "mad"), ("0,0.8", (0.0, 0.8)), (None, None)],
+    )
+    def test_score_parses(self, value, expected):
+        assert score_range_parser(value) == expected
+
+    @pytest.mark.parametrize("value", ["MAD", "md", "1"])
+    def test_score_bad_raises(self, value):
+        with pytest.raises(typer.BadParameter):
+            score_range_parser(value)
+
 
 class TestFilterMols:
     def test_matches_direct_api_call_and_persists_subset(self, tmp_path):
@@ -428,6 +440,41 @@ class TestFilterMols:
             mtase="A",
         )
         catella.filter_mols(expected, mean_score=(0.3, None), missing="zero")
+
+        got = MethPrintExperiment.load(cli_out)
+        np.testing.assert_array_equal(
+            got.subsets["chr1"]["test_kept"],
+            expected.subsets["chr1"]["test_kept"],
+        )
+
+    def test_mean_score_mad_matches_direct_api_call(self, tmp_path):
+        raw_file, chromsize, test_file, fasta_file = _load_raw_a_mtase(
+            tmp_path
+        )
+
+        cli_out = tmp_path / "cli_exp.h5"
+        result = runner.invoke(
+            app,
+            [
+                "filter_mols",
+                str(raw_file),
+                "--mean-score",
+                "mad",
+                "--nmad",
+                "3",
+                "--out-file",
+                str(cli_out),
+            ],
+        )
+        assert result.exit_code == 0, result.output
+
+        expected = catella.load_raw(
+            chromsize=chromsize,
+            test_file=test_file,
+            fasta_file=fasta_file,
+            mtase="A",
+        )
+        catella.filter_mols(expected, mean_score="mad", nmad=3.0)
 
         got = MethPrintExperiment.load(cli_out)
         np.testing.assert_array_equal(

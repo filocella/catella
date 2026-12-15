@@ -817,6 +817,101 @@ class TestFilterMeanScore:
         exp.close()
 
 
+_A_SCORES = [0.30, 0.32, 0.34, 0.36, 0.38, 0.90]
+_CG_SCORES = [0.10, 0.50, 0.30, 0.62, 0.20, 0.35]
+
+
+class TestFilterMad:
+    def _make(self, tmp_path, cg=False):
+        rows = []
+        for i, score in enumerate(_A_SCORES):
+            rows.append((f"m{i}", 0, "chr1", "+", score, "a"))
+            if cg:
+                rows.append((f"m{i}", 10, "chr1", "+", _CG_SCORES[i], "m"))
+        mtase = ["A", "CG"] if cg else "A"
+        return _load(tmp_path, "AAAAAAAAAACG", rows, mtase=mtase)
+
+    def _keep(self, exp, subset="kept"):
+        mol_id = list(exp.raw["chr1"].test.mol_id)
+        keep = exp.subsets["chr1"][f"test_{subset}"]
+        return [bool(keep[mol_id.index(f"m{i}")]) for i in range(6)]
+
+    def test_drops_outlier(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_mols(mean_score="mad")
+        assert self._keep(exp) == [True] * 5 + [False]
+        exp.close()
+
+    def test_large_nmad_keeps_all(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_mols(mean_score="mad", nmad=20.0)
+        assert self._keep(exp) == [True] * 6
+        exp.close()
+
+    def test_separate_uses_range_per_channel(self, tmp_path):
+        exp = self._make(tmp_path, cg=True)
+        vals = exp.mol_qc(metric="mean_score")
+        expected = np.ones(6, dtype=bool)
+        for ch in ("A", "CG"):
+            v = vals[("chr1", "test", ch)]
+            _, _, lo, hi = _mad_range(v, 2.0, ch)
+            expected &= (v >= lo) & (v <= hi)
+        exp.filter_mols(mean_score="mad")
+        got = exp.subsets["chr1"]["test_kept"]
+        np.testing.assert_array_equal(got, expected)
+        assert not expected.all()
+        exp.close()
+
+    def test_aggregate_uses_pooled_range(self, tmp_path):
+        exp = self._make(tmp_path, cg=True)
+        v = exp.mol_qc(metric="mean_score")[("chr1", "test", "all")]
+        _, _, lo, hi = _mad_range(v, 2.0, "all")
+        exp.filter_mols(mean_score="mad", method="aggregate")
+        got = exp.subsets["chr1"]["test_kept"]
+        np.testing.assert_array_equal(got, (v >= lo) & (v <= hi))
+        exp.close()
+
+    def test_one_channel_methods_agree(self, tmp_path):
+        exp = self._make(tmp_path)
+        exp.filter_mols(mean_score="mad", subset="sep")
+        exp.filter_mols(mean_score="mad", method="aggregate", subset="agg")
+        assert self._keep(exp, "sep") == self._keep(exp, "agg")
+        exp.close()
+
+    def test_combines_with_dropout(self, tmp_path):
+        exp = self._make(tmp_path, cg=True)
+        exp.filter_mols(mean_score="mad", subset="mad")
+        exp.filter_mols(dropout=(None, 0.85), subset="drop")
+        exp.filter_mols(mean_score="mad", dropout=(None, 0.85))
+        expected = [
+            a and b
+            for a, b in zip(self._keep(exp, "mad"), self._keep(exp, "drop"))
+        ]
+        assert self._keep(exp) == expected
+        exp.close()
+
+    @pytest.mark.parametrize("value", ["md", "MAD", "ab"])
+    def test_invalid_str_raises(self, tmp_path, value):
+        exp = self._make(tmp_path)
+        with pytest.raises(ValueError, match='pair or "mad"'):
+            exp.filter_mols(mean_score=value)
+        exp.close()
+
+    @pytest.mark.parametrize("nmad", [0, -1.0, np.inf, np.nan, True, "2"])
+    def test_invalid_nmad_raises(self, tmp_path, nmad):
+        exp = self._make(tmp_path)
+        with pytest.raises(ValueError, match="nmad"):
+            exp.filter_mols(mean_score="mad", nmad=nmad)
+        exp.close()
+
+    @pytest.mark.parametrize("mean_score", [None, "mad"])
+    def test_dropout_mad_raises(self, tmp_path, mean_score):
+        exp = self._make(tmp_path)
+        with pytest.raises(ValueError, match="dropout"):
+            exp.filter_mols(dropout="mad", mean_score=mean_score)
+        exp.close()
+
+
 class TestWrap:
     def _make(self, tmp_path):
         rows = [("m0", i, "chr1", "+", 0.5, "a") for i in range(5, 10)]
